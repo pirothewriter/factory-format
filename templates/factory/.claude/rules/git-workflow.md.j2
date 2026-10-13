@@ -16,7 +16,7 @@
 ### 예외: draft PR 생성
 
 {% if pr.auto_create == "draft" %}
-- `git push -u origin factory/<slug>` 와 `gh pr create --draft` **만** 사람 승인 없이 실행할 수 있습니다(pr loop)
+- `bin/wt push <unit> <slug>`(worktree 브랜치만 고정 refspec으로 push, force 불가)와 `gh pr create --draft` **만** 사람 승인 없이 실행할 수 있습니다(pr loop). `git push` 를 직접 쓰지 않습니다
 - ready-for-review 전환, merge, 이슈·코멘트 작성, force push는 계속 gate입니다
 - remote가 GitHub가 아니거나 `gh auth status` 가 실패하면 push 여부를 사용자에게 묻고 PR 단계를 건너뜁니다
 {% else %}

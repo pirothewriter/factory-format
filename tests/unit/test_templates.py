@@ -61,8 +61,23 @@ def test_settings_json_valid_without_hooks_or_deny(rendered):
     assert "hooks" not in s and "deny" not in s["permissions"]
     assert "Bash(pnpm tsc --noEmit:*)" in s["permissions"]["allow"]
     assert "Bash(gh pr create --draft:*)" in s["permissions"]["allow"]
-    assert not any("push --force" in a or a == "Bash(git:*)" for a in s["permissions"]["allow"])
-    assert s["permissions"]["additionalDirectories"] == ["/abs/path/acme-api", "/abs/path/acme-web"]
+    allow = s["permissions"]["allow"]
+    # 리뷰 #1: 모든 git 하위 명령을 여는 규칙·직접 push·브랜치 삭제 허용이 없어야 함
+    assert not any(a in ("Bash(git:*)", "Bash(git -C:*)", "Bash(git branch:*)") or "git push" in a for a in allow)
+    assert "additionalDirectories" not in s["permissions"]  # 대상 레포는 쓰기 영역이 아님
+    assert "Read(//abs/path/acme-api/**)" in allow and "Read(//abs/path/acme-web/**)" in allow
+    assert not any(a.startswith(("Edit(", "Write(")) and "/abs/path" in a for a in allow)
+
+
+def test_single_word_verify_and_pr_off(tmp_path, factory_sample):
+    # 목적: 한 단어 verify 명령은 접두 허용하지 않고, pr.auto_create=off면 gh pr 허용도 없음(리뷰 #1)
+    factory_sample["units"][0]["verify"] = {"test": "make", "lint": "make lint"}
+    factory_sample["pr"]["auto_create"] = "off"
+    out = tmp_path / "f"
+    render.render_tree(factory_sample, out, str(out), "r1", analyses={})
+    allow = json.loads((out / ".claude/settings.json").read_text())["permissions"]["allow"]
+    assert "Bash(make:*)" not in allow and "Bash(make lint:*)" in allow
+    assert not any(a.startswith("Bash(gh pr") for a in allow)
 
 
 def test_git_workflow_has_gates_and_draft_exception(rendered):

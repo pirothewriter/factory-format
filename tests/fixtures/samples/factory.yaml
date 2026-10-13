@@ -23,6 +23,7 @@ units:
     risk_paths: []
 providers:
   claude:     { kind: claude-code }
+  typesafe:   { kind: typesafe, base_url: "https://api.typesafe.ai", key_env: TYPESAFE_API_KEY }
   openrouter: { kind: openai-compatible, base_url: "https://openrouter.ai/api/v1", key_env: OPENROUTER_API_KEY }
   codex:      { kind: codex-cli, model: null }
   ollama:     { kind: ollama, base_url: "http://localhost:11434", model: "qwen3:8b" }

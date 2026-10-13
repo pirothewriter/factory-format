@@ -53,7 +53,7 @@ allowed-tools: Read, Write, Edit, Glob, Grep, Task, Agent, AskUserQuestion, Bash
 3. **피드백 기록:** `doc/specs/{slug}/05-feedback.md` (있으면)
    - 구현을 바꾼 해결된 피드백
 
-4. **실제 diff:** 변경된 unit마다 worktree에서 `git -C "$(bin/wt path <unit> {slug})" diff <base>...HEAD --stat` 로 실제 변경 범위를 확인한다(계획이 아니라 실제로 반영된 것이 기준이다)
+4. **실제 diff:** 변경된 unit마다 worktree에서 `cd "$(bin/wt path <unit> {slug})" && git diff <base>...HEAD --stat` 로 실제 변경 범위를 확인한다(계획이 아니라 실제로 반영된 것이 기준이다)
 
 **변경 요약을 만든다:**
 - 추가된 기능

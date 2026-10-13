@@ -57,7 +57,8 @@ def context(cfg: dict, factory_path: str, run_id: str, analyses: dict | None = N
         "units_by_id": {u["id"]: u for u in cfg["units"]},
         "enabled_loops": [k for k, v in cfg["loops"].items() if v["enabled"]],
         "analyses": analyses or {},
-        "verify_commands": list(dict.fromkeys(c for u in cfg["units"] for c in u["verify"].values())),
+        # 한 단어 명령(make, pytest 등)을 접두 허용하면 하위 명령 전체가 열리므로 두 단어 이상만 허용 규칙에 넣는다
+        "verify_commands": list(dict.fromkeys(c for u in cfg["units"] for c in u["verify"].values() if len(c.split()) >= 2)),
         "unit_repos": list(dict.fromkeys(u["repo"] for u in cfg["units"])),
         "worktree_root": cfg["execution"]["worktree_root"].replace("{factory}", factory_path),
     }

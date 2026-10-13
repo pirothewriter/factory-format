@@ -147,3 +147,17 @@ def test_llm_schema_strips_meta_keys(name):
     s = analyze.llm_schema(name)
     assert "$schema" not in s and "$id" not in s and s["type"] == "object"
     assert "\"$ref\":" not in json.dumps(s)  # 자기완결 유지 (키로서의 $ref)
+
+
+def test_normalize_no_duplicate_common_roles():
+    # 목적: kind 없는 'qa-engineer'·kind other의 'reviewer' 제안이 공통 역할과 중복되지 않음(리뷰 #3: decide 단계 중단)
+    units = [unit("api")]
+    p = sample_proposal()
+    p["roster"] = [{"role": "qa-engineer", "units": ["api"], "tools": [], "model": "x", "effort": "low", "rationale": "x"},
+                   {"role": "reviewer", "kind": "other", "units": ["api"], "tools": [], "model": "x", "effort": "low", "rationale": "x"},
+                   {"role": "api-engineer", "kind": "other", "units": ["api"], "tools": [], "model": "x", "effort": "low", "rationale": "x"}]
+    out = analyze.normalize_proposal(p, units, [])
+    names = [r["role"] for r in out["roster"]]
+    assert len(names) == len(set(names))
+    assert {r["kind"] for r in out["roster"] if r["role"] == "qa-engineer"} == {"qa"}
+    assert "api-engineer-2" in names  # 같은 이름의 other 역할이 있어 보충 engineer는 접미사

@@ -16,7 +16,7 @@ argument-hint: "<slug> <task-id>"
 
 1. `doc/specs/<slug>/03-tasks.md` 에서 task의 Acceptance Criteria(→ `checklist`), `**Unit:**`, 현재 `**Verify Failures:**`(없으면 0)를 읽는다
 2. 작업 경로: `bin/wt path <unit> <slug>`
-3. diff 요약을 만든다: `git -C <worktree> diff --stat` 과 핵심 변경 설명(원문 전체를 붙이지 않는다)
+3. diff 요약을 만든다: `cd <worktree> && git diff --stat` 과 핵심 변경 설명(원문 전체를 붙이지 않는다)
 4. risk_paths 접촉 여부를 판단한다(`factory.yaml` units[].risk_paths, `doc/architecture.md`)
 
 ## 1. L0 — 결정적 gate

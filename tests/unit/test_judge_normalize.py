@@ -295,3 +295,59 @@ def test_cli_subprocess_runs_in_factory(factory, tmp_path):
     assert "OPENROUTER_API_KEY" in r.stderr and "claude CLI" in r.stderr
     assert log_lines(factory)[-1]["verdict"] == "error"
     assert os.access(BIN / "judge", os.X_OK)
+
+
+# ---------------------------------------------------------------- TypeSafe 직결 (docs.typesafe.ai/api, 2026-10-13 실측 형식)
+
+def test_typesafe_noul_request_and_verdict(judge, factory, monkeypatch, capsys):
+    # 목적: 직결 어댑터가 state·typed 질문(noul)을 /v1/systemone 형식으로 보내고 P(yes)를 판정으로 바꾸는지
+    monkeypatch.setenv("TYPESAFE_API_KEY", "ts-key")
+    sent = {}
+
+    def fake_post(url, payload, headers, timeout):
+        sent.update(url=url, payload=payload, headers=headers)
+        return {"model": "jev-1.13.0", "answers": {"q": {"type": "noul", "noul": 0.94}}, "usage": {"input_tokens": 548}}
+
+    monkeypatch.setattr(judge, "_http_post", fake_post)
+    assert run(judge, factory, "--provider", "typesafe", "--model", "jev-latest") == 0
+    assert sent["url"] == "https://api.typesafe.ai/v1/systemone"
+    assert sent["headers"]["Authorization"] == "Bearer ts-key"
+    assert sent["payload"]["model"] == "jev-latest" and sent["payload"]["state"]["request"] == "로그인 버튼 색 변경"
+    assert sent["payload"]["questions"]["q"]["type"] == "noul" and "checklist" in sent["payload"]["questions"]["q"]["instructions"]
+    out = json.loads(capsys.readouterr().out)
+    assert out["verdict"] == "pass" and out["answer"] == "yes" and out["p"] == 0.94 and out["provider"] == "typesafe"
+
+
+def test_typesafe_noul_low_prob_is_fail_and_middle_escalates(judge):
+    # 목적: P(yes)=0.03 → no(확률 0.97) fail, P(yes)=0.6 → 확신 부족 escalate
+    spec = {"type": "yesno", "options": ["yes", "no", "unclear"]}
+    raw = judge._typesafe_parse({"type": "noul", "noul": 0.03}, spec)
+    assert norm(judge, raw)["verdict"] == "fail"
+    raw = judge._typesafe_parse({"type": "noul", "noul": 0.6}, spec)
+    assert norm(judge, raw)["verdict"] == "escalate"
+
+
+def test_typesafe_choice_uses_confidence_and_unclear(judge):
+    # 목적: choice는 Jev confidence로 임계값 판정, criteria에 unclear 포함, unclear 선택 시 escalate
+    spec = {"type": "choice", "options": ["none", "l2", "l3", "unclear"], "instructions": "리뷰 수준?"}
+    q = judge._typesafe_question(spec)
+    assert q["type"] == "choice" and set(q["criteria"]) == {"none", "l2", "l3", "unclear"}
+    raw = judge._typesafe_parse({"type": "choice", "choice": "l2", "confidence": 0.68,
+                                 "probabilities": {"none": 0.23, "l2": 0.76}}, spec)
+    assert norm(judge, raw, qtype="choice", options=spec["options"])["verdict"] == "escalate"  # 0.68 < 0.8
+    raw = judge._typesafe_parse({"type": "choice", "choice": "unclear", "confidence": 0.99, "probabilities": {}}, spec)
+    assert norm(judge, raw, qtype="choice", options=spec["options"])["verdict"] == "escalate"
+
+
+def test_typesafe_malformed_answer_falls_back(judge, factory, monkeypatch, capsys):
+    # 목적: 직결 응답 형식이 어긋나면 provider 오류로 보고 fallback(claude)으로 재시도
+    monkeypatch.setenv("TYPESAFE_API_KEY", "ts-key")
+    cfg = yaml.safe_load((factory / "factory.yaml").read_text())
+    cfg["models"]["wrappers"]["judge"] = {"provider": "typesafe", "model": "jev-latest",
+                                          "fallback": {"provider": "claude", "model": "haiku"}}
+    (factory / "factory.yaml").write_text(yaml.safe_dump(cfg, allow_unicode=True))
+    monkeypatch.setattr(judge, "_http_post", lambda *a: {"answers": {}})
+    monkeypatch.setitem(judge.ADAPTERS, "claude-code", lambda *a: {"answer": "yes", "confidence": 0.9, "reasons": []})
+    assert run(judge, factory) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["fallback_used"] is True and out["provider"] == "claude"

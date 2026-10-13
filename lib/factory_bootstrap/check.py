@@ -46,8 +46,47 @@ def _strip_code(text: str, suffix: str) -> str:
     return text
 
 
+def _data_corpus(root: pathlib.Path) -> str:
+    """factory.yaml·분석·제안의 문자열 값 모음. 여기서 온 `{{`·`__X__` 는 템플릿 잔재가 아니라 데이터다(리뷰 #5)."""
+    vals: list[str] = []
+
+    def walk(x):
+        if isinstance(x, str):
+            vals.append(x)
+        elif isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+
+    sources = [root / "factory.yaml", root / "doc/bootstrap/proposal.json", *sorted((root / "doc/bootstrap/analysis").glob("*.json"))]
+    for src in sources:
+        try:
+            if src.suffix == ".yaml":
+                import yaml
+
+                walk(yaml.safe_load(src.read_text(encoding="utf-8")))
+            else:
+                walk(json.loads(src.read_text(encoding="utf-8")))
+        except (OSError, ValueError, ImportError):
+            continue
+        except Exception:  # noqa: BLE001 — yaml 오류 등은 구조 검사가 따로 보고한다
+            continue
+    return "\n".join(vals)
+
+
+def _is_data(line: str, start: int, end: int, corpus: str) -> bool:
+    window = line[start:end + 12].rstrip()  # 토큰 + 뒤 문맥(앞쪽은 YAML/JSON 따옴표가 섞일 수 있어 제외)
+    token = line[start:end]
+    if token.startswith("__"):
+        return token in corpus
+    return bool(window) and window in corpus
+
+
 def find_placeholders(root: pathlib.Path) -> list[str]:
     hits = []
+    corpus = _data_corpus(root)
     for p in sorted(root.rglob("*")):
         if not p.is_file() or p.suffix not in SCAN_SUFFIXES:
             continue
@@ -59,9 +98,12 @@ def find_placeholders(root: pathlib.Path) -> list[str]:
         except (OSError, UnicodeDecodeError):
             continue
         for i, ln in enumerate(text.splitlines(), 1):
-            m = PLACEHOLDER_RE.search(ln)
-            if m:
-                hits.append(f"{rel}:{i}: {m.group(0)} … {ln.strip()[:80]}")
+            if p.suffix == ".md":
+                ln = re.sub(r"`[^`]*`", lambda m: " " * len(m.group(0)), ln)  # 인라인 코드 span 제외
+            for m in PLACEHOLDER_RE.finditer(ln):
+                if not _is_data(ln, m.start(), m.end(), corpus):
+                    hits.append(f"{rel}:{i}: {m.group(0)} … {ln.strip()[:80]}")
+                    break
     return hits
 
 

@@ -11,12 +11,19 @@ _SKIP_PREFIX = ("#", "echo ", "cd ", "export ", "if ", "fi", "then", "else", "se
 
 
 def _lines(run: str) -> list[str]:
-    out = []
-    for ln in str(run).splitlines():
-        ln = ln.strip().rstrip("\\").strip()
-        if ln and not ln.startswith(_SKIP_PREFIX):
-            out.append(ln)
-    return out
+    """run 블록 → 명령 목록.
+
+    - GitHub Actions 표현식(`${{ … }}`)이 든 줄은 로컬에서 재현할 수 없으므로 제외(리뷰 #4)
+    - 블록에 `cd` 가 있으면 줄을 쪼개면 다른 디렉토리에서 실행되므로 블록 전체를 `&&` 로 묶은 한 명령으로 취급
+    """
+    raw = [ln.strip().rstrip("\\").strip() for ln in str(run).splitlines()]
+    raw = [ln for ln in raw if ln and not ln.startswith("#")]
+    if any("${{" in ln for ln in raw):
+        raw = [ln for ln in raw if "${{" not in ln]
+    if any(ln.startswith("cd ") for ln in raw):
+        joined = " && ".join(ln for ln in raw if not ln.startswith(("echo ", "export ")))
+        return [joined] if joined else []
+    return [ln for ln in raw if not ln.startswith(_SKIP_PREFIX)]
 
 
 def _load(path: pathlib.Path):

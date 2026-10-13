@@ -114,3 +114,16 @@ def test_bin_factory_check_matches_seed_check(factory):
                           capture_output=True, text=True, env={**os.environ, "FACTORY_SKIP_CLAUDE_CHECK": "1"})
     assert seed.returncode == 0, seed.stdout + seed.stderr
     assert "STATUS = ready" in seed.stdout
+
+
+def test_llm_text_with_braces_is_not_placeholder(tmp_path, factory_sample):
+    # 목적: LLM이 쓴 설명의 `{{ }}`·`__DEV__`(Vue·RN 프로젝트에 흔함)가 placeholder 오탐으로 생성을 막지 않음(리뷰 #5)
+    root = tmp_path / "f"
+    for r in factory_sample["roster"]:
+        if r["role"] == "explorer":
+            r["description"] = "템플릿 {{ msg }} 보간과 __DEV__ 플래그를 이해하는 탐색 담당"
+    render.render_tree(factory_sample, root, str(root), "r1", analyses={})
+    (root / "factory.yaml").write_text(yaml.safe_dump(factory_sample, allow_unicode=True))
+    assert check.find_placeholders(root) == []
+    (root / "doc/leftover.md").write_text("치환 안 된 {{ project.slug }} 와 __BE_REPO__")
+    assert len(check.find_placeholders(root)) == 1

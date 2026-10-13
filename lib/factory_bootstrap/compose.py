@@ -156,8 +156,12 @@ def compose(intake: dict, proposal: dict, final: dict, env: dict, units: list[di
         model = _custom(dec, f"model.{r['role']}") or _value(dec, f"model.{r['role']}", r["model"])
         role_models[r["role"]] = {"model": model, "effort": r["effort"]}
 
-    has_key = bool(tools.get("openrouter_key"))
-    default_judge = {"provider": "openrouter", "model": "typesafe/jev-latest"} if has_key else {"provider": "claude", "model": "haiku"}
+    if tools.get("typesafe_key"):
+        default_judge = {"provider": "typesafe", "model": "jev-latest"}
+    elif tools.get("openrouter_key"):
+        default_judge = {"provider": "openrouter", "model": "typesafe/jev-latest"}
+    else:
+        default_judge = {"provider": "claude", "model": "haiku"}
     judge = dict(_value(dec, "judge.provider", default_judge))
     if judge["provider"] != "claude":
         judge["fallback"] = {"provider": "claude", "model": "haiku"}
@@ -180,6 +184,7 @@ def compose(intake: dict, proposal: dict, final: dict, env: dict, units: list[di
         "units": out_units,
         "providers": {
             "claude": {"kind": "claude-code"},
+            "typesafe": {"kind": "typesafe", "base_url": "https://api.typesafe.ai", "key_env": "TYPESAFE_API_KEY"},
             "openrouter": {"kind": "openai-compatible", "base_url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY"},
             "codex": {"kind": "codex-cli", "model": None},
             "ollama": {"kind": "ollama", "base_url": "http://localhost:11434", "model": "qwen3:8b"},
@@ -220,8 +225,11 @@ def main(argv: list[str]) -> int:
     cfg = compose(read_json(wd / "intake.json"), read_json(wd / "proposal.json"), read_json(wd / "decisions.json"),
                   env, read_json(wd / "units.json"), analyses)
     warnings = validate_semantics(cfg)
-    if cfg["models"]["wrappers"]["judge"]["provider"] == "openrouter" and not env.get("tools", {}).get("openrouter_key"):
-        warnings.append("judge provider가 Jev(OpenRouter)인데 OPENROUTER_API_KEY가 없습니다 — 키를 설정하기 전까지 "
+    jp = cfg["models"]["wrappers"]["judge"]["provider"]
+    key_env = cfg["providers"].get(jp, {}).get("key_env")
+    if key_env and not env.get("tools", {}).get({"TYPESAFE_API_KEY": "typesafe_key",
+                                                  "OPENROUTER_API_KEY": "openrouter_key"}.get(key_env, ""), False):
+        warnings.append(f"judge provider가 {jp}인데 {key_env}가 없습니다 — 키를 설정하기 전까지 "
                         "bin/judge는 fallback(claude/haiku)으로 동작합니다")
     for w in warnings:
         print(f"  ⚠ {w}", file=sys.stderr)

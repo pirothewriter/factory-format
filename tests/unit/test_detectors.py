@@ -158,3 +158,19 @@ def test_unknown_stack_is_delegated(tmp_path):
     write(tmp_path, "main.go", "package main")
     t = scan.scan_target(tmp_path)
     assert t["stacks"][0]["lang"] == "unknown" and t["size"]["files"] == 1
+
+
+def test_ci_skips_gha_expressions_and_groups_cd(tmp_path):
+    # 목적: ${{ }} 표현식 명령은 후보에서 빼고(placeholder 오탐·sh 실패 방지), cd가 있는 블록은 한 명령으로 묶음(리뷰 #4)
+    write(tmp_path, ".github/workflows/ci.yml", """
+jobs:
+  t:
+    steps:
+      - run: pnpm test --shard=${{ matrix.shard }}
+      - run: |
+          cd packages/core
+          pnpm run test
+""")
+    cmds = [c["cmd"] for c in ci.extract(tmp_path)]
+    assert not any("${{" in c for c in cmds)
+    assert "cd packages/core && pnpm run test" in cmds

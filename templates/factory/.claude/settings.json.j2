@@ -22,17 +22,18 @@
       "Bash(git show:*)",
       "Bash(git add:*)",
       "Bash(git commit:*)",
-      "Bash(git branch:*)",
+      "Bash(git branch --show-current:*)",
+      "Bash(git branch --list:*)",
       "Bash(git switch:*)",
       "Bash(git fetch:*)",
       "Bash(git rev-parse:*)",
       "Bash(git worktree list:*)",
-      "Bash(git -C:*)",
-      "Bash(git push -u origin factory/:*)",
+{% if pr.auto_create == "draft" %}
       "Bash(gh pr create --draft:*)",
       "Bash(gh pr view:*)",
       "Bash(gh pr list:*)",
       "Bash(gh auth status:*)",
+{% endif %}
       "Bash(bin/judge:*)",
       "Bash(bin/xreview:*)",
       "Bash(bin/wt:*)",
@@ -41,9 +42,9 @@
       "Bash(bin/factory-check:*)",
       "Bash(bin/factory-sync:*)",
       "Bash(open:*)"{% for cmd in verify_commands %},
-      {{ ("Bash(" ~ cmd ~ ":*)") | tojson }}{% endfor %}
+      {{ ("Bash(" ~ cmd ~ ":*)") | tojson }}{% endfor %}{% for repo in unit_repos %},
+      {{ ("Read(/" ~ repo ~ "/**)") | tojson }}{% endfor %}
 
-    ],
-    "additionalDirectories": {{ unit_repos | tojson }}
+    ]
   }
 }

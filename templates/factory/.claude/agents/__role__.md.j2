@@ -9,7 +9,7 @@ name: {{ role.role }}
   "doc-writer": " docs-sync loop에서 문서 갱신안이 필요할 때 사용.",
 }.get(role.kind, "") %}
 description: {{ ((role.description | replace("\n", " ")) ~ when) | tojson }}
-tools: {{ role.tools | join(", ") }}
+tools: {{ role.tools | join(", ") | tojson }}
 model: {{ role.model | model_id(models.pins) }}
 {% if role.effort is defined %}
 effort: {{ role.effort }}

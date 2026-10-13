@@ -166,11 +166,12 @@ def _openai_headers(pconf: dict) -> dict:
 def _jev_request(model: str, prompt: str, spec: dict) -> dict:
     """TypeSafe Jev typed 질문 요청 본문.
 
-    TODO(Open Question 1): Jev의 typed 질문/확률 응답 형식은 아직 확정되지 않았다.
-    TypeSafe·OpenRouter 공식 문서로 확인한 뒤 이 함수와 _jev_parse만 고친다.
-    현재는 일반 chat completion + json_schema(answer enum, confidence)로 요청한다.
+    OpenRouter 경유 Jev(typesafe/jev-*)는 chat completions 호환 경로로 요청한다(형식 미실측).
+    typed 질문·보정 확률을 그대로 쓰려면 TypeSafe 직결 provider(kind: typesafe)를 권장한다 — call_typesafe 참고.
     """
     answers = spec["options"] if spec["type"] != "score" or spec["options"] else None
+    if answers and "unclear" not in answers:
+        answers = [*answers, "unclear"]  # 근거가 부족하면 escalate할 수 있게(리뷰 #16)
     answer_schema = {"type": "string", "enum": answers} if answers else {"type": "string"}
     schema = {"type": "object", "additionalProperties": False, "required": ["answer", "confidence"],
               "properties": {"answer": answer_schema, "confidence": {"type": "number", "minimum": 0, "maximum": 1}}}
@@ -183,7 +184,7 @@ def _jev_request(model: str, prompt: str, spec: dict) -> dict:
 def _jev_parse(resp: dict) -> dict:
     """Jev 응답 → {answer, confidence, reasons}. 최상위/choice/message에 probability가 있으면 우선한다.
 
-    TODO(Open Question 1): 실제 확률 필드 이름·위치를 문서로 확정해야 한다.
+    OpenRouter 경유 응답용. 직결 응답은 _typesafe_parse 가 처리한다.
     """
     try:
         choice = resp["choices"][0]
@@ -203,6 +204,54 @@ def _jev_parse(resp: dict) -> dict:
         prob = body.get("confidence", body.get("probability"))
     out = {"answer": body.get("answer"), "confidence": prob, "reasons": body.get("reasons") or []}
     return out
+
+
+def _typesafe_question(spec: dict) -> dict:
+    """bin/judge 질문 → TypeSafe System One 질문(noul|choice|score). docs.typesafe.ai/api 기준(2026-10-13 실측 확인)."""
+    q: dict = {"instructions": spec["instructions"]}
+    if spec["type"] == "yesno":
+        q["type"] = "noul"
+    elif spec["type"] == "choice":
+        q["type"] = "choice"
+        q["criteria"] = {o: None for o in spec["options"]}  # 설명은 instructions 본문에 있다
+    else:
+        if len(spec["options"]) < 2:
+            raise ProviderError("score 타입은 Jev에서 2개 이상의 레벨(options)이 필요합니다")
+        q["type"] = "score"
+        q["criteria"] = list(spec["options"])
+    return q
+
+
+def _typesafe_parse(ans: dict, spec: dict) -> dict:
+    """TypeSafe 답 → {answer, confidence, reasons}. Jev는 근거 텍스트를 주지 않는다."""
+    t = ans.get("type")
+    if t == "noul" and isinstance(ans.get("noul"), (int, float)):
+        v = float(ans["noul"])  # P(yes)
+        return {"answer": "yes" if v >= 0.5 else "no", "confidence": max(v, 1 - v),
+                "reasons": [f"Jev P(yes)={v:.2f}"]}
+    if t == "choice" and ans.get("choice") is not None:
+        probs = ans.get("probabilities") or {}
+        conf = ans.get("confidence", probs.get(ans["choice"]))
+        return {"answer": ans["choice"], "confidence": conf,
+                "reasons": [f"Jev probabilities={json.dumps(probs, ensure_ascii=False)}"]}
+    if t == "score" and isinstance(ans.get("score"), (int, float)):
+        idx = min(max(int(round(float(ans["score"]))), 0), len(spec["options"]) - 1)
+        return {"answer": spec["options"][idx], "confidence": ans.get("confidence"),
+                "reasons": [f"Jev score={ans['score']}"]}
+    raise ProviderError(f"TypeSafe 답 형식을 해석하지 못했습니다: {str(ans)[:200]}")
+
+
+def call_typesafe(pconf: dict, model: str, prompt: str, spec: dict, timeout: float) -> dict:
+    """TypeSafe 직결(POST {base_url}/v1/systemone). prompt 대신 state + typed 질문을 보낸다."""
+    base = (pconf.get("base_url") or "https://api.typesafe.ai").rstrip("/")
+    payload = {"state": spec["state"], "model": model or "jev-latest",
+               "questions": {"q": _typesafe_question(spec)}}
+    resp = _http_post(f"{base}/v1/systemone", payload, _openai_headers(pconf), timeout)
+    try:
+        ans = resp["answers"]["q"]
+    except (KeyError, TypeError):
+        raise ProviderError(f"TypeSafe 응답에 answers.q가 없습니다: {str(resp)[:200]}") from None
+    return _typesafe_parse(ans, spec)
 
 
 def call_openai(pconf: dict, model: str, prompt: str, spec: dict, timeout: float) -> dict:
@@ -270,6 +319,7 @@ def call_claude(pconf: dict, model: str, prompt: str, spec: dict, timeout: float
 
 # provider kind → 어댑터 (테스트에서 monkeypatch 가능)
 ADAPTERS = {
+    "typesafe": call_typesafe,
     "openai-compatible": call_openai,
     "claude-code": call_claude,
     "ollama": call_ollama,
@@ -445,7 +495,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_USAGE
 
     prompt = build_prompt(body, qtype, options, state_text)
-    spec = {"type": qtype, "options": options, "schema": _verdict_llm_schema()}
+    spec = {"type": qtype, "options": options, "schema": _verdict_llm_schema(), "instructions": body, "state": state}
     threshold = float(cfg["judge"]["accept_threshold"])
     errors = []
     for i, (pname, model) in enumerate(chain):

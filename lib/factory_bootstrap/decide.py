@@ -153,16 +153,22 @@ def build_console_data(run_id: str, proposal: dict, units: list[dict], analyses:
                    "items": e_items})
 
     # F. 판정·하네스·옵션
-    has_key, has_codex = tools.get("openrouter_key"), tools.get("codex")
-    jev = {"provider": "openrouter", "model": "typesafe/jev-latest"}
+    ts_key, or_key, has_codex = tools.get("typesafe_key"), tools.get("openrouter_key"), tools.get("codex")
+    jev_direct = {"provider": "typesafe", "model": "jev-latest"}
+    jev_or = {"provider": "openrouter", "model": "typesafe/jev-latest"}
     haiku = {"provider": "claude", "model": "haiku"}
+    jev_label = "Jev (TypeSafe 직결)" if ts_key or not or_key else "Jev (OpenRouter)"
     judge_opts = [
-        _opt("Jev (OpenRouter)", "판단 전용 모델 · 입력 $0.042/1M · 0.15초. diff 요약·테스트 결과·체크리스트만 외부로 전송"
-             + ("" if has_key else " ⚠ OPENROUTER_API_KEY 없음"), bool(has_key) and risk != "high", jev),
-        _opt("judge provider를 claude로 제한 (Haiku)", "외부 전송을 Anthropic으로 한정 · $0.10/$0.50",
-             (not has_key) or risk == "high", haiku),
+        _opt("Jev (TypeSafe 직결)", "판단 전용 모델 · typed 질문·보정 확률 · 입력 $0.042/1M · 약 0.2초(실측). "
+             "diff 요약·테스트 결과·체크리스트만 외부로 전송" + ("" if ts_key else " ⚠ TYPESAFE_API_KEY 없음"),
+             bool(ts_key) and risk != "high", jev_direct),
+        _opt("Jev (OpenRouter)", "같은 모델을 OpenRouter 경유로(chat 호환 경로)" + ("" if or_key else " ⚠ OPENROUTER_API_KEY 없음"),
+             bool(or_key) and not ts_key and risk != "high", jev_or),
+        _opt("judge provider를 claude로 제한 (Haiku)", "외부 전송을 Anthropic으로 한정 · $0.10/$0.50 · 약 5초",
+             (not ts_key and not or_key) or risk == "high", haiku),
     ]
-    defaults["judge.provider"] = "Jev (OpenRouter)" if has_key else "judge provider를 claude로 제한 (Haiku)"  # OQ6
+    # OQ6: high면 claude 제한을 '추천'하되, 미응답 기본값은 키가 있는 Jev 경로를 유지
+    defaults["judge.provider"] = jev_label if (ts_key or or_key) else "judge provider를 claude로 제한 (Haiku)"
     f_items = [{
         "id": "judge.provider", "title": "L1 판정(judge) provider", "type": "single",
         "q": "완료 여부·분류·escalation 판단에 쓰는 L1 판정 모델입니다. 실패하면 Haiku로 폴백합니다.",

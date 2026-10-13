@@ -148,11 +148,13 @@ def normalize_proposal(p: dict, units: list[dict], analyses: list[dict]) -> dict
     for u in p["units"]:
         if u["id"] in failed and "분석 실패" not in u["rationale"]:
             u["rationale"] += " (분석 실패 — 직접 입력 필요)"
-    roster, seen = [], set()
+    common_names = {name for name, *_ in models.COMMON_ROLES}
+    common_kinds = {kind for _, kind, *_ in models.COMMON_ROLES}
+    roster, seen = [], set(common_names)  # 공통 역할 이름은 예약(아래에서 표준 정의로 넣는다)
     for r in p.get("roster", []):
         kind = r.get("kind") or ("engineer" if r["role"].endswith("-engineer") else "other")
-        if r["role"] in seen or kind in ("explorer", "qa", "reviewer", "senior-reviewer", "doc-writer"):
-            continue  # 공통 역할은 아래에서 표준 정의로 넣는다
+        if r["role"] in seen or kind in common_kinds:
+            continue  # 중복·공통 역할(이름 또는 종류가 겹치면) 제외 — 리뷰 #3
         seen.add(r["role"])
         model, effort = models.DEFAULTS_BY_KIND[kind]
         roster.append({**r, "kind": kind, "model": model, "effort": effort,
@@ -161,7 +163,11 @@ def normalize_proposal(p: dict, units: list[dict], analyses: list[dict]) -> dict
                        "description": r.get("description") or r.get("rationale", "")})
     for u in unit_ids:  # 담당 engineer가 없는 unit 보충
         if not any(u in r["units"] and r["kind"] == "engineer" for r in roster):
-            roster.append({"role": f"{u}-engineer", "kind": "engineer", "units": [u], "tools": models.WRITE_TOOLS,
+            name, n = f"{u}-engineer", 2
+            while name in seen:
+                name, n = f"{u}-engineer-{n}", n + 1
+            seen.add(name)
+            roster.append({"role": name, "kind": "engineer", "units": [u], "tools": models.WRITE_TOOLS,
                            "model": "sonnet", "effort": "medium", "description": f"{u} unit 구현 담당.",
                            "rationale": "담당 engineer가 없어 자동 추가"})
     for role, kind, tools, desc in models.COMMON_ROLES:
