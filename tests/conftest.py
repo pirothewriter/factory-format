@@ -1,3 +1,6 @@
+import sys
+sys.dont_write_bytecode = True  # templates/factory/bin 스크립트 import 시 __pycache__ 생성 방지
+
 import copy
 import pathlib
 

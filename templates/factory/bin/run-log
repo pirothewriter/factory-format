@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""bin/run-log — 팩토리 실행 이벤트를 <runs_dir>/<YYYYMMDD>.jsonl 에 1줄씩 append (Task 2.10)
+
+  bin/run-log <event> '<json object>'
+  echo '{"k": 1}' | bin/run-log note -
+
+- event: loop_start, loop_end, dispatch, verify, judge, escalation, pr, note, subagent_stop
+- runs_dir: factory.yaml logging.runs_dir (기본 logs/runs). PyYAML이 없어도 동작한다.
+- 종료 코드: 0 기록 · 2 사용 오류(알 수 없는 event, 유효하지 않은 JSON)
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import pathlib
+import re
+import sys
+
+EVENTS = ("loop_start", "loop_end", "dispatch", "verify", "judge", "escalation", "pr", "note", "subagent_stop")
+DEFAULT_RUNS_DIR = "logs/runs"
+
+
+def factory_root() -> pathlib.Path:
+    env = os.environ.get("FACTORY_ROOT")
+    return pathlib.Path(env).resolve() if env else pathlib.Path(__file__).resolve().parent.parent
+
+
+def runs_dir(root: pathlib.Path) -> pathlib.Path:
+    """factory.yaml의 logging.runs_dir. 검증 없이 가볍게 읽는다(훅에서도 빠르게 돌도록)."""
+    cfg_path = root / "factory.yaml"
+    rel = None
+    if cfg_path.is_file():
+        text = cfg_path.read_text(encoding="utf-8")
+        try:
+            import yaml
+
+            rel = ((yaml.safe_load(text) or {}).get("logging") or {}).get("runs_dir")
+        except ImportError:
+            m = re.search(r"\bruns_dir\s*:\s*[\"']?([^\"'\s,}#]+)", text)
+            rel = m.group(1) if m else None
+        except Exception:  # noqa: BLE001 — 깨진 yaml이어도 로그는 남긴다
+            rel = None
+    p = pathlib.Path(rel or DEFAULT_RUNS_DIR)
+    return p if p.is_absolute() else root / p
+
+
+def append(event: str, data: dict, root: pathlib.Path | None = None) -> pathlib.Path:
+    if event not in EVENTS:
+        raise ValueError(f"알 수 없는 event: {event} (허용: {', '.join(EVENTS)})")
+    if not isinstance(data, dict):
+        raise ValueError("JSON은 객체({...})여야 합니다")
+    root = root or factory_root()
+    now = dt.datetime.now().astimezone()
+    d = runs_dir(root)
+    d.mkdir(parents=True, exist_ok=True)
+    path = d / f"{now:%Y%m%d}.jsonl"
+    rec = {"ts": now.isoformat(timespec="seconds"), "event": event,
+           **{k: v for k, v in data.items() if k not in ("ts", "event")}}
+    with path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    return path
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if len(argv) != 2 or argv[0] in ("-h", "--help"):
+        print(__doc__.strip(), file=sys.stderr)
+        return 0 if argv[:1] in (["-h"], ["--help"]) else 2
+    event, raw = argv
+    if raw == "-":
+        raw = sys.stdin.read()
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as e:
+        print(f"✗ 유효하지 않은 JSON입니다: {e}", file=sys.stderr)
+        return 2
+    try:
+        append(event, data)
+    except ValueError as e:
+        print(f"✗ {e}", file=sys.stderr)
+        return 2
+    return 0
+
+
+
+def _reexec_into_factory_venv() -> None:
+    """팩토리 venv(.factory/venv)가 있으면 그 인터프리터로 다시 실행한다(PyYAML·jsonschema 보장)."""
+    root = pathlib.Path(os.environ.get("FACTORY_ROOT") or pathlib.Path(__file__).resolve().parent.parent)
+    venv = root / ".factory" / "venv"
+    py = venv / "bin" / "python"
+    if py.exists() and pathlib.Path(sys.prefix).resolve() != venv.resolve():
+        os.execv(str(py), [str(py), str(pathlib.Path(__file__).resolve()), *sys.argv[1:]])
+
+
+if __name__ == "__main__":
+    _reexec_into_factory_venv()
+    sys.exit(main())

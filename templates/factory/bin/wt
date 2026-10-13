@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""bin/wt — 대상 레포용 git worktree 관리 (Task 2.10)
+
+Claude Code의 isolation: worktree는 팩토리 저장소에만 적용되므로, unit 레포의 작업 공간은 이 도구로 만든다.
+
+  bin/wt create <unit> <slug>   # <worktree_root>/<repo-id>/<slug> 에 factory/<slug> 브랜치로 worktree 생성
+  bin/wt path   <unit> <slug>   # worktree 안에서 unit이 있는 경로(모노레포 하위 경로 포함) 출력
+  bin/wt list                   # unit · slug · 경로 · 브랜치 · merge 여부
+  bin/wt remove <unit> <slug>   # 기본 브랜치에 merge된 경우에만 제거 (--force 없음)
+
+- worktree_root: factory.yaml execution.worktree_root ("{factory}"는 팩토리 루트로 치환)
+- 같은 repo를 쓰는 unit(모노레포)은 (repo, slug)당 worktree 1개를 공유한다.
+- 매핑은 <factory>/.worktrees/index.json 에 기록한다.
+- 종료 코드: 0 성공 · 1 실패/거부 · 2 사용 오류
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
+
+
+class WtError(Exception):
+    pass
+
+
+def factory_root() -> pathlib.Path:
+    env = os.environ.get("FACTORY_ROOT")
+    return pathlib.Path(env).resolve() if env else pathlib.Path(__file__).resolve().parent.parent
+
+
+def load_cfg(root: pathlib.Path) -> dict:
+    sys.path.insert(0, str(root / ".factory" / "lib"))
+    try:
+        import jsonschema  # noqa: F401
+        import yaml  # noqa: F401
+    except ImportError:
+        print("✗ PyYAML·jsonschema가 필요합니다. 팩토리 venv가 없습니다. 생성: python3 -m venv .factory/venv && .factory/venv/bin/python -m pip install PyYAML jsonschema",
+              file=sys.stderr)
+        raise SystemExit(2)
+    from factory_bootstrap.common import BootstrapError
+    from factory_bootstrap.compose import load_and_validate
+
+    path = root / "factory.yaml"
+    if not path.is_file():
+        raise WtError(f"factory.yaml을 찾을 수 없습니다: {path}")
+    try:
+        cfg, _ = load_and_validate(path)
+    except BootstrapError as e:
+        raise WtError(str(e)) from None
+    return cfg
+
+
+def git(repo: pathlib.Path | str, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+    r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+    if check and r.returncode != 0:
+        raise WtError(f"git {' '.join(args)} 실패: {(r.stderr or r.stdout).strip()}")
+    return r
+
+
+class Wt:
+    def __init__(self, root: pathlib.Path, cfg: dict):
+        self.root = root
+        self.units = {u["id"]: u for u in cfg["units"]}
+        wr = cfg["execution"]["worktree_root"].replace("{factory}", str(root))
+        p = pathlib.Path(wr).expanduser()
+        self.wt_root = (p if p.is_absolute() else root / p).resolve()
+        self.index_path = root / ".worktrees" / "index.json"
+
+    # -- index
+    def load_index(self) -> dict:
+        if self.index_path.is_file():
+            try:
+                return json.loads(self.index_path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                raise WtError(f"{self.index_path}가 손상되었습니다") from None
+        return {"worktrees": []}
+
+    def save_index(self, idx: dict) -> None:
+        self.index_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.index_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(idx, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(self.index_path)
+
+    # -- helpers
+    def unit(self, uid: str) -> dict:
+        if uid not in self.units:
+            raise WtError(f"알 수 없는 unit: {uid} (가능: {', '.join(self.units)})")
+        return self.units[uid]
+
+    @staticmethod
+    def repo_of(u: dict) -> pathlib.Path:
+        return pathlib.Path(u["repo"]).expanduser().resolve()
+
+    def subpath(self, u: dict) -> str:
+        repo, path = self.repo_of(u), pathlib.Path(u["path"]).expanduser().resolve()
+        try:
+            rel = path.relative_to(repo)
+        except ValueError:
+            raise WtError(f"unit {u['id']}의 path({path})가 repo({repo}) 밖에 있습니다") from None
+        return "" if str(rel) == "." else rel.as_posix()
+
+    @staticmethod
+    def find(idx: dict, repo: pathlib.Path, slug: str) -> dict | None:
+        for e in idx["worktrees"]:
+            if e["repo"] == str(repo) and e["slug"] == slug:
+                return e
+        return None
+
+    def unit_dir(self, entry: dict, u: dict) -> pathlib.Path:
+        sub = self.subpath(u)
+        return pathlib.Path(entry["path"]) / sub if sub else pathlib.Path(entry["path"])
+
+    @staticmethod
+    def default_ref(repo: pathlib.Path) -> str:
+        r = git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD", check=False)
+        if r.returncode == 0 and r.stdout.strip():
+            return r.stdout.strip()
+        r = git(repo, "symbolic-ref", "--short", "HEAD", check=False)
+        if r.returncode == 0 and r.stdout.strip():
+            return r.stdout.strip()
+        return "main"
+
+    def merged(self, repo: pathlib.Path, branch: str) -> bool:
+        if git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", check=False).returncode != 0:
+            return False
+        base = self.default_ref(repo)
+        return git(repo, "merge-base", "--is-ancestor", branch, base, check=False).returncode == 0
+
+    # -- commands
+    def create(self, uid: str, slug: str) -> pathlib.Path:
+        if not SLUG_RE.match(slug):
+            raise WtError(f"slug는 영문·숫자·._- 만 쓸 수 있습니다: {slug!r}")
+        u = self.unit(uid)
+        repo = self.repo_of(u)
+        if git(repo, "rev-parse", "--git-dir", check=False).returncode != 0:
+            raise WtError(f"unit {uid}의 repo가 git 저장소가 아닙니다: {repo}")
+        idx = self.load_index()
+        entry = self.find(idx, repo, slug)
+        if entry and pathlib.Path(entry["path"]).is_dir():
+            if uid not in entry["units"]:
+                entry["units"].append(uid)
+                self.save_index(idx)
+            print(f"  ↺ 기존 worktree 재사용: {entry['path']} ({entry['branch']})", file=sys.stderr)
+            return self.unit_dir(entry, u)
+        if entry:  # 디렉토리가 사라진 낡은 항목
+            idx["worktrees"].remove(entry)
+            git(repo, "worktree", "prune", check=False)
+        repo_id = repo.name
+        others = {e["repo"] for e in idx["worktrees"] if e["repo_id"] == repo_id and e["repo"] != str(repo)}
+        if others:  # 이름이 같은 다른 레포와 충돌하지 않게
+            repo_id = f"{repo_id}-{hashlib.sha1(str(repo).encode()).hexdigest()[:6]}"
+        target = self.wt_root / repo_id / slug
+        if target.exists():
+            raise WtError(f"대상 경로가 이미 있습니다(index에 없음): {target}")
+        branch, n = f"factory/{slug}", 1
+        while git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", check=False).returncode == 0:
+            n += 1
+            branch = f"factory/{slug}-{n}"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        git(repo, "worktree", "add", str(target), "-b", branch)
+        entry = {"repo": str(repo), "repo_id": repo_id, "slug": slug, "path": str(target),
+                 "branch": branch, "units": [uid]}
+        idx["worktrees"].append(entry)
+        self.save_index(idx)
+        print(f"  ✓ worktree 생성: {target} ({branch})", file=sys.stderr)
+        return self.unit_dir(entry, u)
+
+    def path(self, uid: str, slug: str) -> pathlib.Path:
+        u = self.unit(uid)
+        entry = self.find(self.load_index(), self.repo_of(u), slug)
+        if not entry or not pathlib.Path(entry["path"]).is_dir():
+            raise WtError(f"worktree가 없습니다: {uid}/{slug} (먼저 bin/wt create {uid} {slug})")
+        return self.unit_dir(entry, u)
+
+    def list(self) -> list[dict]:
+        rows = []
+        for e in self.load_index()["worktrees"]:
+            repo = pathlib.Path(e["repo"])
+            exists = pathlib.Path(e["path"]).is_dir()
+            merged = self.merged(repo, e["branch"]) if exists else False
+            for uid in e["units"]:
+                u = self.units.get(uid)
+                p = self.unit_dir(e, u) if u else pathlib.Path(e["path"])
+                rows.append({"unit": uid, "slug": e["slug"], "path": str(p), "branch": e["branch"],
+                             "merged": merged, "exists": exists})
+        return rows
+
+    def remove(self, uid: str, slug: str) -> None:
+        u = self.unit(uid)
+        repo = self.repo_of(u)
+        idx = self.load_index()
+        entry = self.find(idx, repo, slug)
+        if not entry:
+            raise WtError(f"worktree가 없습니다: {uid}/{slug}")
+        branch = entry["branch"]
+        if pathlib.Path(entry["path"]).is_dir():
+            if not self.merged(repo, branch):
+                raise WtError(f"브랜치 {branch}가 기본 브랜치({self.default_ref(repo)})에 merge되지 않았습니다. "
+                              "제거를 거부합니다(--force 없음). PR merge 후 다시 실행해주세요")
+            git(repo, "worktree", "remove", entry["path"])
+        else:
+            git(repo, "worktree", "prune", check=False)
+        if self.merged(repo, branch):
+            git(repo, "branch", "-d", branch, check=False)
+        idx["worktrees"].remove(entry)
+        self.save_index(idx)
+        shared = [x for x in entry["units"] if x != uid]
+        note = f" (함께 쓰던 unit: {', '.join(shared)})" if shared else ""
+        print(f"  ✓ worktree 제거: {entry['path']} ({branch}){note}", file=sys.stderr)
+
+
+USAGE = "사용법: bin/wt create|path|remove <unit> <slug> | bin/wt list"
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__.strip(), file=sys.stderr)
+        return 0 if argv else 2
+    cmd, rest = argv[0], argv[1:]
+    need = {"create": 2, "path": 2, "remove": 2, "list": 0}
+    if cmd not in need or len(rest) != need[cmd]:
+        print(f"✗ {USAGE}", file=sys.stderr)
+        return 2
+    root = factory_root()
+    try:
+        wt = Wt(root, load_cfg(root))
+        if cmd == "create":
+            print(wt.create(*rest))
+        elif cmd == "path":
+            print(wt.path(*rest))
+        elif cmd == "remove":
+            wt.remove(*rest)
+        else:
+            rows = wt.list()
+            if not rows:
+                print("  (worktree 없음)", file=sys.stderr)
+            for r in rows:
+                state = ("merged" if r["merged"] else "unmerged") if r["exists"] else "missing"
+                print(f"{r['unit']}\t{r['slug']}\t{r['path']}\t{r['branch']}\t{state}")
+    except WtError as e:
+        print(f"✗ {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+
+def _reexec_into_factory_venv() -> None:
+    """팩토리 venv(.factory/venv)가 있으면 그 인터프리터로 다시 실행한다(PyYAML·jsonschema 보장)."""
+    root = pathlib.Path(os.environ.get("FACTORY_ROOT") or pathlib.Path(__file__).resolve().parent.parent)
+    venv = root / ".factory" / "venv"
+    py = venv / "bin" / "python"
+    if py.exists() and pathlib.Path(sys.prefix).resolve() != venv.resolve():
+        os.execv(str(py), [str(py), str(pathlib.Path(__file__).resolve()), *sys.argv[1:]])
+
+
+if __name__ == "__main__":
+    _reexec_into_factory_venv()
+    sys.exit(main())

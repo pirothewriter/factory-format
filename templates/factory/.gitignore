@@ -6,4 +6,6 @@
 # 원시 로그 (요약 로그 logs/runs/*.jsonl 은 커밋)
 logs/raw/
 __pycache__/
+# bin/* 런타임 venv (bootstrap이 생성, 재생성 가능)
+.factory/venv/
 .DS_Store

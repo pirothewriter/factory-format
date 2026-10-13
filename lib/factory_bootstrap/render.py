@@ -182,6 +182,32 @@ def move(run_id: str) -> pathlib.Path:
     return target
 
 
+RUNTIME_PACKAGES = ["PyYAML>=6.0", "jsonschema>=4.20"]
+
+
+def create_runtime_venv(target: pathlib.Path) -> bool:
+    """<factory>/.factory/venv 생성 + bin/* 의존성 설치. 실패해도 생성은 계속(경고만)."""
+    import subprocess
+
+    venv = target / ".factory" / "venv"
+    try:
+        if shutil.which("uv"):
+            subprocess.run(["uv", "venv", "-q", str(venv)], check=True, capture_output=True, timeout=120)
+            subprocess.run(["uv", "pip", "install", "-q", "--python", str(venv / "bin" / "python"), *RUNTIME_PACKAGES],
+                           check=True, capture_output=True, timeout=300)
+        else:
+            subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True, capture_output=True, timeout=120)
+            subprocess.run([str(venv / "bin" / "python"), "-m", "pip", "install", "-q", *RUNTIME_PACKAGES],
+                           check=True, capture_output=True, timeout=300)
+        return True
+    except (OSError, subprocess.SubprocessError) as e:
+        err = getattr(e, "stderr", b"") or b""
+        print(f"  ⚠ 팩토리 venv 준비 실패({e}): {err.decode(errors='ignore')[:200]}\n"
+              f"    bin/* 은 시스템 python3로 실행됩니다. 나중에 생성: python3 -m venv {venv} && "
+              f"{venv}/bin/python -m pip install PyYAML jsonschema", file=sys.stderr)
+        return False
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="render")
     ap.add_argument("--run", required=True)
@@ -192,5 +218,9 @@ def main(argv: list[str]) -> int:
     if a.stage:
         stage(a.run)
     else:
-        print(move(a.run))  # stdout은 경로만 (bootstrap.sh가 캡처)
+        target = move(a.run)
+        if os.environ.get("FACTORY_SKIP_VENV") != "1":  # 테스트/오프라인용
+            if create_runtime_venv(target):
+                print("  ✓ 팩토리 런타임 venv (.factory/venv)", file=sys.stderr)
+        print(target)  # stdout은 경로만 (bootstrap.sh가 캡처)
     return 0

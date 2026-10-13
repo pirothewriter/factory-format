@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 12:08
+**Last Updated:** 2026-10-13 12:12
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -21,9 +21,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 15 |
-| 🔄 In Progress | 2 |
-| ✅ Completed | 11 |
+| ⏳ Pending | 14 |
+| 🔄 In Progress | 1 |
+| ✅ Completed | 13 |
 | **Total** | **28** |
 
 ---
@@ -653,7 +653,8 @@ Jinja2 기반 렌더러를 만듭니다.
 ---
 
 ### Task 2.8: 핵심 loop skill — plan(claudeflow 이식)/execute/verify/status [MVP]
-**Status:** ⏳ pending
+**Status:** 🔄 in_progress
+**Started:** 2026-10-13 12:09
 **Priority:** high
 **Depends On:** Task 2.7
 
@@ -692,7 +693,8 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 ---
 
 ### Task 2.9: L1 판정 래퍼 `bin/judge` + 판정 질문 템플릿 [MVP]
-**Status:** 🔄 in_progress
+**Status:** ✅ completed
+**Completed:** 2026-10-13 12:12
 **Started:** 2026-10-13 12:03
 **Priority:** high
 **Depends On:** Task 2.5
@@ -743,10 +745,23 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 **Files to Modify:**
 - `templates/factory/bin/{judge, _factory_lib.py}`, `templates/factory/prompts/judge/*.md`, `templates/factory/schemas/verdict.schema.json`, `tests/unit/test_judge_normalize.py`
 
+**Completion Summary:**
+- templates/factory/bin/judge: provider 해석(CLI > wrappers.<role> > fallback)
+  - 어댑터: openai-compatible(+jev 서브 어댑터, 형식 확정은 TODO), claude-code(`--setting-sources ""`, --bare 미사용, --max-turns 3), ollama
+  - choice에 unclear 자동 추가, 질문 front matter(type/options/pass_on), P≥0.8 수용, unclear→escalate, 1회 fallback
+  - 종료 코드 0/1/2/3/4, 32k 초과 시 거부, run-log 자동 기록
+- prompts/judge 5종(한국어, scope-drift는 pass_on: no), schemas/verdict.schema.json 사본
+- **실제 호출 검증(키 없는 환경):** Jev 실패 → claude/haiku 폴백. 통과 사례 pass(p=0.85, exit 0), 실패 사례 fail(p=0.97, exit 1), 판정 근거가 구체적이었고 run-log에 기록됐다
+- **추가 수정:** 생성된 팩토리에 venv가 없어 시스템 python3에 PyYAML이 없으면 bin/*이 동작하지 않았다
+  - render --move가 `<factory>/.factory/venv`를 만들고 PyYAML·jsonschema를 설치한다(uv 우선). 실패해도 경고만 하고 생성은 계속한다
+  - bin/* 은 그 venv로 다시 실행한다(_reexec_into_factory_venv). `FACTORY_SKIP_VENV=1`로 생략할 수 있다
+- 서브에이전트 구현, lead 검토·실측. tests/unit/test_judge_normalize.py 19건
+
 ---
 
 ### Task 2.10: `bin/wt`, `bin/run-log`, `bin/console` [MVP]
-**Status:** 🔄 in_progress
+**Status:** ✅ completed
+**Completed:** 2026-10-13 12:12
 **Started:** 2026-10-13 12:03
 **Priority:** high
 **Depends On:** Task 2.6
@@ -775,6 +790,17 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 
 **Files to Modify:**
 - `templates/factory/bin/{wt, run-log, console}`, `tests/integration/test_wt.py`
+
+**Completion Summary:**
+- bin/wt(Python): create/path/list/remove, index.json 매핑
+  - 모노레포는 (repo, slug)당 worktree 하나를 공유한다. 브랜치 이름이 겹치면 -2, -3 접미사를 붙인다
+  - remove는 merge된 경우에만 실행하고 브랜치도 `git branch -d`로 지운다. --force는 없다
+  - create와 path는 'worktree + unit 하위 경로' 절대경로 한 줄을 출력한다
+- bin/run-log: 허용 event 9종, '-'이면 stdin에서 읽는다, 잘못된 JSON이나 모르는 event는 exit 2. PyYAML 없이도 runs_dir를 읽는다
+- bin/console: 런타임 사본 console.main 래퍼
+- 모든 bin은 FACTORY_ROOT로 루트를 재정의할 수 있다
+- 알려진 점: 모노레포에서 한 unit으로 remove하면 같은 worktree를 쓰는 다른 unit 공간도 지워진다(merge 확인 후라 안전하며 stderr로 안내한다)
+- 서브에이전트 구현, lead 검토. tests/integration/test_wt.py 7건
 
 ---
 
