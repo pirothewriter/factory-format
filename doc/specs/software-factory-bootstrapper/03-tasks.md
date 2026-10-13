@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 13:30
+**Last Updated:** 2026-10-13 13:31
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -21,9 +21,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 4 |
+| ⏳ Pending | 3 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 24 |
+| ✅ Completed | 25 |
 | **Total** | **28** |
 
 ---
@@ -1290,7 +1290,9 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 ---
 
 ### Task 5.2: 사양서·결정 문서 동기화 [P2]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-13 13:31
+**Started:** 2026-10-13 13:30
 **Priority:** low
 **Depends On:** Task 3.6
 
@@ -1304,6 +1306,14 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 
 **Files to Modify:**
 - `doc/specs/software-factory-bootstrapper/02-specification.md`, `02-specification.html`
+
+**Completion Summary:**
+- 사양서 Open Questions 0개
+  - OQ1 Jev 형식: Session 2에서 해결
+  - OQ2 MIN_CLAUDE_VERSION: 2.1.251 + --help 기능 감지로 해결
+  - Status를 Implemented(MVP+P2)로 바꾸고 Changelog에 P2 결정을 기록했다
+- doc/tools/build_html.py: 결정 카드가 없는 문서는 시드 console.py doc 모드(오프라인, CDN 없음)로 빌드한다. 태스크 보드(03-tasks.html, 의존성 그래프)는 전용 템플릿을 유지한다
+- spec sidecar(hero·decisions.json)를 삭제했다. 렌더 검증: spec 표 5개·코드 14개, 구현 요약 표 5개(원문과 일치)
 
 ---
 

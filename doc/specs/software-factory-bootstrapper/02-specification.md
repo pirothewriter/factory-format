@@ -1,6 +1,6 @@
 # Software Factory Bootstrapper (factory-format)
 
-**Status:** Ready for decompose
+**Status:** Implemented (MVP + P2)
 **Author:** Claude Code
 **Date:** 2026-10-13
 **Branch:** preflight/software-factory-bootstrapper
@@ -704,7 +704,12 @@ $ git clone <factory-format> && cd factory-format && ./bootstrap.sh
      - `score`: `score`, `legend`, `probabilities`, `confidence`
    - provider kind `typesafe` 를 추가했습니다. 기본 judge 우선순위는 TypeSafe 직결 > OpenRouter(chat 호환 경로) > Claude Haiku입니다
    - 실측 결과: task-done 통과 사례 pass(0.88) / 실패 사례 fail(0.94), intake-risk high(0.96), 0.2~0.26초. 같은 판정을 Haiku로 하면 4~6초입니다
-2. **`MIN_CLAUDE_VERSION`**: subagent `model`/`effort` frontmatter, `--json-schema`, `--bare`, `--permission-prompts`를 모두 지원하는 최소 버전을 구현 시 확인합니다.
+2. ~~**`MIN_CLAUDE_VERSION`**~~ → **해결**
+   - 최소 버전은 2.1.251로 둡니다. 이 버전부터 subagent frontmatter의 `model` 이 `CLAUDE_CODE_SUBAGENT_MODEL` 보다 우선합니다
+   - 버전 비교만으로는 플래그 지원을 보장할 수 없어서, preflight가 `claude --help` 로 필수 플래그(`--json-schema`·`--tools`·`--add-dir`·`--no-session-persistence`·`--output-format`·`--setting-sources`·`--permission-prompts`·`--model`)를 기능 감지합니다
+   - 2.1.293에서 실측했습니다. `--bare` 는 구독 OAuth와 호환되지 않아 쓰지 않습니다
+
+> 남은 Open Question이 없습니다(2026-10-13).
 
 ### Resolved (2026-10-13, `02-specification.html` 결정 콘솔)
 
@@ -749,4 +754,12 @@ $ git clone <factory-format> && cd factory-format && ./bootstrap.sh
     - PR 규칙은 `pr.auto_create: draft` 일 때만 넣습니다
   - 헤드리스 호출은 `--bare` 대신 `--setting-sources ""` 로 격리합니다(구독 OAuth 호환). LLM용 스키마에서 `$schema` 를 제거합니다
   - 팩토리 런타임 venv(`.factory/venv`)를 만들고, bin/* 이 그 venv로 다시 실행되게 합니다
+
+### 2026-10-13 — P2 구현 반영
+- **Changes:** Open Question 2 해결, 문서 HTML을 시드 빌더(오프라인)로 생성
+- **구현 중 결정:**
+  - Codex 하네스는 `_macros/agent.j2`·`AGENTS.md.j2`(CLAUDE.md include)·`.agents/skills` 미러로 같은 출처에서 생성합니다
+  - feedback-resolve는 즉시 수정을 `03-tasks.md` 의 `Phase F / Task F.N` 으로 등록합니다
+  - 활성 loop의 skill 누락은 구조 오류로 처리합니다
+  - Maven 모듈 명령에는 `-am` 을 넣지 않았습니다(알려진 한계)
 

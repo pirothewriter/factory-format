@@ -49,6 +49,10 @@ def _fill(tpl: str, mapping: dict) -> str:
 
 
 def build_doc(md_path: pathlib.Path, out: pathlib.Path, decisions: pathlib.Path | None, hero: pathlib.Path | None):
+    """결정 카드가 없으면 시드 console.py(doc 모드, 오프라인)로, 있으면 결정 콘솔 템플릿으로 빌드한다."""
+    has_decisions = bool(decisions and json.loads(decisions.read_text(encoding="utf-8")).get("decisions"))
+    if not has_decisions:
+        return _build_doc_seed(md_path, out)
     md = md_path.read_text(encoding="utf-8")
     m = re.search(r"^#\s+(.+)$", md, re.M)
     title = m.group(1).strip() if m else md_path.stem
@@ -78,6 +82,21 @@ def build_doc(md_path: pathlib.Path, out: pathlib.Path, decisions: pathlib.Path 
     })
     out.write_text(page, encoding="utf-8")
     return out
+
+
+def _build_doc_seed(md_path: pathlib.Path, out: pathlib.Path) -> pathlib.Path:
+    seed_lib = ROOT.parents[1] / "lib"
+    if str(seed_lib) not in sys.path:
+        sys.path.insert(0, str(seed_lib))
+    from factory_bootstrap import console  # 시드 빌더 — CDN 없이 오프라인 동작
+
+    md = md_path.read_text(encoding="utf-8")
+    m = re.search(r"^#\s+(.+)$", md, re.M)
+    title = m.group(1).strip() if m else md_path.stem
+    status = re.search(r"^\*\*Status:\*\*\s*(.+)$", md, re.M)
+    subtitle = f"Status: {status.group(1)}" if status else ""
+    return console.build(mode="doc", out=out, title=_short_title(title), body_md=md,
+                         meta={"path": _rel(md_path), "subtitle": subtitle, "key": md_path.stem})
 
 
 def _short_title(title: str) -> str:

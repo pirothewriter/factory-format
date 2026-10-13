@@ -1,8 +1,0 @@
-{
-  "meta": {"key": "spec-v2"},
-  "decisions": [],
-  "info": [
-    {"id": "OQ1", "title": "Jev 요청/응답 형식", "body": "OpenRouter에서 Jev의 typed 질문(choice/score/yesno) 형식과 확률 반환 방식을 구현할 때 공식 문서로 확정합니다. 표준 chat completions가 아니면 jev 서브 어댑터를 둡니다. (Task 2.9)"},
-    {"id": "OQ3", "title": "MIN_CLAUDE_VERSION", "body": "subagent model/effort frontmatter, --json-schema, --bare, --permission-prompts를 모두 지원하는 최소 버전을 구현할 때 확인합니다. (Task 1.3)"}
-  ]
-}
