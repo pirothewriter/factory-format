@@ -6,15 +6,19 @@ Claude Code의 isolation: worktree는 팩토리 저장소에만 적용되므로,
   bin/wt create <unit> <slug>   # <worktree_root>/<repo-id>/<slug> 에 factory/<slug> 브랜치로 worktree 생성
   bin/wt path   <unit> <slug>   # worktree 안에서 unit이 있는 경로(모노레포 하위 경로 포함) 출력
   bin/wt list                   # unit · slug · 경로 · 브랜치 · merge 여부
-  bin/wt remove <unit> <slug>   # 기본 브랜치에 merge된 경우에만 제거 (--force 없음)
+  bin/wt push   <unit> <slug>   # worktree 브랜치(factory/<slug>)만 origin에 push (force·refspec 불가)
+  bin/wt remove <unit> <slug>   # 기본 브랜치에 merge된 경우(squash 포함)나 커밋이 없는 경우에만 제거 (--force 없음)
 
 - worktree_root: factory.yaml execution.worktree_root ("{factory}"는 팩토리 루트로 치환)
 - 같은 repo를 쓰는 unit(모노레포)은 (repo, slug)당 worktree 1개를 공유한다.
-- 매핑은 <factory>/.worktrees/index.json 에 기록한다.
+- 매핑은 <factory>/.worktrees/index.json 에 기록한다. 병렬 실행에 대비해 index.lock 으로 직렬화한다.
+- 새 worktree는 원본 레포의 현재 HEAD가 아니라 기본 브랜치(origin/HEAD)에서 분기한다.
 - 종료 코드: 0 성공 · 1 실패/거부 · 2 사용 오류
 """
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -82,9 +86,20 @@ class Wt:
                 raise WtError(f"{self.index_path}가 손상되었습니다") from None
         return {"worktrees": []}
 
+    @contextlib.contextmanager
+    def locked(self):
+        """index read-modify-write 와 worktree 생성·제거를 프로세스 간 직렬화한다(병렬 dispatch 대비)."""
+        self.index_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.index_path.with_suffix(".lock"), "w") as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fh, fcntl.LOCK_UN)
+
     def save_index(self, idx: dict) -> None:
         self.index_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.index_path.with_suffix(".tmp")
+        tmp = self.index_path.with_suffix(f".{os.getpid()}.tmp")
         tmp.write_text(json.dumps(idx, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         tmp.replace(self.index_path)
 
@@ -127,11 +142,41 @@ class Wt:
             return r.stdout.strip()
         return "main"
 
-    def merged(self, repo: pathlib.Path, branch: str) -> bool:
+    def state(self, repo: pathlib.Path, branch: str, base_sha: str | None = None) -> str:
+        """merged | empty | unmerged | missing-branch.
+
+        - empty   : 생성 이후 커밋이 없음(잃을 것이 없음) — 생성 시점 커밋(base_sha)과 비교
+        - merged  : 조상 관계(일반 merge·rebase) / gh가 PR MERGED로 보고 / 브랜치가 바꾼 파일이 기본 브랜치와 동일(squash merge)
+        """
         if git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}", check=False).returncode != 0:
-            return False
+            return "missing-branch"
         base = self.default_ref(repo)
-        return git(repo, "merge-base", "--is-ancestor", branch, base, check=False).returncode == 0
+        ahead = git(repo, "rev-list", "--count", f"{base}..{branch}", check=False)
+        if ahead.returncode == 0 and ahead.stdout.strip() == "0":
+            tip = git(repo, "rev-parse", branch, check=False).stdout.strip()
+            return "empty" if base_sha and tip == base_sha else "merged"
+        if git(repo, "merge-base", "--is-ancestor", branch, base, check=False).returncode == 0:
+            return "merged"
+        if self._gh_merged(repo, branch):
+            return "merged"
+        mb = git(repo, "merge-base", base, branch, check=False).stdout.strip()
+        if mb:
+            files = [f for f in git(repo, "diff", "--name-only", mb, branch, check=False).stdout.splitlines() if f]
+            if files and git(repo, "diff", "--quiet", base, branch, "--", *files, check=False).returncode == 0:
+                return "merged"  # squash merge: 브랜치의 변경이 기본 브랜치에 그대로 들어감
+        return "unmerged"
+
+    @staticmethod
+    def _gh_merged(repo: pathlib.Path, branch: str) -> bool:
+        try:
+            r = subprocess.run(["gh", "pr", "view", branch, "--json", "state", "-q", ".state"], cwd=repo,
+                               capture_output=True, text=True, timeout=15)
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return r.returncode == 0 and r.stdout.strip() == "MERGED"
+
+    def merged(self, repo: pathlib.Path, branch: str, base_sha: str | None = None) -> bool:
+        return self.state(repo, branch, base_sha) in ("merged", "empty")
 
     # -- commands
     def create(self, uid: str, slug: str) -> pathlib.Path:
@@ -141,6 +186,10 @@ class Wt:
         repo = self.repo_of(u)
         if git(repo, "rev-parse", "--git-dir", check=False).returncode != 0:
             raise WtError(f"unit {uid}의 repo가 git 저장소가 아닙니다: {repo}")
+        with self.locked():
+            return self._create_locked(uid, slug, u, repo)
+
+    def _create_locked(self, uid: str, slug: str, u: dict, repo: pathlib.Path) -> pathlib.Path:
         idx = self.load_index()
         entry = self.find(idx, repo, slug)
         if entry and pathlib.Path(entry["path"]).is_dir():
@@ -164,12 +213,16 @@ class Wt:
             n += 1
             branch = f"factory/{slug}-{n}"
         target.parent.mkdir(parents=True, exist_ok=True)
-        git(repo, "worktree", "add", str(target), "-b", branch)
+        if git(repo, "remote", "get-url", "origin", check=False).returncode == 0:
+            git(repo, "fetch", "--quiet", "origin", check=False)  # 최신 기본 브랜치에서 분기(실패해도 진행)
+        base = self.default_ref(repo)
+        git(repo, "worktree", "add", str(target), "-b", branch, base)
+        base_sha = git(repo, "rev-parse", branch, check=False).stdout.strip()
         entry = {"repo": str(repo), "repo_id": repo_id, "slug": slug, "path": str(target),
-                 "branch": branch, "units": [uid]}
+                 "branch": branch, "base_sha": base_sha, "units": [uid]}
         idx["worktrees"].append(entry)
         self.save_index(idx)
-        print(f"  ✓ worktree 생성: {target} ({branch})", file=sys.stderr)
+        print(f"  ✓ worktree 생성: {target} ({branch} ← {base})", file=sys.stderr)
         return self.unit_dir(entry, u)
 
     def path(self, uid: str, slug: str) -> pathlib.Path:
@@ -179,36 +232,57 @@ class Wt:
             raise WtError(f"worktree가 없습니다: {uid}/{slug} (먼저 bin/wt create {uid} {slug})")
         return self.unit_dir(entry, u)
 
+    def push(self, uid: str, slug: str) -> str:
+        """worktree 브랜치만 origin에 push한다. force·refspec 없이 고정된 형태로만 실행한다."""
+        u = self.unit(uid)
+        repo = self.repo_of(u)
+        entry = self.find(self.load_index(), repo, slug)
+        if not entry or not pathlib.Path(entry["path"]).is_dir():
+            raise WtError(f"worktree가 없습니다: {uid}/{slug}")
+        branch = entry["branch"]
+        if not branch.startswith("factory/"):
+            raise WtError(f"factory/ 브랜치만 push할 수 있습니다: {branch}")
+        if git(repo, "remote", "get-url", "origin", check=False).returncode != 0:
+            raise WtError("origin remote가 없습니다 — push는 사용자에게 확인해주세요")
+        git(entry["path"], "push", "-u", "origin", f"refs/heads/{branch}:refs/heads/{branch}")
+        print(f"  ✓ push: {branch} → origin", file=sys.stderr)
+        return branch
+
     def list(self) -> list[dict]:
         rows = []
         for e in self.load_index()["worktrees"]:
             repo = pathlib.Path(e["repo"])
             exists = pathlib.Path(e["path"]).is_dir()
-            merged = self.merged(repo, e["branch"]) if exists else False
+            st = self.state(repo, e["branch"], e.get("base_sha")) if exists else "missing"
             for uid in e["units"]:
                 u = self.units.get(uid)
                 p = self.unit_dir(e, u) if u else pathlib.Path(e["path"])
                 rows.append({"unit": uid, "slug": e["slug"], "path": str(p), "branch": e["branch"],
-                             "merged": merged, "exists": exists})
+                             "merged": st in ("merged", "empty"), "state": st, "exists": exists})
         return rows
 
     def remove(self, uid: str, slug: str) -> None:
+        with self.locked():
+            self._remove_locked(uid, slug)
+
+    def _remove_locked(self, uid: str, slug: str) -> None:
         u = self.unit(uid)
         repo = self.repo_of(u)
         idx = self.load_index()
         entry = self.find(idx, repo, slug)
         if not entry:
             raise WtError(f"worktree가 없습니다: {uid}/{slug}")
-        branch = entry["branch"]
+        branch, base_sha = entry["branch"], entry.get("base_sha")
         if pathlib.Path(entry["path"]).is_dir():
-            if not self.merged(repo, branch):
-                raise WtError(f"브랜치 {branch}가 기본 브랜치({self.default_ref(repo)})에 merge되지 않았습니다. "
+            if not self.merged(repo, branch, base_sha):
+                raise WtError(f"브랜치 {branch}가 기본 브랜치({self.default_ref(repo)})에 merge되지 않았습니다(squash 포함). "
                               "제거를 거부합니다(--force 없음). PR merge 후 다시 실행해주세요")
             git(repo, "worktree", "remove", entry["path"])
         else:
             git(repo, "worktree", "prune", check=False)
-        if self.merged(repo, branch):
-            git(repo, "branch", "-d", branch, check=False)
+        st = self.state(repo, branch, base_sha)
+        if st in ("merged", "empty"):
+            git(repo, "branch", "-D" if st == "merged" else "-d", branch, check=False)
         idx["worktrees"].remove(entry)
         self.save_index(idx)
         shared = [x for x in entry["units"] if x != uid]
@@ -216,7 +290,7 @@ class Wt:
         print(f"  ✓ worktree 제거: {entry['path']} ({branch}){note}", file=sys.stderr)
 
 
-USAGE = "사용법: bin/wt create|path|remove <unit> <slug> | bin/wt list"
+USAGE = "사용법: bin/wt create|path|push|remove <unit> <slug> | bin/wt list"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -225,7 +299,7 @@ def main(argv: list[str] | None = None) -> int:
         print(__doc__.strip(), file=sys.stderr)
         return 0 if argv else 2
     cmd, rest = argv[0], argv[1:]
-    need = {"create": 2, "path": 2, "remove": 2, "list": 0}
+    need = {"create": 2, "path": 2, "push": 2, "remove": 2, "list": 0}
     if cmd not in need or len(rest) != need[cmd]:
         print(f"✗ {USAGE}", file=sys.stderr)
         return 2
@@ -236,6 +310,8 @@ def main(argv: list[str] | None = None) -> int:
             print(wt.create(*rest))
         elif cmd == "path":
             print(wt.path(*rest))
+        elif cmd == "push":
+            print(wt.push(*rest))
         elif cmd == "remove":
             wt.remove(*rest)
         else:
@@ -243,8 +319,7 @@ def main(argv: list[str] | None = None) -> int:
             if not rows:
                 print("  (worktree 없음)", file=sys.stderr)
             for r in rows:
-                state = ("merged" if r["merged"] else "unmerged") if r["exists"] else "missing"
-                print(f"{r['unit']}\t{r['slug']}\t{r['path']}\t{r['branch']}\t{state}")
+                print(f"{r['unit']}\t{r['slug']}\t{r['path']}\t{r['branch']}\t{r['state']}")
     except WtError as e:
         print(f"✗ {e}", file=sys.stderr)
         return 1
