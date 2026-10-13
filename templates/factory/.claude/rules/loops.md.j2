@@ -1,0 +1,58 @@
+# loop (loop를 dark로 넘기기 전에 엽니다)
+
+> "dark와 lit은 같은 파이프라인에서 불이 켜진 위치만 다르다." — 자율성은 싸고 믿을 수 있는 검증 능력을 넘지 않게 둡니다.
+
+## 그래프
+
+```
+[intake] ─ classify(judge) ─▶ 유형·위험·unit 태깅 ─▶ doc/specs/<slug>/00-intake.md
+   ▼
+[plan]   brainstorm → 결정 콘솔(01-decisions.html) → spec → tasks          ◀── 사람 승인 (항상 lit)
+   ▼
+[execute] task별 bin/wt create → <unit>-engineer → 04-implementation.md
+   ▼
+[verify] L0 → L1 → L2 → L3 → 사람 (.claude/rules/judge-cascade.md) ─ 실패 → execute
+   ▼
+[pr]     git push -u origin factory/<slug> → gh pr create --draft           ◀── merge는 사람 (항상 lit)
+   ▼
+[feedback] 05-feedback.md → 필요 시 plan/execute 재진입
+[docs-sync] 변경 unit의 문서 갱신
+```
+
+## 모드
+
+| loop | 상태 | 모드 | 의미 |
+|---|---|---|---|
+{% for name, lp in loops.items() %}
+| {{ name }} | {{ "활성" if lp.enabled else "비활성" }} | {{ lp.mode }} | {{ "다음 노드로 넘어가기 전에 사용자 확인" if lp.mode == "lit" else "확인 없이 진행, 런 요약에 반드시 포함" }} |
+{% endfor %}
+
+## dark → lit 승격
+
+dark loop라도 아래 중 하나면 **그 건만** lit로 다룹니다(사용자 확인 후 진행).
+
+{% if dark_policy.promote_to_lit_if.touches_risk_paths %}
+- 변경이 risk_paths를 건드림:{% for u in units %}{% if u.risk_paths %} {{ u.id }}=`{{ u.risk_paths | join("`, `") }}`{% endif %}{% endfor %}
+
+{% endif %}
+{% if dark_policy.promote_to_lit_if.judge_unclear %}
+- judge 답이 `unclear` 이거나 escalate
+{% endif %}
+{% if dark_policy.promote_to_lit_if.diff_lines_over %}
+- diff가 {{ dark_policy.promote_to_lit_if.diff_lines_over }}줄 초과
+{% endif %}
+- intake 위험 판정이 `high`
+
+## 런 요약 (comprehension debt 방지)
+
+loop가 끝나면 `doc/reports/runs/<YYYYMMDD>-<slug>.md` 를 쓰고 `bin/console --mode doc` 으로 HTML을 만듭니다. 반드시 포함합니다.
+
+- 무엇이 바뀌었는가 (unit별)
+- **dark로 통과한 변경 목록** — 사람이 읽어야 할 것
+- escalation 내역(L2/L3/사람)과 판정 근거
+- 모델·provider별 호출 수 (`logs/runs/*.jsonl` 집계)
+- PR 링크
+
+## 트리거
+
+loop는 대화 지시 또는 `/loop` 수동 실행으로만 시작합니다. 비활성 loop(`enabled: false`)는 `factory.yaml` 에서 켠 뒤 사용합니다.

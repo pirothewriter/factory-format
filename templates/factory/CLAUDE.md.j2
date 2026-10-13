@@ -1,0 +1,81 @@
+# {{ project.name }} — 소프트웨어 팩토리
+
+> **목적:** {{ project.purpose }}
+> **위험 등급:** {{ project.risk_level }} · 생성 {{ generated_at }} (factory-format {{ seed_version }}, run `{{ run_id }}`)
+
+이 디렉토리는 아래 대상 레포들을 위한 **소프트웨어 팩토리**입니다. 이 문서는 항상 로드되므로 짧게 유지하고, 상세는 트리거로 연결된 문서에 둡니다.
+
+## 시작하는 법
+
+- **세션 첫 응답 전에 `doc/bootstrap/STATUS` 를 엽니다.** `incomplete` 면 `doc/bootstrap/verify-report.md` 의 실패 항목부터 사용자와 해결하고, 고친 뒤 `bin/factory-check` 로 재검사합니다
+- 기능·버그 요청을 그대로 말하거나 `/intake <요청>` 으로 시작합니다. loop가 intake → plan → execute → verify → pr 순서로 진행합니다
+- 진행 상황은 `/status` 로 봅니다
+- 모델·provider를 바꾸려면 `factory.yaml` 을 고친 뒤 `bin/factory-sync` 를 실행합니다
+
+## 경계 단위 (units)
+
+| unit | 경로 | 스택 | verify |
+|---|---|---|---|
+{% for u in units %}
+| {{ u.id }} | `{{ u.path }}` | {{ u.stack.lang }}{% if u.stack.pm %} ({{ u.stack.pm }}){% endif %} | {% for k, v in u.verify.items() %}{{ k }}: `{{ v }}`{% if not loop.last %}<br>{% endif %}{% endfor %} |
+{% endfor %}
+
+대상 레포는 **직접 수정하지 않습니다.** 구현은 항상 `bin/wt create <unit> <slug>` 로 만든 worktree(`{{ worktree_root }}`)에서 합니다.
+
+## 역할 (roster)
+
+| 역할 | 종류 | 담당 unit | 모델 |
+|---|---|---|---|
+{% for r in roster %}
+| {{ r.role }} | {{ r.kind }} | {{ r.units | join(", ") }} | {{ roles[r.role].model }}{% if roles[r.role].effort is defined %} / {{ roles[r.role].effort }}{% endif %} |
+{% endfor %}
+
+lead(이 메인 세션) 모델: `{{ models.lead.model }}` · L1 판정: `bin/judge` ({{ models.wrappers.judge.provider }}{% if models.wrappers.judge.model %} / {{ models.wrappers.judge.model }}{% endif %})
+
+## loop
+
+| loop | 상태 | 모드 |
+|---|---|---|
+{% for name, lp in loops.items() %}
+| {{ name }} | {{ "활성" if lp.enabled else "비활성 템플릿" }} | {{ "🔆 lit (사람 확인)" if lp.mode == "lit" else "🌑 dark (자동, 런 요약 필수)" }} |
+{% endfor %}
+
+dark loop라도 risk_paths 접촉, judge `unclear`, diff 400줄 초과면 lit로 승격합니다. 상세 → `.claude/rules/loops.md`
+
+## 🚧 사람 승인 gate
+
+{% for g in gates %}
+- **{{ g.title }}**{% if g.source == "domain" %} (도메인){% endif %} — {{ g.trigger }}
+{% endfor %}
+
+gate에 닿으면 **멈추고 사용자에게 묻습니다.** 단일 출처 → `.claude/rules/git-workflow.md`. 예외는 draft PR 생성(`gh pr create --draft`)뿐입니다.
+
+## 트리거 (X 하기 전에 Y를 엽니다)
+
+- 구현을 dispatch하기 전 → `.claude/rules/dispatch-protocol.md`, `doc/dispatch-contract.md`
+- 완료를 판단하기 전 → `.claude/rules/judge-cascade.md`
+- loop를 dark로 넘기기 전 → `.claude/rules/loops.md`
+- unit 간 계약을 바꾸기 전 → `doc/architecture.md`
+- 리뷰하기 전 → `doc/rubrics/review.md`
+{% for r in rules %}
+- {{ r.title }} 관련 작업 전 → `.claude/rules/domain-{{ r.id }}.md`
+{% endfor %}
+
+## 사람용 문서
+
+모든 산출물(spec·tasks·결정·런 요약)은 md와 함께 **HTML**을 만듭니다(`bin/console`). 결정이 필요하면 결정 콘솔 HTML을 만들고 경로를 안내합니다.
+{% if artifacts.publish_option %}
+사용자가 요청하면 사람용 HTML(doc/reports, 결정 콘솔)을 claude.ai Artifact로도 게시할 수 있습니다. 요청이 없으면 게시하지 않습니다.
+{% endif %}
+
+- 팩토리 개요: `doc/reports/factory-overview.html` · 분석 리포트: `doc/reports/analysis-report.html`
+- 부트스트랩 이력: `doc/bootstrap/` (결정·분석·사용량)
+
+## 함정
+
+<!-- 사용자가 지적해서 알게 된 결함은 여기에 한 줄로 남깁니다 -->
+{% for uid, a in analyses.items() %}
+{% for g in a.gotcha_candidates %}
+- [{{ uid }}] {{ g }}
+{% endfor %}
+{% endfor %}

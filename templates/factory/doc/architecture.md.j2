@@ -1,0 +1,74 @@
+# 아키텍처 (unit 간 계약을 바꾸기 전에 엽니다)
+
+> 부트스트랩 분석(`doc/bootstrap/analysis/`)에서 생성했습니다. 코드와 다르면 코드가 정본이며, 이 문서를 고칩니다.
+
+## 경계 단위
+
+{% for u in units %}
+{% set a = analyses.get(u.id, {}) %}
+### {{ u.id }}
+
+- 경로: `{{ u.path }}`{% if u.repo != u.path %} (레포 `{{ u.repo }}`){% endif %}
+
+- 스택: {{ u.stack.lang }}{% if u.stack.pm %} / {{ u.stack.pm }}{% endif %}{% if a.get("stack", {}).get("frameworks") %} / {{ a.stack.frameworks | join(", ") }}{% endif %}
+
+{% if u.source_glob is defined %}
+- 소스: `{{ u.source_glob }}`
+{% endif %}
+{% if a.get("analysis_failed") %}
+- ⚠ 부트스트랩 분석 실패 — 아래 내용이 비어 있으면 직접 채웁니다
+{% endif %}
+{% if a.get("structure", {}).get("layers") %}
+
+| 레이어 | 경로 | 역할 |
+|---|---|---|
+{% for l in a.structure.layers %}
+| {{ l.name }} | `{{ l.path }}` | {{ l.role }} |
+{% endfor %}
+{% endif %}
+{% if a.get("structure", {}).get("boundaries") %}
+
+**경계 규칙**
+{% for b in a.structure.boundaries %}
+- {{ b }}
+{% endfor %}
+{% endif %}
+{% if a.get("test_harness") %}
+
+**테스트:** {{ a.test_harness.runner or "미확인" }}{% if a.test_harness.limitations %} — 한계: {{ a.test_harness.limitations | join("; ") }}{% endif %}
+
+{% endif %}
+{% if u.risk_paths %}
+
+**risk_paths** (변경 시 L3 리뷰·lit 승격)
+{% for r in a.get("risk_paths", []) %}
+- `{{ r.glob }}` — {{ r.reason }}
+{% else %}
+{% for r in u.risk_paths %}
+- `{{ r }}`
+{% endfor %}
+{% endfor %}
+{% endif %}
+
+{% endfor %}
+## 계약 지점
+
+{% set ns = namespace(any=false) %}
+{% for uid, a in analyses.items() %}
+{% for c in a.get("contracts", []) %}
+{% set ns.any = true %}
+- **{{ uid }} ↔ {{ c.with_unit }}** ({{ c.kind }}) `{{ c.location }}` — {{ c.note }}
+{% endfor %}
+{% endfor %}
+{% if not ns.any %}
+- 분석에서 확인된 unit 간 계약 지점이 없습니다. 새로 생기면 여기에 추가합니다
+{% endif %}
+
+## 의존 패턴 (병렬/순차 판단)
+
+{% for d in dependency_patterns %}
+- {{ d }}
+{% endfor %}
+- 계약(타입·API 스키마)이 확정되기 전에는 소비 측 unit 작업을 병렬로 시작하지 않습니다
+- 공유 패키지·DB 스키마 변경은 순차로 진행하고 🚧 gate를 확인합니다(`.claude/rules/git-workflow.md`)
+- 한쪽 unit만 바뀌는 작업에 병렬을 억지로 만들지 않습니다

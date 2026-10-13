@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 12:03
+**Last Updated:** 2026-10-13 12:08
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -21,9 +21,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 18 |
-| 🔄 In Progress | 0 |
-| ✅ Completed | 10 |
+| ⏳ Pending | 15 |
+| 🔄 In Progress | 2 |
+| ✅ Completed | 11 |
 | **Total** | **28** |
 
 ---
@@ -573,7 +573,9 @@ Jinja2 기반 렌더러를 만듭니다.
 ---
 
 ### Task 2.7: Claude 하네스 템플릿 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-13 12:08
+**Started:** 2026-10-13 12:03
 **Priority:** high
 **Depends On:** Task 2.6
 
@@ -636,6 +638,18 @@ Jinja2 기반 렌더러를 만듭니다.
 - `templates/factory/doc/{architecture.md.j2, dispatch-contract.md, rubrics/review.md, standards/code.md}`
 - `tests/unit/test_render.py`(확장)
 
+**Completion Summary:**
+- templates/factory/: CLAUDE.md.j2, .claude/settings.json.j2, .claude/agents/__role__.md.j2, .claude/rules/{language,work-discipline,dispatch-protocol}.md + {git-workflow,judge-cascade,loops,domain-__rule__}.md.j2, doc/{architecture.md.j2, dispatch-contract.md, rubrics/review.md, standards/code.md}, .gitignore, THIRD_PARTY_NOTICES.md(claudeflow MIT 전문)
+- render 컨텍스트에 unit별 분석 결과(analyses), verify_commands, unit_repos, worktree_root를 추가했다. tojson은 한글을 그대로 출력한다
+- settings.json
+  - `git:*` 대신 git 하위 명령을 개별 허용한다. push는 `git push -u origin factory/` 접두만 허용한다
+  - draft PR, bin/*, unit verify 명령을 허용하고 대상 레포를 additionalDirectories에 넣었다
+  - hooks와 deny는 넣지 않았다(#15)
+- agent frontmatter의 description은 JSON 문자열로 감싸 YAML이 깨지지 않게 했다. model은 pins 전체 ID, effort도 넣었다. kind별 본문(engineer/explorer/qa/reviewer/senior-reviewer/doc-writer)을 둔다
+- STATUS는 렌더 후에 정해지므로 CLAUDE.md에는 '세션 첫 응답 전에 doc/bootstrap/STATUS를 연다'는 트리거를 넣었다
+- **사용자 결정본(llm1)으로 실제 staging 렌더를 확인했다:** 32개 파일. 분석에서 나온 함정·경계 규칙·도메인 gate 3개가 반영됐다
+- tests/unit/test_templates.py 9건
+
 ---
 
 ### Task 2.8: 핵심 loop skill — plan(claudeflow 이식)/execute/verify/status [MVP]
@@ -678,7 +692,8 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 ---
 
 ### Task 2.9: L1 판정 래퍼 `bin/judge` + 판정 질문 템플릿 [MVP]
-**Status:** ⏳ pending
+**Status:** 🔄 in_progress
+**Started:** 2026-10-13 12:03
 **Priority:** high
 **Depends On:** Task 2.5
 
@@ -731,7 +746,8 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 ---
 
 ### Task 2.10: `bin/wt`, `bin/run-log`, `bin/console` [MVP]
-**Status:** ⏳ pending
+**Status:** 🔄 in_progress
+**Started:** 2026-10-13 12:03
 **Priority:** high
 **Depends On:** Task 2.6
 

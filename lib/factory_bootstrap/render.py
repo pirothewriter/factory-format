@@ -38,12 +38,13 @@ def model_id(alias: str, pins: dict) -> str:
 def make_env(root: pathlib.Path) -> jinja2.Environment:
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(root)), undefined=jinja2.StrictUndefined,
                              keep_trailing_newline=True, autoescape=False, trim_blocks=True, lstrip_blocks=True)
+    env.policies["json.dumps_kwargs"] = {"ensure_ascii": False, "sort_keys": False}  # 한글 가독성
     env.filters["model_id"] = lambda alias, pins: model_id(alias, pins)
     env.filters["yesno"] = lambda b: "예" if b else "아니오"
     return env
 
 
-def context(cfg: dict, factory_path: str, run_id: str) -> dict:
+def context(cfg: dict, factory_path: str, run_id: str, analyses: dict | None = None) -> dict:
     roles = {r["role"]: {**r, **cfg["models"]["roles"].get(r["role"], {})} for r in cfg.get("roster", [])}
     return {
         **cfg,
@@ -55,6 +56,10 @@ def context(cfg: dict, factory_path: str, run_id: str) -> dict:
         "roles": roles,
         "units_by_id": {u["id"]: u for u in cfg["units"]},
         "enabled_loops": [k for k, v in cfg["loops"].items() if v["enabled"]],
+        "analyses": analyses or {},
+        "verify_commands": list(dict.fromkeys(c for u in cfg["units"] for c in u["verify"].values())),
+        "unit_repos": list(dict.fromkeys(u["repo"] for u in cfg["units"])),
+        "worktree_root": cfg["execution"]["worktree_root"].replace("{factory}", factory_path),
     }
 
 
@@ -73,12 +78,12 @@ def _expand(rel: str, ctx: dict) -> list[tuple[str, dict]]:
 
 
 def render_tree(cfg: dict, staging: pathlib.Path, factory_path: str, run_id: str,
-                templates: pathlib.Path = TEMPLATES) -> list[str]:
+                templates: pathlib.Path = TEMPLATES, analyses: dict | None = None) -> list[str]:
     if staging.exists():
         shutil.rmtree(staging)
     staging.mkdir(parents=True)
     env = make_env(templates)
-    base_ctx = context(cfg, factory_path, run_id)
+    base_ctx = context(cfg, factory_path, run_id, analyses)
     written = []
     for src in sorted(p for p in templates.rglob("*") if p.is_file()):
         rel = src.relative_to(templates).as_posix()
@@ -151,7 +156,8 @@ def stage(run_id: str, templates: pathlib.Path = TEMPLATES) -> pathlib.Path:
     cfg = read_yaml(wd / "factory.yaml")
     intake = read_json(wd / "intake.json")
     staging = wd / "staging"
-    written = render_tree(cfg, staging, intake["factory_path"], run_id, templates)
+    analyses = {p.stem: read_json(p) for p in sorted((wd / "analysis").glob("*.json"))} if (wd / "analysis").is_dir() else {}
+    written = render_tree(cfg, staging, intake["factory_path"], run_id, templates, analyses)
     install_runtime(staging)
     copy_history(wd, staging)
     shutil.copy2(wd / "factory.yaml", staging / "factory.yaml")  # 주석 헤더 포함 원본

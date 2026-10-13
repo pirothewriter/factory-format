@@ -1,0 +1,49 @@
+{
+  "model": {{ models.lead.model | tojson }},
+  "env": {
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": {{ models.pins.opus | tojson }},
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": {{ models.pins.sonnet | tojson }},
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": {{ models.pins.haiku | tojson }},
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+  },
+  "permissions": {
+    "allow": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Edit",
+      "Write",
+      "WebSearch",
+      "Bash(cd:*)",
+      "Bash(ls:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git branch:*)",
+      "Bash(git switch:*)",
+      "Bash(git fetch:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(git worktree list:*)",
+      "Bash(git -C:*)",
+      "Bash(git push -u origin factory/:*)",
+      "Bash(gh pr create --draft:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr list:*)",
+      "Bash(gh auth status:*)",
+      "Bash(bin/judge:*)",
+      "Bash(bin/xreview:*)",
+      "Bash(bin/wt:*)",
+      "Bash(bin/run-log:*)",
+      "Bash(bin/console:*)",
+      "Bash(bin/factory-check:*)",
+      "Bash(bin/factory-sync:*)",
+      "Bash(open:*)"{% for cmd in verify_commands %},
+      {{ ("Bash(" ~ cmd ~ ":*)") | tojson }}{% endfor %}
+
+    ],
+    "additionalDirectories": {{ unit_repos | tojson }}
+  }
+}

@@ -1,0 +1,9 @@
+# 대상 레포 worktree (각 레포의 브랜치로 관리됨)
+.worktrees/
+# 시크릿
+.env
+.env.*
+# 원시 로그 (요약 로그 logs/runs/*.jsonl 은 커밋)
+logs/raw/
+__pycache__/
+.DS_Store
