@@ -845,7 +845,15 @@ $ git clone <factory-format> && cd factory-format && ./bootstrap.sh
 
 구현 시 확인할 항목(사용자 결정 불필요)입니다.
 
-1. **Jev 요청/응답 형식**: OpenRouter에서 Jev의 typed 질문(choice/score/yesno)을 어떤 요청 형식으로 보내고 확률을 어떻게 받는지 구현 시 공식 문서로 확정합니다. 표준 chat completions가 아니면 `openrouter` 어댑터 안에 `jev` 서브 어댑터를 둡니다.
+1. ~~**Jev 요청/응답 형식**~~ → **해결(2026-10-13, 실측)**
+   - TypeSafe 직결 `POST https://api.typesafe.ai/v1/systemone` 을 쓰고, 인증은 `Authorization: Bearer $TYPESAFE_API_KEY` 입니다
+   - 요청: `{state, model: "jev-latest", questions: {id: {type: noul|choice|score, instructions, criteria}}}`
+   - 응답 필드
+     - `noul`: P(yes)
+     - `choice`: `choice`, `probabilities`, `confidence`
+     - `score`: `score`, `legend`, `probabilities`, `confidence`
+   - provider kind `typesafe` 를 추가했습니다. 기본 judge 우선순위는 TypeSafe 직결 > OpenRouter(chat 호환 경로) > Claude Haiku입니다
+   - 실측 결과: task-done 통과 사례 pass(0.88) / 실패 사례 fail(0.94), intake-risk high(0.96), 0.2~0.26초. 같은 판정을 Haiku로 하면 4~6초입니다
 2. **`MIN_CLAUDE_VERSION`**: subagent `model`/`effort` frontmatter, `--json-schema`, `--bare`, `--permission-prompts`를 모두 지원하는 최소 버전을 구현 시 확인합니다.
 
 ### Resolved (2026-10-13, `02-specification.html` 결정 콘솔)
@@ -879,6 +887,19 @@ $ git clone <factory-format> && cd factory-format && ./bootstrap.sh
 - **New Requirements:**
   - `logging.hooks`(기본 false) 필드와 조건부 SubagentStop 로그 hook 렌더
   - `templates/factory/THIRD_PARTY_NOTICES.md`(claudeflow MIT 고지)
+
+### 2026-10-13 — 구현 중 확정·변경 (MVP)
+- **Changes:** Open Question 1 해결, Technical Dependencies(`TYPESAFE_API_KEY`), §5 providers(`typesafe`), §9 `bin/judge` 어댑터, §8 `bin/wt`(push·잠금·기본 브랜치 분기·squash merge 감지), §6 settings 권한 정책
+- **New Requirements:**
+  - provider kind `typesafe`(직결)와 기본 judge 우선순위
+  - `bin/wt push <unit> <slug>`: draft PR용 push 경로. `git push` 직접 허용은 제거했습니다
+  - settings 권한
+    - 대상 레포는 `Read(//repo/**)` 만 허용합니다. 쓰기는 권한 확인 대상입니다
+    - `git -C`·`git branch` 전체 허용은 제거했습니다
+    - PR 규칙은 `pr.auto_create: draft` 일 때만 넣습니다
+  - 헤드리스 호출은 `--bare` 대신 `--setting-sources ""` 로 격리합니다(구독 OAuth 호환). LLM용 스키마에서 `$schema` 를 제거합니다
+  - 팩토리 런타임 venv(`.factory/venv`)를 만들고, bin/* 이 그 venv로 다시 실행되게 합니다
+
 </script>
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <script>
