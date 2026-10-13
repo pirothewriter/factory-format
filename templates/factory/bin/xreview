@@ -1,0 +1,329 @@
+#!/usr/bin/env python3
+"""bin/xreview — L3 Codex 교차 리뷰 (사양서 §판정 계층, Task 3.4)
+
+  bin/xreview <unit> <slug> [--checklist <file>] [--timeout 600]
+
+- bin/wt 가 만든 worktree(.worktrees/index.json)에서 `git diff <base>...HEAD` 를 만들어 리뷰 프롬프트를 구성한다.
+  base = index 항목의 base_sha(생성 시점 커밋), 없으면 기본 브랜치.
+- 체크리스트: --checklist 파일, 없으면 doc/rubrics/review.md.
+- 실행: codex exec --skip-git-repo-check --output-schema <verdict_llm> -o <out.json> [-m <model>] "<prompt>"
+  provider는 factory.yaml models.wrappers.xreview.provider (kind: codex-cli 여야 한다).
+- stdout: verdict.schema.json 형태의 정규화 판정 JSON / stderr: 한국어 안내
+- 종료 코드: 0 pass · 1 fail · 3 escalate · 2 사용 오류 · 4 provider 오류(codex 미설치·타임아웃·출력 불일치)
+- 모든 호출은 bin/run-log verify (level: L3-xreview) 로 1줄 기록한다.
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+EXIT = {"pass": 0, "fail": 1, "escalate": 3}
+EXIT_USAGE, EXIT_PROVIDER = 2, 4
+MAX_DIFF_CHARS = 60000
+ANSWERS = ("pass", "fail", "unclear")
+CODEX_MISSING = "codex 미설치 — senior-reviewer만 사용"
+
+
+class UsageError(Exception):
+    """사용 오류 → 종료 코드 2."""
+
+
+class ProviderError(Exception):
+    """codex 미설치·실패·타임아웃·출력 불일치 → 종료 코드 4."""
+
+
+# ---------------------------------------------------------------- 런타임 위치
+
+def factory_root() -> pathlib.Path:
+    env = os.environ.get("FACTORY_ROOT")
+    return pathlib.Path(env).resolve() if env else pathlib.Path(__file__).resolve().parent.parent
+
+
+def _bootstrap_runtime(root: pathlib.Path) -> None:
+    lib = str(root / ".factory" / "lib")
+    if lib not in sys.path:
+        sys.path.insert(0, lib)
+    try:
+        import jsonschema  # noqa: F401
+        import yaml  # noqa: F401
+    except ImportError:
+        print("✗ PyYAML·jsonschema가 필요합니다. 팩토리 venv가 없습니다. 생성: python3 -m venv .factory/venv && .factory/venv/bin/python -m pip install PyYAML jsonschema",
+              file=sys.stderr)
+        raise SystemExit(EXIT_USAGE)
+
+
+def _load_sibling(name: str, modname: str):
+    """옆의 bin/<name> 스크립트를 모듈로 불러온다(bin/wt·bin/run-log 로직 재사용)."""
+    path = pathlib.Path(__file__).resolve().parent / name
+    if not path.is_file():
+        raise FileNotFoundError(str(path))
+    loader = importlib.machinery.SourceFileLoader(modname, str(path))
+    spec = importlib.util.spec_from_loader(modname, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def codex_schema() -> dict:
+    """codex --output-schema 용 verdict_llm. answer를 pass|fail|unclear로 좁히고 메타 키를 뺀다."""
+    from factory_bootstrap.common import load_schema
+
+    schema = json.loads(json.dumps(load_schema("verdict")["$defs"]["verdict_llm"]))
+    for k in ("$schema", "$id", "title"):
+        schema.pop(k, None)
+    schema["properties"]["answer"] = {"type": "string", "enum": list(ANSWERS)}
+    schema["properties"]["reasons"].pop("maxItems", None)  # 구조화 출력 strict 모드 호환(개수는 프롬프트·정규화에서 제한)
+    return schema
+
+
+# ---------------------------------------------------------------- worktree · diff
+
+def locate(root: pathlib.Path, cfg: dict, unit: str, slug: str) -> tuple[pathlib.Path, pathlib.Path, str]:
+    """→ (worktree 루트, unit 작업 경로, diff base). bin/wt 의 index·경로 규칙을 그대로 쓴다."""
+    try:
+        wt_mod = _load_sibling("wt", "factory_wt")
+    except FileNotFoundError:
+        raise UsageError("bin/wt 가 없습니다 — xreview는 bin/wt 옆에서 실행해야 합니다") from None
+    wt = wt_mod.Wt(root, cfg)
+    try:
+        u = wt.unit(unit)
+        repo = wt.repo_of(u)
+        entry = wt.find(wt.load_index(), repo, slug)
+        if not entry or not pathlib.Path(entry["path"]).is_dir():
+            raise UsageError(f"worktree가 없습니다: {unit}/{slug} (먼저 bin/wt create {unit} {slug})")
+        base = entry.get("base_sha") or wt.default_ref(repo)
+        return pathlib.Path(entry["path"]), wt.unit_dir(entry, u), base
+    except wt_mod.WtError as e:
+        raise UsageError(str(e)) from None
+
+
+def _git(path: pathlib.Path, *args: str) -> str:
+    r = subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise UsageError(f"git {' '.join(args)} 실패: {(r.stderr or r.stdout).strip()}")
+    return r.stdout
+
+
+def make_diff(worktree: pathlib.Path, base: str) -> tuple[str, str, bool]:
+    """→ (diff --stat, diff 본문(잘림 가능), 잘림 여부)."""
+    rng = f"{base}...HEAD"
+    stat = _git(worktree, "diff", "--stat", rng).rstrip()
+    diff = _git(worktree, "diff", rng)
+    truncated = len(diff) > MAX_DIFF_CHARS
+    if truncated:
+        diff = diff[:MAX_DIFF_CHARS] + (f"\n\n... (diff가 {MAX_DIFF_CHARS}자를 넘어 잘렸습니다. "
+                                        "나머지는 worktree에서 직접 읽어 확인하세요)\n")
+    return stat, diff, truncated
+
+
+def load_checklist(root: pathlib.Path, arg: pathlib.Path | None) -> str:
+    if arg is not None:
+        for cand in (arg, root / arg):
+            if cand.is_file():
+                return cand.read_text(encoding="utf-8").strip()
+        raise UsageError(f"체크리스트 파일을 찾을 수 없습니다: {arg}")
+    rubric = root / "doc" / "rubrics" / "review.md"
+    if rubric.is_file():
+        return rubric.read_text(encoding="utf-8").strip()
+    return ("- 요구사항 범위 밖 변경이 없는가\n- 버그·경계값·예외 처리 누락이 없는가\n"
+            "- 보안(입력 검증·비밀 노출·권한) 문제가 없는가\n- 테스트가 변경을 실제로 검증하는가")
+
+
+# ---------------------------------------------------------------- 프롬프트
+
+def build_prompt(unit: str, slug: str, checklist: str, stat: str, diff: str, truncated: bool) -> str:
+    note = "\n(주의: diff가 길어 일부만 실었습니다. 필요하면 현재 디렉토리의 파일을 직접 읽으세요.)\n" if truncated else ""
+    return (
+        "당신은 다른 모델이 작성한 변경을 검토하는 **적대적 교차 리뷰어**입니다. "
+        "구현자의 주장을 믿지 말고 diff와 현재 디렉토리의 코드만 근거로 결함을 찾으세요. "
+        "파일을 수정하지 말고 읽기만 하세요.\n\n"
+        f"- unit: {unit}\n- slug: {slug}\n\n"
+        f"## 체크리스트\n{checklist}\n\n"
+        "## 판정 형식\n"
+        "JSON 객체 {\"answer\": \"pass\"|\"fail\"|\"unclear\", \"confidence\": 0~1 숫자, \"reasons\": 최대 5개 문자열} 하나만 출력하세요.\n"
+        "- pass: 체크리스트 위반·결함이 없어 merge해도 됩니다\n"
+        "- fail: 고쳐야 할 결함이 하나 이상 있습니다\n"
+        "- unclear: 근거가 부족해 판단할 수 없습니다\n"
+        "- reasons의 각 항목은 `파일:라인 — 근거` 형식으로 쓰세요. 확실하지 않으면 \"추측\"을 붙이세요.\n\n"
+        f"## diff --stat\n```\n{stat}\n```\n\n## diff\n```diff\n{diff}```\n{note}"
+    )
+
+
+# ---------------------------------------------------------------- codex
+
+def resolve_provider(cfg: dict) -> tuple[str, str | None]:
+    w = cfg["models"]["wrappers"].get("xreview") or {}
+    name = w.get("provider") or "codex"
+    pconf = cfg["providers"].get(name)
+    if pconf is None:
+        raise UsageError(f"provider {name!r}가 factory.yaml providers에 없습니다")
+    if pconf.get("kind") != "codex-cli":
+        raise UsageError(f"models.wrappers.xreview.provider({name})는 kind: codex-cli 여야 합니다(현재 {pconf.get('kind')!r})")
+    return name, (w.get("model") or pconf.get("model"))
+
+
+def _content_json(text: str) -> dict:
+    s = re.sub(r"^```(?:json)?\s*|\s*```$", "", (text or "").strip())
+    try:
+        obj = json.loads(s)
+    except json.JSONDecodeError:
+        raise ProviderError(f"codex 출력이 JSON이 아닙니다: {s[:200]!r}") from None
+    if not isinstance(obj, dict):
+        raise ProviderError("codex 출력 JSON이 객체가 아닙니다")
+    return obj
+
+
+def call_codex(prompt: str, model: str | None, cwd: pathlib.Path, schema: dict, timeout: float) -> dict:
+    exe = shutil.which("codex")
+    if not exe:
+        raise FileNotFoundError("codex")
+    with tempfile.TemporaryDirectory(prefix="xreview-") as td:
+        schema_path, out_path = pathlib.Path(td) / "verdict_llm.json", pathlib.Path(td) / "out.json"
+        schema_path.write_text(json.dumps(schema, ensure_ascii=False), encoding="utf-8")
+        cmd = [exe, "exec", "--skip-git-repo-check", "--output-schema", str(schema_path), "-o", str(out_path)]
+        if model:
+            cmd += ["-m", model]
+        cmd.append(prompt)
+        try:
+            r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            raise ProviderError(f"codex 응답 타임아웃({timeout:g}s)") from None
+        if r.returncode != 0:
+            raise ProviderError(f"codex 종료 코드 {r.returncode}: {(r.stderr or r.stdout).strip()[:300]}")
+        if not out_path.is_file():
+            raise ProviderError("codex가 출력 파일(-o)을 만들지 않았습니다")
+        return _content_json(out_path.read_text(encoding="utf-8"))
+
+
+# ---------------------------------------------------------------- 정규화
+
+def normalize(raw: dict, *, threshold: float, model: str | None, latency_ms: int, provider: str = "codex") -> dict:
+    """bin/judge 와 같은 규칙: 확신(p) ≥ 임계값이고 unclear가 아니면 pass/fail, 아니면 escalate."""
+    if not isinstance(raw, dict):
+        raise ProviderError("codex 출력이 객체가 아닙니다")
+    ans, conf = raw.get("answer"), raw.get("confidence")
+    if isinstance(conf, bool) or not isinstance(conf, (int, float)) or not 0 <= conf <= 1:
+        raise ProviderError(f"confidence가 0~1 숫자가 아닙니다: {conf!r}")
+    a = ans.strip().lower() if isinstance(ans, str) else None
+    if a not in ANSWERS:
+        raise ProviderError(f"answer {ans!r}가 {list(ANSWERS)} 중 하나가 아닙니다")
+    reasons = raw.get("reasons") or []
+    if not isinstance(reasons, list):
+        raise ProviderError("reasons가 배열이 아닙니다")
+    p = float(conf)
+    verdict = a if (a != "unclear" and p >= threshold) else "escalate"
+    out = {"verdict": verdict, "answer": a, "p": round(p, 4), "provider": provider, "model": model,
+           "latency_ms": max(0, int(latency_ms)), "fallback_used": False, "question": "xreview"}
+    reasons = [str(x) for x in reasons][:5]
+    if reasons:
+        out["reasons"] = reasons
+    return out
+
+
+# ---------------------------------------------------------------- run-log
+
+def run_log(data: dict, root: pathlib.Path) -> None:
+    """옆의 bin/run-log 로직으로 verify 이벤트 1줄 기록. 실패해도 판정은 계속한다."""
+    try:
+        _load_sibling("run-log", "factory_run_log").append("verify", {"level": "L3-xreview", **data}, root)
+    except Exception as e:  # noqa: BLE001 — 로그 실패가 판정을 막지 않게
+        print(f"  ⚠ run-log 기록 실패: {e}", file=sys.stderr)
+
+
+# ---------------------------------------------------------------- main
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    ap = argparse.ArgumentParser(prog="bin/xreview", description="L3 Codex 교차 리뷰")
+    ap.add_argument("unit")
+    ap.add_argument("slug")
+    ap.add_argument("--checklist", type=pathlib.Path, help="체크리스트 파일 (기본: doc/rubrics/review.md)")
+    ap.add_argument("--timeout", type=float, default=600.0)
+    try:
+        return ap.parse_args(argv)
+    except SystemExit as e:
+        raise UsageError("인자를 확인해주세요 (bin/xreview --help)") if e.code else e
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    root = factory_root()
+    try:
+        a = parse_args(argv)
+    except UsageError as e:
+        print(f"✗ {e}", file=sys.stderr)
+        return EXIT_USAGE
+    except SystemExit as e:  # --help
+        return int(e.code or 0)
+    _bootstrap_runtime(root)
+    from factory_bootstrap.common import BootstrapError, validate
+    from factory_bootstrap.compose import load_and_validate
+
+    try:
+        cfg_path = root / "factory.yaml"
+        if not cfg_path.is_file():
+            raise UsageError(f"factory.yaml을 찾을 수 없습니다: {cfg_path}")
+        try:
+            cfg, _ = load_and_validate(cfg_path)
+        except BootstrapError as e:
+            raise UsageError(str(e)) from None
+        pname, model = resolve_provider(cfg)
+        worktree, unit_dir, base = locate(root, cfg, a.unit, a.slug)
+        stat, diff, truncated = make_diff(worktree, base)
+        if not diff.strip():
+            raise UsageError(f"리뷰할 변경이 없습니다({base[:12]}...HEAD). 커밋한 뒤 다시 실행해주세요")
+        checklist = load_checklist(root, a.checklist)
+    except UsageError as e:
+        print(f"✗ {e}", file=sys.stderr)
+        return EXIT_USAGE
+
+    prompt = build_prompt(a.unit, a.slug, checklist, stat, diff, truncated)
+    threshold = float(cfg["judge"]["accept_threshold"])
+    t0 = time.monotonic()
+    try:
+        raw = call_codex(prompt, model, unit_dir, codex_schema(), a.timeout)
+        latency = int((time.monotonic() - t0) * 1000)
+        verdict = normalize(raw, threshold=threshold, model=model, latency_ms=latency, provider=pname)
+        try:
+            validate(verdict, "verdict")
+        except BootstrapError as e:
+            raise ProviderError(str(e)) from None
+    except FileNotFoundError:
+        run_log({"unit": a.unit, "slug": a.slug, "verdict": "error", "error": "codex not installed"}, root)
+        print(CODEX_MISSING, file=sys.stderr)
+        return EXIT_PROVIDER
+    except ProviderError as e:
+        run_log({"unit": a.unit, "slug": a.slug, "verdict": "error", "error": str(e)[:500],
+                 "latency_ms": int((time.monotonic() - t0) * 1000)}, root)
+        print(f"✗ codex 교차 리뷰 실패: {e}", file=sys.stderr)
+        return EXIT_PROVIDER
+
+    run_log({"unit": a.unit, "slug": a.slug, "verdict": verdict["verdict"], "p": verdict["p"],
+             "latency_ms": verdict["latency_ms"], "model": model, "diff_truncated": truncated}, root)
+    print(json.dumps(verdict, ensure_ascii=False))
+    if verdict["verdict"] == "escalate":
+        print("  → 확신이 부족하거나 unclear입니다. senior-reviewer 판정 또는 사람에게 넘겨주세요.", file=sys.stderr)
+    return EXIT[verdict["verdict"]]
+
+
+def _reexec_into_factory_venv() -> None:
+    """팩토리 venv(.factory/venv)가 있으면 그 인터프리터로 다시 실행한다(PyYAML·jsonschema 보장)."""
+    root = pathlib.Path(os.environ.get("FACTORY_ROOT") or pathlib.Path(__file__).resolve().parent.parent)
+    venv = root / ".factory" / "venv"
+    py = venv / "bin" / "python"
+    if py.exists() and pathlib.Path(sys.prefix).resolve() != venv.resolve():
+        os.execv(str(py), [str(py), str(pathlib.Path(__file__).resolve()), *sys.argv[1:]])
+
+
+if __name__ == "__main__":
+    _reexec_into_factory_venv()
+    sys.exit(main())

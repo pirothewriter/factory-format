@@ -351,3 +351,59 @@ def test_typesafe_malformed_answer_falls_back(judge, factory, monkeypatch, capsy
     assert run(judge, factory) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["fallback_used"] is True and out["provider"] == "claude"
+
+
+# ---------------------------------------------------------------- 어댑터 직접 호출 (Task 3.4)
+
+def test_openai_compatible_adapter_custom_base_url(judge, monkeypatch):
+    # 목적: openrouter 외 openai-compatible(base_url 지정, key_env 없음)도 /chat/completions에 response_format json_schema로 요청하는지
+    seen = {}
+
+    def fake_post(url, payload, headers, timeout):
+        seen.update(url=url, payload=payload, headers=headers, timeout=timeout)
+        return {"choices": [{"message": {"content": "```json\n{\"answer\": \"no\", \"confidence\": 0.9, \"reasons\": [\"x\"]}\n```"}}]}
+
+    monkeypatch.setattr(judge, "_http_post", fake_post)
+    schema = {"type": "object", "required": ["answer", "confidence", "reasons"]}
+    raw = judge.call_openai({"kind": "openai-compatible", "base_url": "http://llm.local/v1/"}, "local-model", "질문",
+                            {"type": "yesno", "options": judge.YESNO, "schema": schema}, 7)
+    assert raw == {"answer": "no", "confidence": 0.9, "reasons": ["x"]}
+    assert seen["url"] == "http://llm.local/v1/chat/completions" and seen["headers"] == {} and seen["timeout"] == 7
+    rf = seen["payload"]["response_format"]
+    assert rf["type"] == "json_schema" and rf["json_schema"]["schema"] is schema and rf["json_schema"]["strict"] is True
+    assert seen["payload"]["messages"] == [{"role": "user", "content": "질문"}] and seen["payload"]["temperature"] == 0
+    v = norm(judge, raw, provider="local", model="local-model")
+    assert v["verdict"] == "fail" and v["p"] == 0.9
+
+
+def test_openai_compatible_adapter_errors(judge, monkeypatch):
+    # 목적: base_url 누락·key_env 미설정·choices 없는 응답은 ProviderError(폴백 대상)인지
+    spec = {"type": "yesno", "options": judge.YESNO, "schema": {}}
+    with pytest.raises(judge.ProviderError):
+        judge.call_openai({}, "m", "q", spec, 5)
+    monkeypatch.delenv("NOPE_KEY", raising=False)
+    with pytest.raises(judge.ProviderError):
+        judge.call_openai({"base_url": "http://x", "key_env": "NOPE_KEY"}, "m", "q", spec, 5)
+    monkeypatch.setattr(judge, "_http_post", lambda *a, **k: {"error": "bad"})
+    with pytest.raises(judge.ProviderError):
+        judge.call_openai({"base_url": "http://x"}, "m", "q", spec, 5)
+
+
+def test_ollama_adapter_direct(judge, monkeypatch):
+    # 목적: ollama 어댑터가 기본 base_url의 /api/chat에 format·stream:false·temperature 0으로 요청하고, message.content가 없으면 ProviderError인지
+    seen = {}
+
+    def fake_post(url, payload, headers, timeout):
+        seen.update(url=url, payload=payload, headers=headers)
+        return {"message": {"role": "assistant", "content": json.dumps({"answer": "yes", "confidence": 0.95, "reasons": []})}}
+
+    monkeypatch.setattr(judge, "_http_post", fake_post)
+    schema = {"type": "object"}
+    raw = judge.call_ollama({}, "llama3", "질문", {"schema": schema}, 3)
+    assert seen["url"] == "http://localhost:11434/api/chat" and seen["headers"] == {}
+    p = seen["payload"]
+    assert p["model"] == "llama3" and p["stream"] is False and p["format"] is schema and p["options"] == {"temperature": 0}
+    assert norm(judge, raw, provider="ollama", model="llama3")["verdict"] == "pass"
+    monkeypatch.setattr(judge, "_http_post", lambda *a, **k: {"done": True})
+    with pytest.raises(judge.ProviderError):
+        judge.call_ollama({"base_url": "http://h:1"}, "m", "q", {"schema": schema}, 3)

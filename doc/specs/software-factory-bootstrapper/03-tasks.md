@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 13:25
+**Last Updated:** 2026-10-13 13:26
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -22,8 +22,8 @@
 | Status | Count |
 |--------|-------|
 | ⏳ Pending | 7 |
-| 🔄 In Progress | 2 |
-| ✅ Completed | 19 |
+| 🔄 In Progress | 1 |
+| ✅ Completed | 20 |
 | **Total** | **28** |
 
 ---
@@ -981,7 +981,8 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 ---
 
 ### Task 3.4: `bin/xreview` + ollama/openai-compatible 어댑터 [P2]
-**Status:** 🔄 in_progress
+**Status:** ✅ completed
+**Completed:** 2026-10-13 13:26
 **Started:** 2026-10-13 13:20
 **Priority:** medium
 **Depends On:** Task 2.9
@@ -1001,6 +1002,18 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 
 **Files to Modify:**
 - `templates/factory/bin/{xreview, judge}`, `tests/unit/test_judge_normalize.py`, `tests/unit/test_xreview.py`
+
+**Completion Summary:**
+- bin/xreview: `<unit> <slug> [--checklist] [--timeout]`
+  - worktree 위치는 bin/wt를 재사용해 찾는다(base_sha 기준 diff, 60k자 초과 시 자름)
+  - 체크리스트: --checklist → doc/rubrics/review.md → 내장 기본 순
+  - 실행: `codex exec --skip-git-repo-check --output-schema -o [-m]`, cwd=unit 경로
+  - 정규화·종료 코드는 judge와 같다(0/1/3, 미설치·출력 이상은 4, 변경 없음은 2)
+  - run-log verify(level L3-xreview)
+- codex 스키마: answer를 pass|fail|unclear로 제한하고, strict 호환을 위해 reasons의 maxItems를 뺐다(5개 제한은 정규화에서)
+- bin/judge의 openai-compatible·ollama 어댑터 직접 호출 테스트 3건을 추가했다(어댑터는 기존 구현)
+- 실제 codex CLI로는 검증하지 않았다(미설치, 가짜 스크립트로 검증)
+- 서브에이전트 구현, lead 검토. tests/unit/test_xreview.py 17건
 
 ---
 
