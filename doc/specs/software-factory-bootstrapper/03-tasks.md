@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 11:45
+**Last Updated:** 2026-10-13 11:46
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -21,9 +21,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 25 |
+| ⏳ Pending | 24 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 3 |
+| ✅ Completed | 4 |
 | **Total** | **28** |
 
 ---
@@ -176,7 +176,9 @@ claude-default-settings `init.sh`의 방어 로직을 이식한 진입점을 만
 ---
 
 ### Task 1.4: intake 단계 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-13 11:46
+**Started:** 2026-10-13 11:45
 **Priority:** high
 **Depends On:** Task 1.3
 
@@ -202,6 +204,11 @@ claude-default-settings `init.sh`의 방어 로직을 이식한 진입점을 만
 
 **Files to Modify:**
 - `lib/factory_bootstrap/intake.py`, `bootstrap.sh`, `tests/unit/test_intake.py`
+
+**Completion Summary:**
+- intake.py: 대화형(재질의) + `--answers` 공통 검증(validate_answers). 처리 항목: slug 생성(한글 이름이면 영문 slug 요구), ~·상대경로 정규화, 중복 제거, 존재하는 팩토리 경로 거부(#5b), 대상과 포함 관계 거부, EOF 시 오류
+- answers.yaml의 상대경로는 파일 위치 기준으로 해석한다(E2E가 어디서 실행돼도 동일)
+- tests/unit/test_intake.py 8건
 
 ---
 
