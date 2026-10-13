@@ -1,0 +1,38 @@
+{
+  "unit": "ts-polyrepo-web",
+  "path": "(fixture)/ts-polyrepo-web",
+  "stack": {
+    "lang": "typescript",
+    "pm": "pnpm"
+  },
+  "structure": {
+    "layers": [
+      {
+        "name": "views",
+        "path": "src",
+        "role": "화면"
+      }
+    ],
+    "source_glob": "src/**/*.ts",
+    "boundaries": []
+  },
+  "contracts": [],
+  "verify": {
+    "test": "pnpm run test",
+    "typecheck": "pnpm run typecheck",
+    "evidence": [
+      "package.json/pyproject.toml scripts"
+    ]
+  },
+  "test_harness": {
+    "runner": "node",
+    "limitations": [
+      "fixture: 즉시 통과하는 명령"
+    ]
+  },
+  "risk_paths": [],
+  "domain_signals": [
+    "주문"
+  ],
+  "gotcha_candidates": []
+}

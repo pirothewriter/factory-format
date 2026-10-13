@@ -42,7 +42,7 @@ def detect(path: pathlib.Path) -> dict | None:
     has_pytest = ("pytest" in tools_cfg or (path / "pytest.ini").exists() or (path / "tests").is_dir()
                   or "pytest" in deps)
     if has_pytest:
-        cands.append(candidate("test", f"{pre}pytest" if pre else "python -m pytest", "convention"))
+        cands.append(candidate("test", f"{pre}pytest" if pre else "python3 -m pytest", "convention"))
     if "ruff" in tools_cfg or (path / "ruff.toml").exists() or (path / ".ruff.toml").exists() or "ruff" in deps:
         cands.append(candidate("lint", f"{pre}ruff check .", "convention"))
     if "mypy" in tools_cfg or (path / "mypy.ini").exists():

@@ -1,0 +1,6 @@
+name: Acme Tools
+slug: acme-tools
+purpose: 사내 계산 라이브러리와 CLI
+targets:
+- py-uv-mono
+factory_path: __OUT__/factory

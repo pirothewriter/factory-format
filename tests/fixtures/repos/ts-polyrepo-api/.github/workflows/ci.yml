@@ -1,0 +1,5 @@
+jobs:
+  test:
+    steps:
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run test

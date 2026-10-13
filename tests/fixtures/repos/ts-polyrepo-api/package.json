@@ -1,0 +1,10 @@
+{
+  "name": "acme-api",
+  "private": true,
+  "packageManager": "pnpm@9.12.0",
+  "scripts": {
+    "test": "node -e \"console.log('api tests ok')\"",
+    "lint": "node -e \"console.log('api lint ok')\"",
+    "typecheck": "node -e \"console.log('api typecheck ok')\""
+  }
+}

@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 12:17
+**Last Updated:** 2026-10-13 12:21
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -21,9 +21,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 13 |
-| 🔄 In Progress | 0 |
-| ✅ Completed | 15 |
+| ⏳ Pending | 11 |
+| 🔄 In Progress | 1 |
+| ✅ Completed | 16 |
 | **Total** | **28** |
 
 ---
@@ -1059,7 +1059,9 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 ## Phase 4: Testing & Validation
 
 ### Task 4.1: fixture 레포 2종 + 녹화 분석 + E2E 스크립트 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-13 12:21
+**Started:** 2026-10-13 12:17
 **Priority:** high
 **Depends On:** Task 2.11
 
@@ -1088,6 +1090,15 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 
 **Files to Modify:**
 - `tests/fixtures/**`, `tests/e2e/bootstrap_e2e.sh`, `bootstrap.sh`(`FACTORY_RUN_ID`)
+
+**Completion Summary:**
+- tests/fixtures/repos/{ts-polyrepo-api, ts-polyrepo-web, py-uv-mono}: verify가 즉시 통과하는 fixture. py-uv-mono는 uv workspace(core·cli)
+- tests/fixtures/{analysis,answers,decisions}/<시나리오>: 녹화된 분석·제안, intake 답변, 결정(스키마 검증 통과). fixture 모드는 분석의 path를 이번 실행의 실제 경로로 바꾼다
+- tests/e2e/bootstrap_e2e.sh: 시나리오마다 임시 디렉토리에 fixture를 git init하고 bootstrap.sh를 비대화형으로 실행한다
+  - 단언: 종료 코드 0, STATUS=ready, bin/factory-check 통과, **LLM 호출 0회**(가짜 claude를 PATH에 둠), usage 비어 있음, 첫 커밋, agents 수=roster, 재실행 거부
+  - tests/integration/test_e2e.py 래퍼(FACTORY_SKIP_E2E=1로 생략 가능)
+- **E2E로 찾은 실제 버그:** macOS에는 `python`이 없는데 스캐너가 pip 프로젝트 verify 후보를 `python -m pytest`로 만들고 있었다 → `python3 -m pytest`로 수정
+- 결과: 2개 시나리오 전체 통과(약 30초)
 
 ---
 
@@ -1160,7 +1171,8 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 ## Phase 5: Documentation & Polish
 
 ### Task 5.1: 시드 README [MVP]
-**Status:** ⏳ pending
+**Status:** 🔄 in_progress
+**Started:** 2026-10-13 12:17
 **Priority:** medium
 **Depends On:** Task 2.11
 

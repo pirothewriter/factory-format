@@ -1,0 +1,7 @@
+name: Acme Shop
+slug: acme-shop
+purpose: 주문 조회 API와 웹 화면
+targets:
+- ts-polyrepo-api
+- ts-polyrepo-web
+factory_path: __OUT__/factory

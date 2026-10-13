@@ -1,0 +1,9 @@
+{
+  "name": "acme-web",
+  "private": true,
+  "packageManager": "pnpm@9.12.0",
+  "scripts": {
+    "test": "node -e \"console.log('web tests ok')\"",
+    "typecheck": "node -e \"console.log('web typecheck ok')\""
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "runId": "e2e-py-uv-mono",
+  "decided_at": "2026-10-13T12:00:00+09:00",
+  "decisions": {
+    "risk": {
+      "value": "medium"
+    },
+    "units": {
+      "value": [
+        "core",
+        "cli"
+      ]
+    },
+    "roster": {
+      "value": [
+        "core-engineer",
+        "cli-engineer",
+        "explorer",
+        "qa-engineer",
+        "reviewer",
+        "senior-reviewer",
+        "doc-writer"
+      ]
+    },
+    "harness.codex": {
+      "value": false
+    },
+    "judge.provider": {
+      "value": {
+        "provider": "claude",
+        "model": "haiku"
+      }
+    },
+    "verify.core": {
+      "value": {
+        "test": "python3 -c \"print('core ok')\""
+      }
+    },
+    "verify.cli": {
+      "value": {
+        "test": "python3 -c \"print('cli ok')\""
+      }
+    }
+  }
+}

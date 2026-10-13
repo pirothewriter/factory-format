@@ -214,12 +214,15 @@ def from_fixture(fixture: pathlib.Path, wd: pathlib.Path, units: list[dict]) -> 
         raise BootstrapError(f"fixture 형식 오류: {fixture} (analysis/*.json, proposal.json 필요)")
     (wd / "analysis").mkdir(exist_ok=True)
     analyses = []
+    paths = {u["id"]: u["path"] for u in units}
     for f in sorted(src.glob("*.json")):
         a = read_json(f)
+        if a.get("unit") in paths:
+            a["path"] = paths[a["unit"]]  # 녹화 시점 경로 대신 이번 실행의 실제 경로
         if not a.get("analysis_failed"):
             validate(a, "analysis")
         analyses.append(a)
-        shutil.copy(f, wd / "analysis" / f.name)
+        write_json(wd / "analysis" / f.name, a)
     proposal = normalize_proposal(read_json(fixture / "proposal.json"), units, analyses)
     write_json(wd / "proposal.json", proposal)
 

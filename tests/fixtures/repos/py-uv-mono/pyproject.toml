@@ -1,0 +1,9 @@
+[project]
+name = "acme-mono"
+version = "0.1.0"
+
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

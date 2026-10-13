@@ -58,7 +58,7 @@ def test_node_package_manager_field_without_lockfile(tmp_path):
 @pytest.mark.parametrize("files,tool,test_cmd", [
     ({"uv.lock": "", "pyproject.toml": "[project]\nname='a'\n[tool.pytest.ini_options]\n"}, "uv", "uv run pytest"),
     ({"poetry.lock": "", "pyproject.toml": "[tool.poetry]\nname='a'\n", "tests/test_a.py": ""}, "poetry", "poetry run pytest"),
-    ({"requirements.txt": "pytest\n"}, "pip", "python -m pytest"),
+    ({"requirements.txt": "pytest\n"}, "pip", "python3 -m pytest"),
 ])
 def test_python_tools(tmp_path, files, tool, test_cmd):
     # 목적: uv / poetry / pip 프로젝트를 구분해 올바른 실행 접두로 pytest 후보를 만드는지

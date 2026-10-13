@@ -1,0 +1,37 @@
+{
+  "unit": "core",
+  "path": "(fixture)/core",
+  "stack": {
+    "lang": "python",
+    "pm": "pip"
+  },
+  "structure": {
+    "layers": [
+      {
+        "name": "core",
+        "path": "src/core",
+        "role": "계산 로직"
+      }
+    ],
+    "source_glob": "src/**/*.py",
+    "boundaries": []
+  },
+  "contracts": [],
+  "verify": {
+    "test": "python3 -c \"print('core ok')\"",
+    "evidence": [
+      "package.json/pyproject.toml scripts"
+    ]
+  },
+  "test_harness": {
+    "runner": "pytest",
+    "limitations": [
+      "fixture: 즉시 통과하는 명령"
+    ]
+  },
+  "risk_paths": [],
+  "domain_signals": [
+    "주문"
+  ],
+  "gotcha_candidates": []
+}

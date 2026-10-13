@@ -1,0 +1,51 @@
+{
+  "unit": "ts-polyrepo-api",
+  "path": "(fixture)/ts-polyrepo-api",
+  "stack": {
+    "lang": "typescript",
+    "pm": "pnpm"
+  },
+  "structure": {
+    "layers": [
+      {
+        "name": "routes",
+        "path": "src/routes",
+        "role": "HTTP 핸들러"
+      }
+    ],
+    "source_glob": "src/**/*.ts",
+    "boundaries": []
+  },
+  "contracts": [
+    {
+      "with_unit": "ts-polyrepo-web",
+      "kind": "type",
+      "location": "src/routes/orders.ts:1",
+      "note": "Order 타입"
+    }
+  ],
+  "verify": {
+    "test": "pnpm run test",
+    "lint": "pnpm run lint",
+    "typecheck": "pnpm run typecheck",
+    "evidence": [
+      "package.json/pyproject.toml scripts"
+    ]
+  },
+  "test_harness": {
+    "runner": "node",
+    "limitations": [
+      "fixture: 즉시 통과하는 명령"
+    ]
+  },
+  "risk_paths": [
+    {
+      "glob": "src/routes/orders.ts",
+      "reason": "주문 금액 계약"
+    }
+  ],
+  "domain_signals": [
+    "주문"
+  ],
+  "gotcha_candidates": []
+}

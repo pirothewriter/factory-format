@@ -1,0 +1,68 @@
+{
+  "risk_level": "medium",
+  "risk_evidence": [
+    "fixture: 녹화된 제안"
+  ],
+  "units": [
+    {
+      "id": "core",
+      "path": "",
+      "include": true,
+      "rationale": "fixture"
+    },
+    {
+      "id": "cli",
+      "path": "",
+      "include": true,
+      "rationale": "fixture"
+    }
+  ],
+  "roster": [
+    {
+      "role": "core-engineer",
+      "kind": "engineer",
+      "units": [
+        "core"
+      ],
+      "tools": [
+        "Read",
+        "Edit",
+        "Write",
+        "Grep",
+        "Glob",
+        "Bash"
+      ],
+      "model": "sonnet",
+      "effort": "medium",
+      "rationale": "fixture"
+    },
+    {
+      "role": "cli-engineer",
+      "kind": "engineer",
+      "units": [
+        "cli"
+      ],
+      "tools": [
+        "Read",
+        "Edit",
+        "Write",
+        "Grep",
+        "Glob",
+        "Bash"
+      ],
+      "model": "sonnet",
+      "effort": "medium",
+      "rationale": "fixture"
+    }
+  ],
+  "rules": [],
+  "gates": [],
+  "skills": [],
+  "loops": {},
+  "dependency_patterns": [
+    "계약 측 unit 먼저"
+  ],
+  "cost_estimate": {
+    "per_role": []
+  }
+}

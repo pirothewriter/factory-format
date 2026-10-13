@@ -1,0 +1,81 @@
+{
+  "risk_level": "medium",
+  "risk_evidence": [
+    "fixture: 녹화된 제안"
+  ],
+  "units": [
+    {
+      "id": "ts-polyrepo-api",
+      "path": "",
+      "include": true,
+      "rationale": "fixture"
+    },
+    {
+      "id": "ts-polyrepo-web",
+      "path": "",
+      "include": true,
+      "rationale": "fixture"
+    }
+  ],
+  "roster": [
+    {
+      "role": "api-engineer",
+      "kind": "engineer",
+      "units": [
+        "ts-polyrepo-api"
+      ],
+      "tools": [
+        "Read",
+        "Edit",
+        "Write",
+        "Grep",
+        "Glob",
+        "Bash"
+      ],
+      "model": "sonnet",
+      "effort": "medium",
+      "rationale": "fixture"
+    },
+    {
+      "role": "web-engineer",
+      "kind": "engineer",
+      "units": [
+        "ts-polyrepo-web"
+      ],
+      "tools": [
+        "Read",
+        "Edit",
+        "Write",
+        "Grep",
+        "Glob",
+        "Bash"
+      ],
+      "model": "sonnet",
+      "effort": "medium",
+      "rationale": "fixture"
+    }
+  ],
+  "rules": [
+    {
+      "id": "money-int",
+      "title": "금액은 정수 센트",
+      "body_md": "- 금액 필드는 `amountCents`(정수)로만 다룬다."
+    }
+  ],
+  "gates": [
+    {
+      "id": "order-contract",
+      "title": "Order 타입 계약 변경",
+      "trigger": "src/routes/orders.ts 의 Order 변경",
+      "rationale": "web이 소비"
+    }
+  ],
+  "skills": [],
+  "loops": {},
+  "dependency_patterns": [
+    "계약 측 unit 먼저"
+  ],
+  "cost_estimate": {
+    "per_role": []
+  }
+}
