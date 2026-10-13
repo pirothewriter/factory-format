@@ -1,0 +1,17 @@
+      <h1>소프트웨어 자동공장 부트스트래퍼 — 사양서</h1>
+      <p><code>doc/specs/software-factory-bootstrapper/02-specification.md</code> · Status: Ready for decompose · 2026-10-13 · 결정 완료(§Open Questions › Resolved)</p>
+      <div class="kpis">
+        <div class="kpi"><b>진입점</b><span>./bootstrap.sh → cd &lt;factory&gt; &amp;&amp; claude</span></div>
+        <div class="kpi"><b>단일 출처</b><span>factory.yaml (역할별 provider·model)</span></div>
+        <div class="kpi"><b>대상</b><span>N개 polyrepo + 모노레포 · TS/Python/JVM</span></div>
+        <div class="kpi"><b>하네스</b><span>Claude + Codex 듀얼</span></div>
+        <div class="kpi"><b>운영</b><span>lit 기본 · 저위험 loop만 dark · draft PR 자동</span></div>
+        <div class="kpi"><b>관측</b><span>usage·run 로그 (상한 없음, 로그 hook 기본 off)</span></div>
+      </div>
+      <div class="cascade" aria-label="판정 cascade">
+        <span class="s l0">L0 verify 명령</span><i>→</i>
+        <span class="s l1">L1 Jev (P≥0.8)</span><i>→</i>
+        <span class="s">L2 Sonnet 리뷰</span><i>→ 2회 실패 →</i>
+        <span class="s">L3 Opus / Codex</span><i>→ 3회 실패 →</i>
+        <span class="s h">사람</span>
+      </div>

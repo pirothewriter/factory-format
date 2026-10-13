@@ -1,0 +1,9 @@
+.venv/
+.work/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+.claude/settings.local.json
+.idea/
+.claude/scheduled_tasks.lock

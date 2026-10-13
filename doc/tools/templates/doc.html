@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#fff; --ink:#1b1f24; --muted:#5d6672; --line:#e2e5ea;
+  --accent:#3b5bdb; --accent-soft:#e7ecff; --ok:#2b8a3e; --ok-soft:#e6f4ea;
+  --warn:#c26a00; --warn-soft:#fff3e0; --core:#c92a2a; --core-soft:#ffe9e9;
+  --chip:#eef0f3; --code:#f1f3f5; --shadow:0 1px 2px rgba(0,0,0,.05),0 2px 8px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111418; --panel:#1a1e24; --ink:#e7eaee; --muted:#9aa3ae; --line:#2b313a;
+    --accent:#7c94ff; --accent-soft:#232b45; --ok:#5fcf7a; --ok-soft:#1c2e22;
+    --warn:#ffb454; --warn-soft:#33281a; --core:#ff7b7b; --core-soft:#3a2020;
+    --chip:#262b33; --code:#20252c; --shadow:none;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111418; --panel:#1a1e24; --ink:#e7eaee; --muted:#9aa3ae; --line:#2b313a;
+  --accent:#7c94ff; --accent-soft:#232b45; --ok:#5fcf7a; --ok-soft:#1c2e22;
+  --warn:#ffb454; --warn-soft:#33281a; --core:#ff7b7b; --core-soft:#3a2020;
+  --chip:#262b33; --code:#20252c; --shadow:none;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:28px;max-width:1240px;margin:0 auto;padding:24px 16px 120px}
+nav.toc{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto;font-size:13.5px;border-right:1px solid var(--line);padding-right:12px}
+nav.toc .ttl{font-weight:700;margin-bottom:8px}
+nav.toc a{display:block;color:var(--muted);text-decoration:none;padding:3px 8px;border-radius:6px;line-height:1.4}
+nav.toc a.h3{padding-left:20px;font-size:12.5px}
+nav.toc a:hover{background:var(--chip);color:var(--ink)}
+nav.toc a.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+nav.toc .jump{margin-top:10px;display:block;font-weight:600;color:var(--core)}
+main{min-width:0}
+.hero{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px;box-shadow:var(--shadow);margin-bottom:20px}
+.hero h1{margin:0 0 6px;font-size:24px}
+.hero p{margin:4px 0;color:var(--muted)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:14px}
+.kpi{background:var(--chip);border-radius:10px;padding:10px 12px}
+.kpi b{display:block;font-size:13px;color:var(--muted);font-weight:600}
+.kpi span{font-size:14px}
+.cascade{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:14px;font-size:13px}
+.cascade .s{padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel)}
+.cascade .s.l0{border-color:var(--ok);color:var(--ok)}
+.cascade .s.l1{border-color:var(--accent);color:var(--accent)}
+.cascade .s.h{border-color:var(--core);color:var(--core)}
+.cascade i{color:var(--muted);font-style:normal}
+article.doc{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 28px 24px;box-shadow:var(--shadow)}
+article.doc h1{display:none}
+article.doc h2{font-size:20px;margin:34px 0 10px;padding-top:12px;border-top:1px solid var(--line)}
+article.doc h2:first-of-type{border-top:0}
+article.doc h3{font-size:16.5px;margin:24px 0 8px}
+article.doc h4{font-size:15px;margin:20px 0 6px;color:var(--accent)}
+article.doc table{border-collapse:collapse;width:100%;display:block;overflow-x:auto;font-size:13.5px;margin:10px 0}
+article.doc th,article.doc td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+article.doc th{background:var(--chip)}
+article.doc code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:12.8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+article.doc pre{background:var(--code);border-radius:10px;padding:12px 14px;overflow-x:auto;font-size:12.6px;line-height:1.5}
+article.doc pre code{background:none;padding:0}
+article.doc blockquote{margin:10px 0;padding:6px 14px;border-left:4px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0}
+article.doc a{color:var(--accent)}
+article.doc hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+article.doc li{margin:2px 0}
+section.decide{margin-top:24px}
+section.decide h2{font-size:20px;margin:0 0 4px}
+section.decide>p{color:var(--muted);margin:0 0 12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:12px 0;box-shadow:var(--shadow)}
+.card.unresolved{border-left:4px solid var(--warn)}
+.card.done{border-left:4px solid var(--ok)}
+.card.info{border-left:4px solid var(--muted)}
+.card h3{font-size:16px;margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.num{color:var(--muted);font-weight:600}
+.tag{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--chip);color:var(--muted);font-weight:500}
+.tag.core{background:var(--core-soft);color:var(--core)}
+.q{margin:6px 0 8px}
+.ctx{font-size:13.5px;color:var(--muted);background:var(--chip);border-radius:8px;padding:8px 12px;margin:0 0 10px}
+.opts{display:grid;gap:8px}
+.opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer}
+.opt:hover{border-color:var(--accent)}
+.opt.sel{border-color:var(--accent);background:var(--accent-soft)}
+.opt input{margin-top:5px;accent-color:var(--accent)}
+.opt .l{font-weight:600}
+.opt .d{font-size:13.5px;color:var(--muted)}
+.rec{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--ok-soft);color:var(--ok);margin-left:6px;font-weight:600}
+.custom,.note,textarea.global{width:100%;margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:14px}
+.note{border-style:dashed;background:transparent;min-height:38px;resize:vertical}
+textarea.global{min-height:80px}
+.actionbar{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:10px 16px;z-index:10}
+.actionbar .in{max-width:1240px;margin:0 auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.actionbar button{border:0;padding:9px 14px;border-radius:8px;cursor:pointer;font-weight:600;font-size:14px}
+.primary{background:var(--accent);color:#fff}
+.secondary{background:var(--chip);color:var(--ink)}
+.msg{font-size:13px;color:var(--muted);flex:1;min-width:140px}
+.bar{width:120px;height:8px;background:var(--chip);border-radius:99px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--ok);width:0;transition:width .2s}
+@media (max-width:860px){
+  .layout{grid-template-columns:1fr}
+  nav.toc{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);padding:0 0 12px}
+  article.doc{padding:4px 16px 18px}
+}
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav class="toc" id="toc"><div class="ttl">목차</div></nav>
+  <main>
+    <section class="hero">__HERO__</section>
+
+    <section class="decide" id="decide">
+      <h2>남은 결정 사항</h2>
+      <p>결정이 필요한 항목입니다. 고른 뒤 하단 버튼으로 복사해 Claude에 붙여넣어 주세요.</p>
+      <div id="cards"></div>
+      <div id="infos"></div>
+      <textarea class="global" id="globalNote" placeholder="문서 전반에 대한 의견 (선택)"></textarea>
+    </section>
+
+    <article class="doc" id="doc"><p>문서를 불러오는 중…</p></article>
+  </main>
+</div>
+
+<div class="actionbar" id="actionbar"><div class="in">
+  <div class="bar"><i id="bar"></i></div>
+  <span class="msg" id="msg"></span>
+  <button class="secondary" id="toDecide">결정 사항으로</button>
+  <button class="secondary" id="copyJson">JSON 복사</button>
+  <button class="primary" id="copyPrompt">프롬프트로 복사</button>
+</div></div>
+
+<script id="spec-md" type="text/markdown">__DOC_MD__</script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script>
+const DECISIONS = /*__DECISIONS__*/[];
+const INFO = /*__INFO__*/[];
+const META = /*__META__*/{};
+const KEY = "factory-doc-" + (META.key || "default");
+const esc = t => String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch(e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e) {} };
+
+// --- spec 렌더 + 목차 ---
+const md = document.getElementById("spec-md").textContent.replace(/<\\\/script/gi, m => m.replace("\\", ""));
+const doc = document.getElementById("doc");
+if (window.marked) {
+  doc.innerHTML = marked.parse(md, { gfm: true });
+} else {
+  doc.innerHTML = '<p>마크다운 렌더러를 불러오지 못했습니다(오프라인). 원문을 표시합니다.</p><pre></pre>';
+  doc.querySelector("pre").textContent = md;
+}
+const toc = document.getElementById("toc");
+const slugs = {};
+doc.querySelectorAll("h2, h3").forEach(h => {
+  let s = h.textContent.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "sec";
+  slugs[s] = (slugs[s] || 0) + 1; if (slugs[s] > 1) s += "-" + slugs[s];
+  h.id = s;
+  const a = document.createElement("a");
+  a.href = "#" + s; a.textContent = h.textContent; a.className = h.tagName.toLowerCase();
+  toc.appendChild(a);
+});
+const jump = document.createElement("a"); jump.href = "#decide"; jump.className = "jump"; jump.textContent = "▶ 남은 결정 사항";
+toc.insertBefore(jump, toc.children[1]);
+const links = [...toc.querySelectorAll("a[href^='#']")];
+const io = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  links.forEach(l => l.classList.toggle("active", l.getAttribute("href") === "#" + e.target.id));
+}), { rootMargin: "0px 0px -70% 0px" });
+doc.querySelectorAll("h2, h3").forEach(h => io.observe(h));
+
+// --- 결정 카드 ---
+const resolved = d => !!(state[d.id] && ((state[d.id].sel) || (state[d.id].custom || "").trim()));
+const val = d => { const s = state[d.id] || {}; const v = []; if (s.sel) v.push(s.sel); if ((s.custom||"").trim()) v.push("기타: " + s.custom.trim()); return v.join(" / "); };
+function renderCards(){
+  const root = document.getElementById("cards"); root.innerHTML = "";
+  DECISIONS.forEach(d => {
+    const s = state[d.id] || {};
+    const c = document.createElement("article");
+    c.className = "card " + (resolved(d) ? "done" : "unresolved");
+    c.innerHTML = `<h3><span class="num">${esc(d.id)}</span> ${esc(d.title)} ${d.core ? '<span class="tag core">핵심</span>' : ""}<span class="tag">택1</span></h3>
+      <p class="q">${esc(d.q)}</p>${d.ctx ? `<div class="ctx">${esc(d.ctx)}</div>` : ""}
+      <div class="opts">${d.options.map(o => `<label class="opt ${s.sel === o.l ? "sel" : ""}"><input type="radio" name="${esc(d.id)}" value="${esc(o.l)}" ${s.sel === o.l ? "checked" : ""}>
+        <span><span class="l">${esc(o.l)}</span>${o.rec ? '<span class="rec">추천</span>' : ""}${o.d ? `<div class="d">${esc(o.d)}</div>` : ""}</span></label>`).join("")}</div>
+      <input class="custom" placeholder="직접 입력 (선택)" value="${esc(s.custom || "")}">
+      <textarea class="note" placeholder="메모 (선택)">${esc(s.note || "")}</textarea>`;
+    c.querySelectorAll("input[type=radio]").forEach(r => r.addEventListener("change", () => {
+      (state[d.id] = state[d.id] || {}).sel = r.value;
+      c.querySelectorAll(".opt").forEach(l => l.classList.toggle("sel", l.querySelector("input").checked));
+      upd(c, d);
+    }));
+    c.querySelector(".custom").addEventListener("input", e => { (state[d.id] = state[d.id] || {}).custom = e.target.value; upd(c, d); });
+    c.querySelector(".note").addEventListener("input", e => { (state[d.id] = state[d.id] || {}).note = e.target.value; save(); refresh(); });
+    root.appendChild(c);
+  });
+  document.getElementById("infos").innerHTML = INFO.map(i =>
+    `<article class="card info"><h3><span class="num">${esc(i.id)}</span> ${esc(i.title)} <span class="tag">구현 시 확인 · 결정 불필요</span></h3><p class="q">${esc(i.body)}</p></article>`).join("");
+  refresh();
+}
+function upd(c, d){ c.classList.toggle("done", resolved(d)); c.classList.toggle("unresolved", !resolved(d)); save(); refresh(); }
+function prompt(){
+  const L = [META.promptHeader || "[결정 확정]", META.promptIntro || "", ""];
+  DECISIONS.forEach(d => {
+    L.push(`${d.id} ${d.title}: ${val(d) || "(미결정 — 추천안으로 진행)"}`);
+    const n = ((state[d.id] || {}).note || "").trim(); if (n) L.push(`   메모: ${n}`);
+  });
+  const g = document.getElementById("globalNote").value.trim(); if (g) L.push("", "의견: " + g);
+  return L.join("\n");
+}
+function json(){
+  const o = { doc: META.path || "", decisions: {}, notes: document.getElementById("globalNote").value.trim() };
+  DECISIONS.forEach(d => { o.decisions[d.id] = { title: d.title, value: val(d) || null, note: ((state[d.id] || {}).note || "").trim() || undefined }; });
+  return JSON.stringify(o, null, 2);
+}
+function refresh(){
+  const done = DECISIONS.filter(resolved).length;
+  document.getElementById("bar").style.width = (done / DECISIONS.length * 100) + "%";
+  const coreLeft = DECISIONS.filter(d => d.core && !resolved(d));
+  const ok = !coreLeft.length;
+  ["copyPrompt", "copyJson"].forEach(id => { const b = document.getElementById(id); b.disabled = !ok; b.style.opacity = ok ? 1 : .5; });
+  document.getElementById("msg").textContent = ok
+    ? `${done}/${DECISIONS.length} 결정 · ${done === DECISIONS.length ? "복사해서 붙여넣어 주세요." : "나머지는 추천안으로 진행합니다."}`
+    : `${done}/${DECISIONS.length} 결정 · 핵심 남음: ${coreLeft.map(d => d.id).join(", ")}`;
+}
+async function copy(t, label){
+  try { await navigator.clipboard.writeText(t); }
+  catch(e){ const x = document.createElement("textarea"); x.value = t; document.body.appendChild(x); x.select(); document.execCommand("copy"); x.remove(); }
+  document.getElementById("msg").textContent = `${label} 복사 완료 — Claude Code 채팅에 붙여넣어 주세요.`;
+}
+document.getElementById("copyPrompt").onclick = () => copy(prompt(), "프롬프트");
+document.getElementById("copyJson").onclick = () => copy(json(), "JSON");
+document.getElementById("toDecide").onclick = () => document.getElementById("decide").scrollIntoView();
+const gn = document.getElementById("globalNote");
+try { gn.value = localStorage.getItem(KEY + "-note") || ""; } catch(e) {}
+gn.addEventListener("input", () => { try { localStorage.setItem(KEY + "-note", gn.value); } catch(e) {} });
+if (!DECISIONS.length && !INFO.length) {
+  document.getElementById("decide").style.display = "none";
+  document.getElementById("actionbar").style.display = "none";
+  const j = document.querySelector("nav.toc .jump"); if (j) j.remove();
+} else if (!DECISIONS.length) {
+  document.querySelector("#decide h2").textContent = "참고 사항";
+  document.querySelector("#decide > p").textContent = "결정이 필요한 항목은 없습니다. 구현 시 확인할 사항입니다.";
+  document.getElementById("globalNote").style.display = "none";
+  document.getElementById("actionbar").style.display = "none";
+  const j = document.querySelector("nav.toc .jump"); if (j) j.textContent = "▶ 참고 사항";
+}
+renderCards();
+</script>
+</body>
+</html>

@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory 결정 콘솔</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --ink:#1b1f24; --muted:#5d6672; --line:#e2e5ea;
+  --accent:#3b5bdb; --accent-soft:#e7ecff; --ok:#2b8a3e; --ok-soft:#e6f4ea;
+  --warn:#c26a00; --warn-soft:#fff3e0; --core:#c92a2a; --core-soft:#ffe9e9;
+  --chip:#eef0f3; --shadow:0 1px 2px rgba(0,0,0,.05),0 2px 8px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111418; --panel:#1a1e24; --ink:#e7eaee; --muted:#9aa3ae; --line:#2b313a;
+    --accent:#7c94ff; --accent-soft:#232b45; --ok:#5fcf7a; --ok-soft:#1c2e22;
+    --warn:#ffb454; --warn-soft:#33281a; --core:#ff7b7b; --core-soft:#3a2020;
+    --chip:#262b33; --shadow:none;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111418; --panel:#1a1e24; --ink:#e7eaee; --muted:#9aa3ae; --line:#2b313a;
+  --accent:#7c94ff; --accent-soft:#232b45; --ok:#5fcf7a; --ok-soft:#1c2e22;
+  --warn:#ffb454; --warn-soft:#33281a; --core:#ff7b7b; --core-soft:#3a2020;
+  --chip:#262b33; --shadow:none;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:24px 16px 140px}
+header h1{font-size:24px;margin:0 0 4px}
+header p{margin:4px 0;color:var(--muted)}
+.badges{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.badge{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--chip);color:var(--muted)}
+.summary{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:16px 0;box-shadow:var(--shadow)}
+.summary h2{font-size:16px;margin:0 0 8px}
+.summary ul{margin:0;padding-left:20px}
+.summary code,.ctx code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:13px}
+.flow{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;background:var(--chip);border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre;margin:10px 0 0}
+.toolbar{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line)}
+.toolbar button,.filter button{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:6px 12px;border-radius:8px;cursor:pointer;font-size:13px}
+.filter{display:flex;gap:6px;flex-wrap:wrap}
+.filter button[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.progress{flex:1;min-width:160px;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.bar{flex:1;height:8px;background:var(--chip);border-radius:99px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--ok);width:0;transition:width .2s}
+.group h2{font-size:18px;margin:28px 0 4px}
+.group>p{margin:0 0 10px;color:var(--muted);font-size:13.5px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:12px 0;box-shadow:var(--shadow)}
+.card.unresolved{border-left:4px solid var(--warn)}
+.card.done{border-left:4px solid var(--ok)}
+.card h3{font-size:16px;margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.num{color:var(--muted);font-weight:600}
+.tag{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--chip);color:var(--muted);font-weight:500}
+.tag.core{background:var(--core-soft);color:var(--core)}
+.tag.multi{background:var(--accent-soft);color:var(--accent)}
+.q{margin:6px 0 8px;color:var(--ink)}
+.ctx{font-size:13.5px;color:var(--muted);background:var(--chip);border-radius:8px;padding:8px 12px;margin:0 0 10px}
+.ctx b{color:var(--ink)}
+.opts{display:grid;gap:8px}
+.opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;transition:border-color .15s,background .15s}
+.opt:hover{border-color:var(--accent)}
+.opt.sel{border-color:var(--accent);background:var(--accent-soft)}
+.opt input{margin-top:4px;accent-color:var(--accent)}
+.opt .l{font-weight:600}
+.opt .d{font-size:13.5px;color:var(--muted)}
+.rec{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--ok-soft);color:var(--ok);margin-left:6px;font-weight:600}
+.custom{width:100%;margin-top:6px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:14px}
+.note{width:100%;margin-top:10px;padding:8px 10px;border-radius:8px;border:1px dashed var(--line);background:transparent;color:var(--ink);font:inherit;font-size:13.5px;resize:vertical;min-height:38px}
+.hidden{display:none}
+.actionbar{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:10px 16px;z-index:10}
+.actionbar .in{max-width:980px;margin:0 auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.actionbar button{border:0;padding:9px 14px;border-radius:8px;cursor:pointer;font-weight:600;font-size:14px}
+.primary{background:var(--accent);color:#fff}
+.secondary{background:var(--chip);color:var(--ink)}
+.actionbar .msg{font-size:13px;color:var(--muted);flex:1;min-width:140px}
+details.preview{margin-top:24px}
+details.preview pre{white-space:pre-wrap;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:13px}
+textarea.global{width:100%;min-height:80px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit}
+@media (max-width:600px){
+  header h1{font-size:20px}
+  .card{padding:14px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>소프트웨어 자동공장 부트스트래퍼 — 결정 콘솔</h1>
+  <p>slug: <code>software-factory-bootstrapper</code> · 원본: <code>doc/specs/software-factory-bootstrapper/01-brainstorm.md</code> §6</p>
+  <div class="badges"><span class="badge">2026-10-13</span><span class="badge">brainstorm → clarify</span><span class="badge">결정 항목 34개 (28개 질문 세분화)</span></div>
+</header>
+
+<section class="summary">
+  <h2>요약 — 현재 권장안</h2>
+  <ul>
+    <li><b>구조:</b> 셸(<code>bootstrap.sh</code>)이 결정론적 스캔 → <code>claude -p</code> 헤드리스 분석(Sonnet) → 이 같은 결정 HTML → <code>factory.yaml</code> 확정 → 템플릿 렌더 → <code>--check</code></li>
+    <li><b>판정 cascade:</b> L0 테스트·린트·타입 → L1 <b>Jev</b>(Haiku 폴백) → L2 Sonnet 리뷰어 → L3 Opus / Codex 교차 리뷰(고위험만) → 사람(lit 지점)</li>
+    <li><b>dark / lit:</b> 계획 승인과 PR 리뷰는 사람(lit), 테스트로 검증이 확실한 저위험 loop만 자동(dark)</li>
+    <li><b>재사용:</b> claude-default-settings의 dispatch contract · gate 목록 · HTML 빌더 · init.sh 방어 로직, claudeflow의 spec 파이프라인</li>
+  </ul>
+  <div class="flow">사용자 입력(목적, 레포 N개)
+  → 결정론적 스캔 (manifest.json, 비용 0)
+  → LLM 분석 (claude -p --json-schema → analysis.json)
+  → 추천안 → decisions.html → 사용자 결정
+  → render(templates + factory.yaml) → ../&lt;project&gt;-factory/
+  → --check (placeholder 0, verify 명령 실행)
+  → cd ../&lt;project&gt;-factory &amp;&amp; claude</div>
+</section>
+
+<div class="toolbar">
+  <div class="filter" role="group" aria-label="필터">
+    <button data-f="all" aria-pressed="true">전체</button>
+    <button data-f="core" aria-pressed="false">핵심만</button>
+    <button data-f="open" aria-pressed="false">미결정만</button>
+  </div>
+  <div class="progress"><div class="bar"><i id="bar"></i></div><span id="ptext">0 / 0</span></div>
+  <button id="applyRec" title="아직 고르지 않은 항목에 추천안을 채웁니다">미결정 항목에 추천안 채우기</button>
+  <button id="reset">초기화</button>
+</div>
+
+<main id="groups"></main>
+
+<section class="group">
+  <h2>추가 메모</h2>
+  <p>전체 방향에 대한 의견이나 위 항목에 없는 요구사항을 적어주세요.</p>
+  <textarea class="global" id="globalNote" placeholder="예: 1차 버전은 TS 모노레포만 지원해도 됩니다."></textarea>
+</section>
+
+<details class="preview">
+  <summary>복사될 프롬프트 미리보기</summary>
+  <pre id="preview"></pre>
+</details>
+</div>
+
+<div class="actionbar"><div class="in">
+  <span class="msg" id="msg">핵심 항목은 모두 골라야 복사할 수 있습니다.</span>
+  <button class="secondary" id="copyJson">JSON 복사</button>
+  <button class="primary" id="copyPrompt">프롬프트로 복사</button>
+</div></div>
+
+<script>
+const GROUPS = [
+ {id:"A", title:"A. 전제 확인", desc:"이후 모든 설계가 이 세 가지에 달려 있습니다.", items:[
+  {id:"1", core:true, title:"“claudeflow”가 가리키는 대상",
+   q:"참조하라고 하신 claudeflow는 어느 쪽인가요?",
+   ctx:"이 디렉토리 <code>.claude/</code>에 설치된 건 <b>@33strategies/claudeflow</b>(brainstorm→spec→tasks→execute→feedback). 이름이 비슷한 <b>ruvnet/claude-flow(현 Ruflo, ★74k)</b>는 swarm 프레임워크인데, 자체 ADR에서 실행 계층 과장(stub 도구·합성 벤치마크)을 인정했고 과거 preinstall 보안 이슈도 있었습니다.",
+   options:[
+    {l:"@33strategies/claudeflow", d:"spec 파이프라인을 팩토리의 plan loop로 흡수", rec:true},
+    {l:"ruvnet/claude-flow (Ruflo)", d:"swarm·3-tier 라우팅 등 패턴 참고 (의존성 X)"},
+    {l:"둘 다", d:"claudeflow 파이프라인 + Ruflo 패턴 참고"}], custom:true},
+  {id:"2", core:true, title:"“jev” 확인 및 접근 경로",
+   q:"판단 전용 모델 jev = TypeSafe AI의 Jev가 맞다면, 어떤 경로로 호출할까요?",
+   ctx:"Jev: 비생성형 결정 모델. typed 질문(선택/점수/예·아니오)에 <b>보정된 확률</b>만 반환. 입력 $0.042/1M, 출력 무료, 중앙값 0.15초. 텍스트로 판정이 드러나는 과제엔 강하고 <b>코드 정확성 같은 추론형 판정엔 약함</b> → L1 분류·라우팅·완료 판정용.",
+   options:[
+    {l:"OpenRouter (typesafe/jev-latest)", d:"키 하나로 즉시 사용, 다른 모델 확장도 용이", rec:true},
+    {l:"TypeSafe API 직결", d:"waitlist 필요"},
+    {l:"Vercel AI Gateway", d:"이미 Vercel을 쓰고 있다면"},
+    {l:"Jev 미도입 — Haiku 5.5로 대체", d:"Anthropic만으로 구성 (Haiku도 $0.10/$0.50으로 매우 저렴)"}], custom:true},
+  {id:"3", core:true, title:"현재 .claude/ 의 역할",
+   q:"factory-format 루트의 .claude/(claudeflow)는 무엇으로 쓸까요?",
+   ctx:"시드 저장소를 개발하는 설정과, 생성될 팩토리에 주입할 템플릿이 섞이면 clone한 사용자가 혼란스럽습니다.",
+   options:[
+    {l:"분리: 루트 .claude = 시드 개발용, templates/ = 생성물", d:"가장 명확", rec:true},
+    {l:".claude 자체를 템플릿으로 사용", d:"그대로 복사해 주입"},
+    {l:"루트 .claude 제거", d:"시드는 스크립트·템플릿만 보유"}], custom:true}
+ ]},
+ {id:"B", title:"B. 부트스트랩 흐름 (bootstrap.sh)", desc:"git clone 후 셸을 실행했을 때 일어나는 일.", items:[
+  {id:"4", core:true, title:"분석 단계의 위치",
+   q:"대상 레포 분석과 roster/모델 결정을 어디서 할까요?",
+   ctx:"요구사항 3은 “분석 후 세팅 주입”입니다. A는 단순하지만 첫 세션까지 팩토리가 미완성. B는 셸 안에서 완결되지만 스크립트가 복잡하고 분석 비용이 듭니다.",
+   options:[
+    {l:"(B) 셸 안에서 claude -p 헤드리스 분석 → 결정 → 생성", d:"요구사항 1~4를 그대로 충족", rec:true},
+    {l:"(A) 셸은 복사만, 첫 claude 세션의 /factory:init에서 분석", d:"기존 claude-default-settings 방식"},
+    {l:"(C) B 기본 + 첫 세션에서 보완", d:"자동 분석 후 대화로 다듬기"}], custom:true},
+  {id:"5", title:"팩토리 디렉토리 위치·이름",
+   q:"생성되는 팩토리 디렉토리는 어디에 만들까요?",
+   ctx:"claude-default-settings는 대상 레포의 형제 디렉토리를 만들고, 이미 있으면 거부합니다.",
+   options:[
+    {l:"레포 공통 부모 아래 <project>-factory (형제)", d:"기본값 제안 + 변경 가능", rec:true},
+    {l:"사용자가 경로 직접 지정", d:"매번 입력"},
+    {l:"factory-format 내부 projects/<name>", d:"시드와 같은 저장소에 보관"}], custom:true},
+  {id:"5b", title:"이미 팩토리가 있을 때",
+   q:"같은 경로에 팩토리가 이미 있으면?",
+   options:[
+    {l:"거부 + --upgrade 안내", d:"사용자 수정분 보호", rec:true},
+    {l:"diff 보여주고 병합", d:"편리하지만 구현 복잡"},
+    {l:"백업 후 덮어쓰기", d:".bak 디렉토리 생성"}], custom:true},
+  {id:"6a", core:true, title:"대상 레포 형태 (1차 지원)",
+   q:"1차 버전에서 지원할 레포 구성은?",
+   ctx:"기존 시드는 BE/FE 2슬롯 고정이었습니다. kbo-manager는 단일 레포라 디렉토리 단위 경계를 썼습니다.",
+   options:[
+    {l:"N개 polyrepo + 모노레포 둘 다", d:"레포/디렉토리를 모두 ‘경계 단위’로 추상화", rec:true},
+    {l:"N개 polyrepo만", d:"레포 = 경계"},
+    {l:"모노레포만", d:"디렉토리 = 경계"}], custom:true},
+  {id:"6b", core:true, multi:true, title:"지원 스택 (1차)",
+   q:"자동 감지·verify 명령 추론을 지원할 스택을 골라주세요.",
+   options:[
+    {l:"TypeScript / JavaScript (npm·pnpm·yarn·bun)", d:"package.json scripts", rec:true},
+    {l:"Python (uv·poetry·pip)", d:"pyproject.toml", rec:true},
+    {l:"Go", d:"go.mod"},
+    {l:"JVM (Gradle·Maven, Kotlin/Java)", d:"build.gradle / pom.xml"},
+    {l:"Swift / iOS", d:"Package.swift / xcodeproj"},
+    {l:"기타는 LLM 분석에 맡김", d:"결정론적 감지 없이 claude -p가 추론", rec:true}], custom:true},
+  {id:"7", title:"프로젝트 목적 질의 깊이",
+   q:"1단계에서 무엇까지 물어볼까요?",
+   ctx:"위험 등급은 gate와 dark/lit 기본값을 결정합니다. (예: stocker의 실거래 safety gate)",
+   options:[
+    {l:"목적 + 도메인 위험 등급", d:"금전·개인정보·인증·실시간 등 체크", rec:true},
+    {l:"목적 한 줄만", d:"나머지는 분석으로 추론"},
+    {l:"목적 + 위험 + 팀 규모 + 배포 형태", d:"가장 상세"}], custom:true},
+  {id:"13", core:true, title:"허용 의존성",
+   q:"bootstrap.sh와 생성 도구가 요구해도 되는 것은?",
+   ctx:"현 HTML 빌더는 node와 python3를 둘 다 요구합니다. yaml을 쓰면 파서(yq 또는 python)가 필요합니다. Claude Code CLI는 필수.",
+   options:[
+    {l:"bash + jq + python3", d:"렌더러·HTML 빌더를 python으로 통일 (macOS 기본 탑재)", rec:true},
+    {l:"bash + jq + node", d:"렌더러·HTML 빌더를 node로 통일"},
+    {l:"bash + jq만", d:"sed 기반 렌더, yaml 대신 JSON 설정"},
+    {l:"제한 없음", d:"node·python 모두 허용"}], custom:true},
+  {id:"14", title:"설정 단일 출처 형식",
+   q:"모델·gate·loop·예산 설정을 어떤 파일로 둘까요?",
+   options:[
+    {l:"factory.yaml 1개", d:"한 곳에서 모두 관리", rec:true},
+    {l:"models.yaml / gates.yaml / loops.yaml 분리", d:"관심사 분리"},
+    {l:"factory.json", d:"jq만으로 파싱 가능"}], custom:true},
+  {id:"26", title:"부트스트랩 완료 조건(DoD)",
+   q:"생성 완료로 볼 기준은?",
+   ctx:"시드의 DoD: placeholder 0개 + verify 명령을 <b>실제로 실행해 통과</b> + 표·agent·dispatch 매핑 일치.",
+   options:[
+    {l:"placeholder 0 + verify 명령 실제 실행·통과", d:"의존성 미설치 시 경고 후 사용자 확인", rec:true},
+    {l:"placeholder 0만", d:"verify 실행은 첫 세션에서"},
+    {l:"verify 실패해도 생성은 완료, 리포트에 표시", d:"관대한 기준"}], custom:true}
+ ]},
+ {id:"C", title:"C. 모델·비용", desc:"프로세스/에이전트별 모델 배정과 판정 모델 정책.", items:[
+  {id:"11", core:true, title:"모델 배정 기본안",
+   q:"아래 기본 배정으로 갈까요?",
+   ctx:"<b>권장 배정</b> — lead: Opus 5.5 또는 opusplan · 구현: Sonnet 5.5 · Explore/분류/문서: Haiku 5.5 · L1 judge: Jev→Haiku · L2 reviewer: Sonnet · L3: Opus/Fable/Codex.<br>가격(in/out, $/1M): Fable 10/50 · Opus 4/20 · Sonnet 2/10 · Haiku 0.10/0.50 · Jev 0.042/0",
+   options:[
+    {l:"권장 배정 그대로", d:"품질·비용 균형", rec:true},
+    {l:"비용 우선", d:"lead Sonnet, 구현 Sonnet/Haiku, L3 생략"},
+    {l:"품질 우선", d:"lead Fable/Opus, 구현 Opus, 리뷰 Opus"}], custom:true},
+  {id:"11b", title:"최적화 대상 과금 방식",
+   q:"비용 최적화를 어느 기준으로 할까요?",
+   ctx:"Claude 구독(Max)은 사용 한도, API는 토큰 과금. Jev·Codex 등은 별도 과금입니다.",
+   options:[
+    {l:"구독 한도 절약", d:"Opus 사용 최소화, 헤드리스 호출 수 제한", rec:true},
+    {l:"API 비용 최소화", d:"토큰 단가 기준 배정, Batch 활용"},
+    {l:"둘 다 고려 (구독 메인 + API 보조)", d:"judge·분석만 API"}], custom:true},
+  {id:"12a", multi:true, title:"추가로 붙일 비-Anthropic 모델",
+   q:"Jev 외에 선택 옵션으로 포함할 것은? (메인 루프는 Claude 유지)",
+   ctx:"claude-code-router 등으로 메인 루프를 타 모델로 돌리는 건 tool-calling·캐시 문제와 공식 미지원으로 제외했습니다.",
+   options:[
+    {l:"Codex CLI — L3 교차 리뷰", d:"codex exec --output-schema / codex-plugin-cc", rec:true},
+    {l:"Gemini CLI", d:"gemini -p --output-format json"},
+    {l:"로컬 Ollama 모델", d:"단순 분류용, 비용 0"},
+    {l:"PAL MCP (다중 모델 합의)", d:"컨텍스트 비용 큼"},
+    {l:"없음", d:"Claude + Jev만"}], custom:true},
+  {id:"12b", title:"기존 Codex 미러(AGENTS.md, .codex/) 처리",
+   q:"claude-default-settings의 Codex 미러를 어떻게 할까요?",
+   ctx:"현재는 기계적 rename이고 치환·경로가 틀려 사실상 방치 상태입니다.",
+   options:[
+    {l:"폐기 — Codex는 워커/리뷰어로만", d:"유지 부담 제거", rec:true},
+    {l:"수리 후 유지 (듀얼 하네스)", d:"factory.yaml에서 둘 다 렌더"}], custom:true},
+  {id:"16", title:"judge 임계값·escalation",
+   q:"L1 판정에서 언제 상위로 올릴까요?",
+   options:[
+    {l:"P ≥ 0.8이면 수용, 아니면 L2 / 같은 실패 2회면 L3, 3회면 사람", d:"균형", rec:true},
+    {l:"P ≥ 0.9 (보수적)", d:"escalation 많음, 비용↑ 품질↑"},
+    {l:"P ≥ 0.7 (공격적)", d:"비용↓, 오판 위험↑"}], custom:true},
+  {id:"17", title:"예산 상한",
+   q:"비용 상한을 어떻게 둘까요?",
+   options:[
+    {l:"부트스트랩 1회 $2 + loop/stage별 상한 + usage 로그", d:"--max-budget-usd, maxTurns, JSON usage 기록", rec:true},
+    {l:"로그만 남기고 상한 없음", d:"관측 먼저"},
+    {l:"상한 없음", d:""}], custom:true}
+ ]},
+ {id:"D", title:"D. 팩토리 런타임", desc:"생성된 팩토리에서 claude를 실행했을 때의 동작.", items:[
+  {id:"8", title:"운영 모드 기본값 (dark / lit)",
+   q:"사람이 어디를 볼지 기본값은?",
+   ctx:"Osmani: “dark와 lit은 같은 파이프라인에서 불이 켜진 위치만 다르다.” 자율성은 저렴하고 신뢰할 수 있는 검증 능력을 넘지 않아야 합니다(back pressure).",
+   options:[
+    {l:"lit 기본 + 저위험 loop만 dark", d:"계획 승인·PR 리뷰는 사람, lint/문서/테스트 보강은 자동", rec:true},
+    {l:"전부 lit", d:"가장 안전, 리뷰가 병목"},
+    {l:"dark 기본 + 고위험 경로만 lit", d:"auth·결제·마이그레이션 등만 사람"}], custom:true},
+  {id:"9", multi:true, title:"초기 활성 loop",
+   q:"생성 직후 켜둘 loop를 골라주세요. (나머지는 비활성 템플릿)",
+   ctx:"Osmani 권고: 작게 시작하라 — “nightly cron that fixes one lint issue”.",
+   options:[
+    {l:"plan (brainstorm→spec→tasks)", d:"claudeflow 파이프라인", rec:true},
+    {l:"build/execute", d:"worktree 격리 구현", rec:true},
+    {l:"verify/review", d:"L0→L1→L2 cascade", rec:true},
+    {l:"intake/triage", d:"요청 분류·위험 태깅 (Jev)"},
+    {l:"PR/act", d:"PR 생성·티켓 갱신 (외부 전송 gate)"},
+    {l:"야간 유지보수", d:"lint·의존성·테스트 보강"},
+    {l:"CI 실패 triage", d:"실패 로그 → 수정 제안"},
+    {l:"feedback 처리", d:"구현 후 피드백 반영"},
+    {l:"문서 동기화", d:"변경 후 docs 갱신"}], custom:true},
+  {id:"10", title:"자동화 트리거",
+   q:"loop를 무엇이 시작하나요?",
+   options:[
+    {l:"대화 지시 + /loop 수동 실행", d:"스케줄은 템플릿만 제공", rec:true},
+    {l:"대화 지시만", d:""},
+    {l:"cron/원격 트리거까지 생성", d:"야간 유지보수 등 무인 실행"}], custom:true},
+  {id:"15", title:"강제 수준",
+   q:"규칙을 얼마나 기계적으로 강제할까요?",
+   ctx:"기존 시드는 “기계적으로 강제되는 것은 없다. 전부 지시문이다.” 강제 수단: frontmatter model/tools, hooks(L0 command 훅, L1 judge 훅, PreToolUse gate), permissions.deny.",
+   options:[
+    {l:"지시문 + frontmatter + hooks + deny", d:"권장 강제 수준", rec:true},
+    {l:"지시문 위주 (현행 시드)", d:"유연하지만 강제력 없음"},
+    {l:"외부 오케스트레이터로 loop 전체 강제", d:"claude -p 체인/SDK — ‘cd 후 claude’ UX에서 벗어남"}], custom:true},
+  {id:"18a", title:"작업 산출물 형식",
+   q:"계획·스펙·태스크 산출물 표준은?",
+   options:[
+    {l:"통합: doc/specs/<slug>/0N-*.md + 결정 지점마다 HTML", d:"claudeflow 번호 체계 + 시드 결정 콘솔", rec:true},
+    {l:"claudeflow 방식만", d:"md만, clarify는 AskUserQuestion"},
+    {l:"시드 방식만", d:"plans/<type>/YYYYMMDD-*.html"}], custom:true},
+  {id:"18b", title:"산출물 저장 위치",
+   q:"산출물을 어디에 두고 git에 올릴까요?",
+   options:[
+    {l:"팩토리 디렉토리에 두고 커밋", d:"결정 이력 공유", rec:true},
+    {l:"팩토리 디렉토리, gitignore", d:"로컬 전용 (현행 시드)"},
+    {l:"대상 레포 내부", d:"코드와 함께 버전 관리"}], custom:true},
+  {id:"19", title:"worktree·병렬·PR 정책",
+   q:"구현 에이전트의 격리와 병렬 정도는?",
+   ctx:"Osmani: 리뷰 대역폭이 유용한 병렬 에이전트 수의 상한입니다.",
+   options:[
+    {l:"worktree 격리, 병렬 최대 3, PR 생성은 사람 승인 후", d:"🚧 외부 전송 gate 유지", rec:true},
+    {l:"worktree 격리, 병렬 무제한, PR 자동", d:"dark에 가까움"},
+    {l:"worktree 없이 순차", d:"단순, 느림"}], custom:true},
+  {id:"23", title:"roster 생성 방식",
+   q:"에이전트 역할을 어떻게 만들까요?",
+   ctx:"kbo·stocker 사례: 프로젝트마다 도메인 rule, gate 표, 레이어 단위 역할 6~7명, 도메인 skill이 실제로 주입됐습니다.",
+   options:[
+    {l:"분석 결과로 생성 + 도메인 rule/gate/skill 초안", d:"결정 HTML에서 확정", rec:true},
+    {l:"고정 템플릿(be/fe/qa/reviewer)에서 가지치기", d:"기존 시드 방식"}], custom:true},
+  {id:"24", title:"code-map / MCP 주입",
+   q:"zent code-map 같은 인덱싱 MCP는?",
+   options:[
+    {l:".mcp.json 선택 항목으로 제공", d:"결정 HTML에서 켜기", rec:true},
+    {l:"기본 주입", d:""},
+    {l:"제외", d:""}], custom:true},
+  {id:"25", title:"생성물 언어",
+   q:"에이전트 정의·문서를 어떤 언어로?",
+   options:[
+    {l:"한국어 (응답 존댓말, 정의는 평서체)", d:"기존 시드 규칙 계승", rec:true},
+    {l:"영어", d:"토큰 효율·범용성"},
+    {l:"정의는 영어, 사람용 문서는 한국어", d:""}], custom:true},
+  {id:"28", title:"실행 단위·실험 기능",
+   q:"Agent Teams(실험)와 subagent 중 기본은?",
+   ctx:"기존 시드는 CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1, teammateMode: \"in-progress\"(in-process 오타 의심)를 사용 중.",
+   options:[
+    {l:"subagent 기본, Agent Teams는 옵션", d:"안정성 우선", rec:true},
+    {l:"Agent Teams 기본", d:"기존 시드 계승 (오타 수정)"}], custom:true}
+ ]},
+ {id:"E", title:"E. 사람용 문서·시드 운영", desc:"HTML 결정 콘솔과 시드 저장소 자체의 유지보수.", items:[
+  {id:"20a", title:"HTML 결정 콘솔 사용 범위",
+   q:"어디에 결정 HTML을 쓸까요?",
+   options:[
+    {l:"부트스트랩 결정 + 런타임 plan 승인 둘 다", d:"이 문서 같은 콘솔을 양쪽에서 재사용", rec:true},
+    {l:"부트스트랩 결정만", d:""},
+    {l:"런타임 plan 승인만", d:""}], custom:true},
+  {id:"20b", title:"결정 결과 회수 방식",
+   q:"HTML에서 고른 결과를 어떻게 셸/Claude로 돌려줄까요?",
+   ctx:"현행 시드는 clipboard 붙여넣기만 지원. 셸 단계(부트스트랩)에서는 터미널에 붙여넣거나 파일을 감시할 수 있습니다.",
+   options:[
+    {l:"clipboard 붙여넣기 + JSON 파일 다운로드 둘 다", d:"셸은 다운로드 폴더의 decisions.json 감지", rec:true},
+    {l:"clipboard 붙여넣기만", d:"현행"},
+    {l:"로컬 임시 서버로 POST", d:"가장 매끄럽지만 구현·보안 부담"}], custom:true},
+  {id:"20c", title:"claude.ai Artifact 게시",
+   q:"결정 HTML을 claude.ai Artifact로도 게시할 수 있게 할까요?",
+   options:[
+    {l:"옵션으로 제공 (기본은 로컬 파일)", d:"팀 공유가 필요할 때만", rec:true},
+    {l:"사용 안 함", d:""}], custom:true},
+  {id:"21", multi:true, title:"HTML로 제공할 문서",
+   q:"사람이 읽어야 하는 문서 중 HTML로도 만들 것은? (원본은 md)",
+   options:[
+    {l:"분석 리포트 (레포 구조·스택·위험)", d:"", rec:true},
+    {l:"팩토리 구조 개요·loop 다이어그램", d:"", rec:true},
+    {l:"비용 추정 (모델 배정별)", d:"", rec:true},
+    {l:"실행 결과 요약 (loop 런 리포트)", d:"comprehension debt 방지용 필수 읽기"},
+    {l:"계획서 / 스펙", d:""}], custom:true},
+  {id:"22", title:"시드 업그레이드 전파",
+   q:"시드가 개선되면 기존 팩토리에 어떻게 반영할까요?",
+   ctx:"kbo·stocker는 이미 시드와 구조가 벌어졌고 전파 수단이 없습니다.",
+   options:[
+    {l:".factory-version 기록 + bootstrap.sh --upgrade (사용자 수정 영역 보존)", d:"관리 블록 마커로 구분", rec:true},
+    {l:"전파 안 함 (생성 후 독립)", d:"단순"},
+    {l:"git subtree/submodule로 공통 부분 공유", d:""}], custom:true},
+  {id:"27", multi:true, title:"시드 품질 보증",
+   q:"시드 저장소 자체에 어떤 검증을 둘까요?",
+   options:[
+    {l:"fixture 레포로 부트스트랩 E2E 테스트", d:"샘플 TS/Python 레포", rec:true},
+    {l:"--check 기반 템플릿 lint", d:"placeholder·frontmatter 검증", rec:true},
+    {l:"judge 프롬프트 회귀 테스트 (promptfoo 등)", d:"Jev/Haiku 판정 일치율 측정"},
+    {l:"GitHub Actions CI", d:""}], custom:true}
+ ]}
+];
+
+const KEY = "factory-decisions-v1";
+const ALL = GROUPS.flatMap(g => g.items);
+let state = {}; let filter = "all";
+try { state = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch(e) { state = {}; }
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){} }
+
+function val(it){
+  const s = state[it.id] || {};
+  let v = it.multi ? (s.sel || []).slice() : (s.sel ? [s.sel] : []);
+  if (s.custom && s.custom.trim()) v.push("기타: " + s.custom.trim());
+  return v;
+}
+const resolved = it => val(it).length > 0;
+const esc = t => String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function render(){
+  const root = document.getElementById("groups"); root.innerHTML = "";
+  GROUPS.forEach(g => {
+    const sec = document.createElement("section"); sec.className = "group";
+    sec.innerHTML = `<h2>${esc(g.title)}</h2><p>${esc(g.desc)}</p>`;
+    g.items.forEach(it => {
+      const s = state[it.id] || {};
+      const card = document.createElement("article");
+      card.className = "card " + (resolved(it) ? "done" : "unresolved");
+      card.dataset.id = it.id;
+      const type = it.multi ? "checkbox" : "radio";
+      const opts = it.options.map((o,i) => {
+        const checked = it.multi ? (s.sel||[]).includes(o.l) : s.sel === o.l;
+        return `<label class="opt ${checked?"sel":""}"><input type="${type}" name="q${it.id}" value="${esc(o.l)}" ${checked?"checked":""}>
+          <span><span class="l">${esc(o.l)}</span>${o.rec?'<span class="rec">추천</span>':""}${o.d?`<div class="d">${esc(o.d)}</div>`:""}</span></label>`;
+      }).join("");
+      card.innerHTML = `<h3><span class="num">#${esc(it.id)}</span> ${esc(it.title)}
+          ${it.core?'<span class="tag core">핵심</span>':""}<span class="tag ${it.multi?"multi":""}">${it.multi?"복수 선택":"택1"}</span></h3>
+        <p class="q">${esc(it.q)}</p>
+        ${it.ctx?`<div class="ctx">${it.ctx}</div>`:""}
+        <div class="opts">${opts}</div>
+        ${it.custom?`<input class="custom" placeholder="${it.multi?"추가 항목 직접 입력 (선택)":"직접 입력 — 입력하면 위 선택과 함께 전달됩니다"}" value="${esc(s.custom||"")}">`:""}
+        <textarea class="note" placeholder="메모 (선택)">${esc(s.note||"")}</textarea>`;
+      card.querySelectorAll("input[type=radio],input[type=checkbox]").forEach(inp => inp.addEventListener("change", () => {
+        const st = state[it.id] = state[it.id] || {};
+        if (it.multi) st.sel = [...card.querySelectorAll("input[type=checkbox]:checked")].map(x => x.value);
+        else st.sel = inp.value;
+        card.querySelectorAll(".opt").forEach(l => l.classList.toggle("sel", l.querySelector("input").checked));
+        update(card, it);
+      }));
+      const c = card.querySelector(".custom");
+      if (c) c.addEventListener("input", () => { (state[it.id] = state[it.id] || {}).custom = c.value; update(card, it); });
+      const n = card.querySelector(".note");
+      n.addEventListener("input", () => { (state[it.id] = state[it.id] || {}).note = n.value; save(); refresh(); });
+      sec.appendChild(card);
+    });
+    root.appendChild(sec);
+  });
+  applyFilter(); refresh();
+}
+function update(card, it){
+  card.classList.toggle("done", resolved(it)); card.classList.toggle("unresolved", !resolved(it));
+  save(); refresh(); applyFilter();
+}
+function applyFilter(){
+  document.querySelectorAll(".card").forEach(card => {
+    const it = ALL.find(x => x.id === card.dataset.id);
+    const show = filter === "all" || (filter === "core" && it.core) || (filter === "open" && !resolved(it));
+    card.classList.toggle("hidden", !show);
+  });
+  document.querySelectorAll(".group").forEach(sec => {
+    const cards = sec.querySelectorAll(".card"); if (!cards.length) return;
+    sec.classList.toggle("hidden", [...cards].every(c => c.classList.contains("hidden")));
+  });
+}
+function buildPrompt(){
+  const lines = ["[결정 확정] software-factory-bootstrapper",
+    "doc/specs/software-factory-bootstrapper/01-brainstorm.md §6 Clarification에 대한 결정입니다. 이 결정을 brainstorm 문서에 반영하고 다음 단계(spec)로 진행해주세요.", ""];
+  ALL.forEach(it => {
+    const v = val(it); const note = (state[it.id]||{}).note;
+    lines.push(`#${it.id} ${it.title}: ${v.length ? v.join(" / ") : "(미결정 — 추천안 또는 판단에 맡김)"}`);
+    if (note && note.trim()) lines.push(`   메모: ${note.trim()}`);
+  });
+  const g = document.getElementById("globalNote").value.trim();
+  if (g) { lines.push("", "추가 메모: " + g); }
+  return lines.join("\n");
+}
+function buildJson(){
+  const out = { slug:"software-factory-bootstrapper", decided_at:new Date().toISOString(), decisions:{}, notes:document.getElementById("globalNote").value.trim() };
+  ALL.forEach(it => { const s = state[it.id]||{}; out.decisions[it.id] = { title:it.title, value: it.multi ? val(it) : (val(it)[0] ?? null), note:(s.note||"").trim() || undefined }; });
+  return JSON.stringify(out, null, 2);
+}
+function refresh(){
+  const done = ALL.filter(resolved).length;
+  document.getElementById("bar").style.width = (done/ALL.length*100) + "%";
+  document.getElementById("ptext").textContent = `${done} / ${ALL.length} 결정`;
+  const coreLeft = ALL.filter(it => it.core && !resolved(it));
+  const ok = coreLeft.length === 0;
+  ["copyPrompt","copyJson"].forEach(id => { const b = document.getElementById(id); b.disabled = !ok; b.style.opacity = ok ? 1 : .5; });
+  document.getElementById("msg").textContent = ok
+    ? (done === ALL.length ? "모든 항목을 결정했습니다. 복사해서 Claude에 붙여넣어 주세요." : `핵심 항목 완료 · 미결정 ${ALL.length-done}개는 추천안/판단에 맡깁니다.`)
+    : `핵심 항목 ${coreLeft.length}개 남음: ${coreLeft.map(i=>"#"+i.id).join(", ")}`;
+  document.getElementById("preview").textContent = buildPrompt();
+}
+async function copy(text, label){
+  try { await navigator.clipboard.writeText(text); }
+  catch(e){ const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }
+  document.getElementById("msg").textContent = `${label} 복사 완료 — Claude Code 채팅에 붙여넣어 주세요.`;
+}
+document.querySelectorAll(".filter button").forEach(b => b.addEventListener("click", () => {
+  filter = b.dataset.f;
+  document.querySelectorAll(".filter button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  applyFilter();
+}));
+document.getElementById("applyRec").addEventListener("click", () => {
+  ALL.forEach(it => {
+    if (resolved(it)) return;
+    const recs = it.options.filter(o => o.rec).map(o => o.l); if (!recs.length) return;
+    const st = state[it.id] = state[it.id] || {};
+    st.sel = it.multi ? recs : recs[0];
+  });
+  save(); render();
+});
+document.getElementById("reset").addEventListener("click", () => {
+  if (!confirm("모든 선택을 지울까요?")) return;
+  state = {}; document.getElementById("globalNote").value = ""; save(); render();
+});
+document.getElementById("copyPrompt").addEventListener("click", () => copy(buildPrompt(), "프롬프트"));
+document.getElementById("copyJson").addEventListener("click", () => copy(buildJson(), "JSON"));
+const gn = document.getElementById("globalNote");
+try { gn.value = localStorage.getItem(KEY + "-note") || ""; } catch(e){}
+gn.addEventListener("input", () => { try { localStorage.setItem(KEY + "-note", gn.value); } catch(e){} refresh(); });
+render();
+</script>
+</body>
+</html>
