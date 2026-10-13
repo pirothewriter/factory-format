@@ -26,7 +26,7 @@ WHEN_RE = re.compile(r"^\{#\s*when:\s*(.+?)\s*#\}\s*\n")
 TOKENS = {"__role__": ("roster", "role", "role"), "__unit__": ("units", "unit", "id"),
           "__rule__": ("rules", "rule", "id"), "__skill__": ("skills", "skill", "id")}
 # 팩토리 bin/* 이 재사용하는 시드 모듈 (→ <factory>/.factory/lib/factory_bootstrap/)
-RUNTIME_MODULES = ["common.py", "compose.py", "console.py", "models.py"]
+RUNTIME_MODULES = ["common.py", "compose.py", "console.py", "models.py", "check.py", "detectors/__init__.py"]
 HISTORY_FILES = ["intake.json", "manifest.json", "units.json", "proposal.json", "decisions.json",
                  "decisions-console.json", "usage.jsonl", "env.json"]
 
@@ -131,6 +131,7 @@ def install_runtime(staging: pathlib.Path) -> None:
         f'"""factory-format 런타임 사본 (seed {__version__}). 시드 sentinel 아님."""\n'
         f'__version__ = "{__version__}"\nSEED_SENTINEL = False\n', encoding="utf-8")
     for m in RUNTIME_MODULES:
+        (lib / m).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(seed_lib / m, lib / m)
     shutil.copytree(SCHEMAS, staging / ".factory" / "schemas", dirs_exist_ok=True)
     shutil.copytree(CONSOLE, staging / ".factory" / "console", dirs_exist_ok=True)

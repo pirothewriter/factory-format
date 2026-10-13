@@ -1,0 +1,54 @@
+---
+name: plan
+description: "범위가 열린 요청을 구현하기 전에 사용. plan loop 전체(brainstorm → 결정 → spec → 사람 승인 → tasks)를 순서대로 진행한다. 개별 단계만 필요하면 /plan-brainstorm, /plan-clarify, /plan-spec, /plan-decompose를 직접 쓴다."
+argument-hint: "<요청 설명 또는 doc/specs/<slug>/00-intake.md>"
+---
+
+# plan loop
+
+**입력:** $ARGUMENTS
+
+plan loop는 **항상 lit**이다. 사용자 승인 없이 tasks로 넘어가지 않는다. Osmani의 원칙대로, 수천 줄의 diff 대신 200줄짜리 계획을 사람이 검토하게 하는 지점이다.
+
+## 0. 시작
+
+1. slug를 정한다. intake 산출물(`doc/specs/<slug>/00-intake.md`)이 있으면 그 slug와 분류(유형·위험·unit)를 그대로 쓴다. 없으면 요청에서 URL-safe slug를 만든다
+2. `bin/run-log loop_start '{"loop":"plan","slug":"<slug>"}'`
+3. 진행 중인 산출물이 있으면(01~03 중 일부 존재) 처음부터 하지 않고 다음 단계부터 재개한다
+
+## 1. brainstorm → `/plan-brainstorm`
+
+- 산출물: `doc/specs/<slug>/01-brainstorm.md` + `.html`
+- 조사는 `explorer` 에이전트로 한다. 영향 unit을 `CLAUDE.md` units 표에서 확정한다
+
+## 2. 결정 → `/plan-clarify`
+
+- 열린 질문이 있으면 **결정 콘솔 HTML**(`01-decisions.html`)을 만들어 경로를 안내하고, 사용자가 붙여넣는 결정 프롬프트를 기다린다
+- 열린 질문이 없으면 이 단계를 건너뛴다고 알리고 진행한다
+
+## 3. spec → `/plan-spec`
+
+- 산출물: `doc/specs/<slug>/02-specification.md` + `.html`
+- `/spec-validate` 결과가 Not Ready면 `/plan-refine` 으로 보완한다
+
+## 4. 🔆 사람 승인 (lit)
+
+spec HTML 경로를 안내하고 다음 중 하나를 받는다. 승인 전에는 tasks를 만들지 않는다.
+
+- 승인 → 5로
+- 수정 요청 → `/plan-refine` 후 다시 4
+- 중단 → `bin/run-log loop_end '{"loop":"plan","slug":"<slug>","result":"aborted"}'`
+
+## 5. tasks → `/plan-decompose`
+
+- 산출물: `doc/specs/<slug>/03-tasks.md` + `.html` — 모든 task에 `**Unit:**` 이 있어야 한다
+
+## 6. 마무리
+
+1. `bin/run-log loop_end '{"loop":"plan","slug":"<slug>","result":"approved","tasks":<개수>}'`
+2. 사용자에게 보고한다: spec·tasks HTML 경로, task 수, 병렬 그룹, 다음 단계(`/execute doc/specs/<slug>/03-tasks.md`)
+{% if loops.execute.mode == "dark" %}
+3. execute loop는 **dark**다. 사용자가 멈추라고 하지 않으면 곧바로 `/execute` 로 진행한다고 알린다
+{% else %}
+3. execute loop는 **lit**다. 사용자가 시작을 지시하면 `/execute` 를 진행한다
+{% endif %}

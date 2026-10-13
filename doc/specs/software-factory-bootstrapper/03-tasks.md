@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 12:12
+**Last Updated:** 2026-10-13 12:17
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -21,9 +21,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 14 |
-| 🔄 In Progress | 1 |
-| ✅ Completed | 13 |
+| ⏳ Pending | 13 |
+| 🔄 In Progress | 0 |
+| ✅ Completed | 15 |
 | **Total** | **28** |
 
 ---
@@ -653,7 +653,8 @@ Jinja2 기반 렌더러를 만듭니다.
 ---
 
 ### Task 2.8: 핵심 loop skill — plan(claudeflow 이식)/execute/verify/status [MVP]
-**Status:** 🔄 in_progress
+**Status:** ✅ completed
+**Completed:** 2026-10-13 12:17
 **Started:** 2026-10-13 12:09
 **Priority:** high
 **Depends On:** Task 2.7
@@ -689,6 +690,15 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 
 **Files to Modify:**
 - `templates/factory/.claude/skills/{plan/*, execute/SKILL.md, verify/SKILL.md, status/SKILL.md}`
+
+**Completion Summary:**
+- claudeflow(MIT) 8개 명령을 한국어 skill로 이식(서브에이전트): plan-brainstorm/clarify/spec/decompose/refine, spec-create/validate, doc-update. 출처 주석을 달고, 산출물마다 bin/console HTML을 만든다
+  - plan-clarify: HTML 결정 콘솔(01-decisions.json → bin/console decide) 또는 대화형(AskUserQuestion) 중 선택. '[결정 확정]' 프롬프트를 붙여넣으면 바로 반영 단계로 간다
+  - plan-decompose: task별 `**Unit:**` 필드, architecture 의존 패턴 반영
+  - spec-create에 Changelog 절을 추가했다(incremental decompose용). 다른 skill이 제목으로 찾는 절 제목은 영어로 유지했다
+- lead 작성: plan(loop 진입점, spec 승인 lit 지점), execute.j2(worktree·배치 dispatch·상태 실시간 갱신·verify 연계, lit이면 배치 전 확인), verify.j2(L0→L1→L2→L3→사람, Verify Failures 기록, dark→lit 승격), status
+- P2 도구(bin/xreview, /pr)는 '있으면 사용'으로 처리했다
+- tests: test_templates.py에 skill 렌더·모드 반영·frontmatter 검증 2건 추가
 
 ---
 
@@ -805,7 +815,9 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 ---
 
 ### Task 2.11: check/DoD + `bin/factory-check` + finish [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-13 12:17
+**Started:** 2026-10-13 12:14
 **Priority:** high
 **Depends On:** Task 2.7, Task 2.8, Task 2.9, Task 2.10
 
@@ -840,6 +852,19 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 
 **Files to Modify:**
 - `lib/factory_bootstrap/check.py`, `templates/factory/bin/factory-check`, `bootstrap.sh`, `tests/unit/test_check.py`
+
+**Completion Summary:**
+- check.py
+  - placeholder 검사: md/json/toml/yaml/html. md 펜스 코드와 html script는 제외해 오탐을 막는다. bootstrap/specs/runs/.factory 경로도 제외한다
+  - 구조 검사: factory.yaml 의미 검증, settings JSON, agent frontmatter(필수 키·name 일치·Claude 모델), roster 3자(CLAUDE.md 표·factory.yaml·agents) + codex toml 일치, 활성 loop↔skill
+  - verify 실행: 원본 레포에서 실행하며 실행 전 확인을 받는다. 의존성 설치 제안, 타임아웃. verify-report.md+html을 쓰고 STATUS(ready/incomplete)를 기록한다
+- 활성 loop의 skill 누락: execute·verify·plan은 오류, P2 skill(intake/pr/feedback)은 Task 3.3 전까지 경고로 처리한다
+- bin/factory-check(런타임 사본 사용), check.py와 detectors를 RUNTIME_MODULES에 추가했다
+- bootstrap.sh: 생성이 끝난 뒤 verify 실패로 exit 1을 내도 '중단되었습니다'를 출력하지 않게 고쳤다
+- **bootstrap.sh 전체 E2E 실측(mini-api, 사용자 결정본):**
+  - 0~8단계 완주: 45개 파일, 런타임 venv, 첫 커밋
+  - 실제 pnpm verify가 실패해 STATUS=incomplete가 기록됐다(임시 레포의 잘못된 typescript 버전이 원인이며 리포트에 원인이 정확히 나왔다)
+- tests/unit/test_check.py 11건 (bin/factory-check와 bootstrap.sh --check 결과 일치 포함)
 
 ---
 

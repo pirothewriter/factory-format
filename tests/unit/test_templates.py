@@ -118,3 +118,34 @@ def test_codex_off_still_renders(tmp_path, factory_sample):
     jc = (out / ".claude/rules/judge-cascade.md").read_text()
     assert "bin/xreview" not in jc
     assert "계약 지점이 없습니다" in (out / "doc/architecture.md").read_text()
+
+
+def test_core_skills_render_with_modes(tmp_path, factory_sample):
+    # 목적: plan/execute/verify/status skill이 생성되고 loop 모드(lit/dark)·escalation 값이 반영
+    out = tmp_path / "f"
+    factory_sample["loops"]["execute"]["mode"] = "lit"
+    factory_sample["loops"]["verify"]["mode"] = "dark"
+    render.render_tree(factory_sample, out, str(out), "r1", analyses={})
+    for name in ("plan", "execute", "verify", "status"):
+        fm, body = frontmatter(out / f".claude/skills/{name}/SKILL.md")
+        assert fm["name"] == name and fm["description"]
+    _, ex = frontmatter(out / ".claude/skills/execute/SKILL.md")
+    assert "**lit**" in ex and "먼저 사용자 확인" in ex and "api-engineer→api" in ex and "bin/wt create" in ex
+    _, ve = frontmatter(out / ".claude/skills/verify/SKILL.md")
+    assert "**dark**" in ve and "**2**" in ve and "**3 이상**" in ve and "`pnpm tsc --noEmit`" in ve
+    _, pl = frontmatter(out / ".claude/skills/plan/SKILL.md")
+    assert "execute loop는 **lit**" in pl
+
+
+def test_all_skills_have_valid_frontmatter(rendered):
+    # 목적: 이식·작성한 모든 skill이 렌더 후 유효한 frontmatter를 갖고, claudeflow 파생본엔 출처 주석이 있음
+    out, _ = rendered
+    expected = {"plan", "plan-brainstorm", "plan-clarify", "plan-spec", "plan-decompose", "plan-refine",
+                "spec-create", "spec-validate", "doc-update", "execute", "verify", "status"}
+    found = {p.parent.name for p in (out / ".claude/skills").glob("*/SKILL.md")}
+    assert expected <= found
+    for name in found:
+        fm, body = frontmatter(out / f".claude/skills/{name}/SKILL.md")
+        assert fm["name"] == name and fm["description"]
+        if name.startswith(("plan-", "spec-")) or name in ("doc-update", "execute"):
+            assert "claudeflow" in body and "MIT" in body

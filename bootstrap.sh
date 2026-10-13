@@ -86,10 +86,11 @@ RUN_ID="$(PYTHONPATH="$SEED/lib" "$PY" -c 'from factory_bootstrap.common import 
 WORK="${FACTORY_WORK_ROOT:-$SEED/.work}/$RUN_ID"
 mkdir -p "$WORK"
 
+FINISHED=0
 cleanup() {
   local code=$?
   rm -rf "$WORK/staging"
-  if [ $code -ne 0 ]; then
+  if [ $code -ne 0 ] && [ "$FINISHED" != 1 ]; then
     printf '\n중단되었습니다 (종료 코드 %s). 중간 산출물: %s\n' "$code" "$WORK" >&2
   fi
 }
@@ -163,4 +164,5 @@ for f in doc/reports/factory-overview.html doc/reports/analysis-report.html; do
   if [ -f "$FACTORY/$f" ]; then say "  사람용 개요: $f"; break; fi
 done
 say "  모델 변경: factory.yaml 수정 → bin/factory-sync"
+FINISHED=1  # 생성 완료 — verify 실패로 인한 종료 코드 1은 '중단'이 아니다
 exit "$CHECK_CODE"
