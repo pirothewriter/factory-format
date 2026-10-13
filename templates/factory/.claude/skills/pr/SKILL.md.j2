@@ -1,0 +1,66 @@
+---
+name: pr
+description: "execute·verify가 끝난 slug의 변경을 대상 레포에 draft PR로 올릴 때 사용. unit별 worktree 브랜치를 push하고 gh pr create --draft로 PR을 연다. merge는 하지 않는다."
+argument-hint: "<slug>"
+---
+
+# pr loop
+
+**입력:** $ARGUMENTS
+
+이 loop는 **항상 lit**다 — merge·ready 전환은 사람이 한다. 규칙의 단일 출처는 `.claude/rules/git-workflow.md` 다.
+
+{% if pr.auto_create != "draft" %}
+> ⚠ 이 팩토리는 PR 자동 생성이 꺼져 있다(`factory.yaml` `pr.auto_create: off`). push와 PR 생성 모두 사용자에게 먼저 묻고 사용자가 지시할 때만 진행한다.
+
+{% endif %}
+## 0. 전제 확인
+
+1. `doc/specs/<slug>/03-tasks.md` 의 모든 task가 `✅ completed` 인지 확인한다. 아니면 멈추고 남은 task를 알린다
+2. `bin/wt list` 로 이 slug의 worktree(unit·브랜치)를 확인한다
+3. `gh auth status` 를 확인한다. 실패하면 PR 단계는 건너뛰고 브랜치 push 여부만 사용자에게 묻는다
+4. `bin/run-log loop_start '{"loop":"pr","slug":"<slug>"}'`
+
+## 1. unit별 정리
+
+worktree마다(모노레포는 worktree 하나에 여러 unit):
+
+1. `cd "$(bin/wt path <unit> <slug>)" && git status --short` — 커밋되지 않은 변경이 있으면 멈추고 보고한다(execute가 커밋했어야 한다)
+2. `cd "$(bin/wt path <unit> <slug>)" && git log --oneline <기본 브랜치>..HEAD` 로 올라갈 커밋을 확인한다. 커밋이 없으면 그 unit은 건너뛴다
+
+## 2. push
+
+```
+bin/wt push <unit> <slug>
+```
+
+- `git push` 를 직접 쓰지 않는다. `bin/wt push` 는 worktree 브랜치(`factory/<slug>`)만 같은 이름으로 push하고 force를 쓰지 않는다
+- origin이 없거나 GitHub가 아니면 멈추고 사용자에게 어떻게 할지 묻는다
+
+## 3. draft PR
+
+worktree 경로에서:
+
+```
+gh pr create --draft --title "<한 줄 요약>" --body-file <scratch>/pr-body.md
+```
+
+PR 본문(`pr-body.md`)에 반드시 넣는다:
+
+- 요청 요약과 `doc/specs/<slug>/` 산출물 목록(spec·tasks — 팩토리 레포 경로로 표기)
+- 판정 요약: task별 L0 결과, L1 judge(provider·p), L2/L3 판정과 근거(`logs/runs/` 의 verify·judge 기록)
+- risk_paths 변경 여부와 L3 리뷰 결과
+- 미처리 항목·알려진 한계
+- "이 PR은 소프트웨어 팩토리가 draft로 생성했습니다. merge 전 사람 리뷰가 필요합니다."
+
+## 4. 기록과 안내
+
+1. PR URL을 `doc/specs/<slug>/04-implementation.md` 의 해당 세션에 기록하고 HTML을 다시 만든다(`bin/console --mode doc …`)
+2. `bin/run-log pr '{"slug":"<slug>","unit":"<unit>","url":"<PR URL>","draft":true}'`
+3. `bin/run-log loop_end '{"loop":"pr","slug":"<slug>","prs":<개수>}'`
+4. 사용자에게 PR 링크 목록과 다음 할 일(리뷰 → ready 전환 → merge, merge 후 `bin/wt remove <unit> <slug>`)을 안내한다
+
+## 하지 않는 것
+
+- `gh pr ready`, `gh pr merge`, 이슈·코멘트 작성, force push — 모두 🚧 gate다
+- 대상 레포 기본 브랜치에 직접 push

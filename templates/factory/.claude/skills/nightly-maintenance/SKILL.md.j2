@@ -1,0 +1,28 @@
+---
+name: nightly-maintenance
+description: "(비활성 템플릿) 작은 유지보수 한 건(린트 경고 1개 수정 등)을 골라 고치고 draft PR 하나를 여는 loop. factory.yaml에서 loops.nightly-maintenance.enabled=true로 켠 뒤 /loop로 수동 실행한다."
+argument-hint: "[unit]"
+---
+
+# nightly-maintenance loop
+
+{% if not loops["nightly-maintenance"].enabled %}
+> ⏸ **비활성**: `factory.yaml` 의 `loops.nightly-maintenance.enabled` 가 false다. 사용자가 켜라고 하기 전에는 실행하지 않는다. 켠 뒤에는 `/loop` 로 수동 실행한다(스케줄 자동화는 만들지 않는다).
+
+{% endif %}
+Osmani의 권고대로 "린트 경고 하나를 고치고 작은 PR 하나"처럼 **아주 작게** 유지한다. 한 번 실행에 한 건만 처리한다.
+
+## 절차
+
+1. 대상 unit을 고른다(인자 또는 가장 오래 손대지 않은 unit). risk_paths는 대상에서 제외한다
+2. `bin/wt create <unit> maint-<YYYYMMDD>` 로 worktree를 만든다
+3. 그 unit의 lint 명령(`factory.yaml` units[].verify.lint)이 있으면 실행해 경고·오류 하나를 고른다. lint가 없으면 TODO/FIXME 중 테스트로 확인 가능한 것 하나를 고른다
+4. 담당 engineer에게 dispatch한다(그 한 건만 고치고 다른 것은 보고만)
+5. `/verify` 를 거친다(L0 → L1 → …). 실패하면 worktree를 정리하지 말고 멈춰서 보고한다
+6. 통과하면 `/pr` 절차로 draft PR 하나를 연다(제목 접두 `chore(maint):`)
+7. 런 요약(`doc/reports/runs/<YYYYMMDD>-maint.md` + HTML)에 고친 것과 판정 결과를 남긴다 — 이 loop는 기본 dark이므로 런 요약이 사람이 읽는 유일한 지점이다
+
+## 하지 않는 것
+
+- 여러 건을 한 번에 고치기, 리팩터링 확장, 의존성 업그레이드(별도 요청으로)
+- risk_paths 변경

@@ -78,12 +78,15 @@ def test_non_claude_agent_model_detected(factory):
     assert any("Claude 모델이 아님" in e for e in errors)
 
 
-def test_missing_mvp_loop_skill_is_error_but_p2_is_warning(factory):
-    # 목적: 핵심 loop(execute) skill 누락은 오류, P2 skill(intake 등) 누락은 경고(Task 3.3 전)
+def test_missing_loop_skill_is_error(factory):
+    # 목적: 활성 loop의 skill이 없으면 구조 오류(Task 3.3 이후 경고 예외 없음), 비활성 loop는 검사 대상 아님
     shutil.rmtree(factory / ".claude/skills/execute")
+    shutil.rmtree(factory / ".claude/skills/intake")
+    shutil.rmtree(factory / ".claude/skills/ci-triage")
     errors, warnings = check.check_structure(factory)
-    assert any("`execute`" in e for e in errors)
-    assert any("`intake`" in w for w in warnings)
+    assert any("`execute`" in e for e in errors) and any("`intake`" in e for e in errors)
+    assert not any("ci-triage" in x for x in errors + warnings)
+    assert not any("skill" in w for w in warnings)
 
 
 def test_verify_failure_marks_incomplete(factory):

@@ -25,8 +25,8 @@ SKIP_FILES = {"THIRD_PARTY_NOTICES.md"}
 # loop → 그 loop를 실행하는 skill 디렉토리
 LOOP_SKILLS = {"intake": "intake", "plan": "plan", "execute": "execute", "verify": "verify", "pr": "pr",
                "feedback": "feedback", "docs-sync": "doc-update"}
-# Task 3.3 완료 전까지 누락을 경고로만 처리하는 loop
-PENDING_LOOP_SKILLS = {"intake", "pr", "feedback", "docs-sync"}
+# 누락을 경고로만 처리하는 loop (Task 3.3으로 모든 활성 loop skill이 생겼으므로 비어 있다)
+PENDING_LOOP_SKILLS: set[str] = set()
 TAIL_LINES = 50
 
 

@@ -119,6 +119,7 @@ details.preview pre{white-space:pre-wrap;background:var(--panel);border:1px soli
   <nav class="toc" id="toc"><div class="ttl">목차</div></nav>
   <main>
     <section class="hero" id="hero"></section>
+    <section class="hero hidden" id="extra"></section>
     <section class="decide hidden" id="decide">
       <h2 class="sec" id="decide-title">결정 사항</h2>
       <p class="lead" id="decide-lead">고른 뒤 하단 버튼으로 결과를 복사하거나 내려받아 주세요. 핵심 항목은 반드시 골라야 합니다.</p>
@@ -263,6 +264,9 @@ details.preview pre{white-space:pre-wrap;background:var(--panel);border:1px soli
     (META.subtitle ? "<p>" + mdInline(META.subtitle) + "</p>" : "") +
     "<p>" + (META.path ? "<code>" + esc(META.path) + "</code> · " : "") + "생성 " + esc(META.generated || "") + "</p>" +
     (DATA ? '<span class="status ' + (allDecided ? "done" : "pending") + '">' + (allDecided ? "✅ 확정 완료" : "결정 대기") + "</span>" : "");
+
+  // 시드가 생성한 신뢰된 HTML(SVG 등)만 들어온다 — LLM 텍스트는 md 본문으로만 렌더된다
+  if (META.extra_html) { $("extra").innerHTML = META.extra_html; $("extra").classList.remove("hidden"); }
 
   // ---------- 본문 + 목차 ----------
   const toc = $("toc");

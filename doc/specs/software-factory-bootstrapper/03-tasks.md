@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 13:27
+**Last Updated:** 2026-10-13 13:30
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -22,8 +22,8 @@
 | Status | Count |
 |--------|-------|
 | ⏳ Pending | 4 |
-| 🔄 In Progress | 2 |
-| ✅ Completed | 22 |
+| 🔄 In Progress | 0 |
+| ✅ Completed | 24 |
 | **Total** | **28** |
 
 ---
@@ -948,7 +948,8 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 ---
 
 ### Task 3.3: 나머지 loop skill — intake/pr/feedback/docs-sync + 비활성 템플릿 [P2]
-**Status:** 🔄 in_progress
+**Status:** ✅ completed
+**Completed:** 2026-10-13 13:30
 **Started:** 2026-10-13 13:23
 **Priority:** medium
 **Depends On:** Task 2.8, Task 2.9
@@ -977,6 +978,17 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 
 **Files to Modify:**
 - `templates/factory/.claude/skills/{intake,pr,feedback,docs-sync,nightly-maintenance,ci-triage}/**`
+
+**Completion Summary:**
+- lead 작성
+  - intake.j2: unit 추정(explorer), `bin/judge --role classify`로 유형·위험 판정, high·unclear·risk_paths면 lit 승격, 00-intake.md+html → /plan
+  - pr.j2: 전제 확인 → `bin/wt push` → `gh pr create --draft`(본문에 판정 요약·risk_paths·한계), PR URL 기록. merge·ready·force는 하지 않는다. auto_create=off면 경고 블록
+  - nightly-maintenance·ci-triage(비활성 템플릿, ⏸ 표시, /loop 수동, 한 번에 한 건)
+- 서브에이전트 이식(claudeflow MIT): feedback(1건 추가, explorer 조사, 처리 방향 4종), feedback-resolve(즉시 수정은 03-tasks에 `Task F.N`으로 등록 → worktree → /verify, spec 반영은 Changelog → incremental decompose)
+- settings에 `gh run list/view`(읽기 전용) 허용을 추가했다
+- check: 활성 loop의 skill 누락을 경고에서 **오류**로 바꿨다(PENDING_LOOP_SKILLS 비움)
+- 새 규약: feedback-resolve의 `Phase F / Task F.N`(plan-decompose에는 없는 규약)
+- tests: test_templates.py P2 skill 렌더 1건, test_check 갱신
 
 ---
 
@@ -1052,7 +1064,8 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 ---
 
 ### Task 3.6: 사람용 리포트 HTML [P2]
-**Status:** 🔄 in_progress
+**Status:** ✅ completed
+**Completed:** 2026-10-13 13:30
 **Started:** 2026-10-13 13:27
 **Priority:** medium
 **Depends On:** Task 2.3, Task 2.11
@@ -1077,6 +1090,17 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 
 **Files to Modify:**
 - `lib/factory_bootstrap/console.py`, `lib/factory_bootstrap/reports.py`, `templates/factory/.claude/skills/{plan,verify,pr}/**`(지시 추가), `tests/unit/test_reports.py`
+
+**Completion Summary:**
+- reports.py
+  - overview_md: unit·역할·모델·wrapper·비용·cascade·gate
+  - loop_svg: lit/dark/비활성 구분, verify→execute 실패 edge
+  - run_summary_md: dark로 통과한 변경(필수 읽기), 실패·escalation, provider별 판정 호출·평균 지연·fallback, 60초 창 동시 dispatch 최대치, PR
+- render.stage가 doc/reports/factory-overview.md+html을 생성한다. 시드가 만든 SVG는 meta.extra_html로 넣는다(신뢰된 HTML만, LLM 텍스트는 md 본문으로만)
+- console: `--runs <jsonl...> --slug` 집계 옵션(md+html). bin/console도 그대로 쓴다. reports.py를 RUNTIME_MODULES에 추가했다
+- loops.md 런 요약 절차를 `bin/console --runs`로 갱신했다. 계획서·스펙 뷰는 skill이 bin/console doc으로 만든다(2.8·3.3)
+- CLAUDE.md 템플릿의 gotcha 반복을 분석 키가 없어도 안전하게 고쳤다
+- tests/unit/test_reports.py 6건, test_render.py 개요 1건
 
 ---
 

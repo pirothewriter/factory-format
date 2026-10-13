@@ -1,0 +1,84 @@
+---
+name: intake
+description: "새 기능·버그·변경 요청을 받았을 때 가장 먼저 사용. bin/judge로 유형·위험을 분류하고 영향 unit을 정한 뒤 00-intake.md를 남기고 plan loop로 넘긴다."
+argument-hint: "<요청 설명>"
+---
+
+# intake loop
+
+**요청:** $ARGUMENTS
+
+이 loop의 모드: **{{ loops.intake.mode }}**{% if loops.intake.mode == "lit" %} — 분류 결과를 보여주고 사용자 확인 후 plan으로 넘긴다{% else %} — 분류 후 바로 plan으로 넘긴다(위험이 high나 unclear면 lit로 승격){% endif %}
+
+
+## 1. slug와 기록 시작
+
+1. 요청에서 URL-safe slug를 만든다(영문 소문자·숫자·하이픈, 40자 이내). 같은 slug의 `doc/specs/<slug>/` 가 있으면 이어서 쓸지 사용자에게 묻는다
+2. `bin/run-log loop_start '{"loop":"intake","slug":"<slug>"}'`
+
+## 2. 영향 unit 추정
+
+- `CLAUDE.md` units 표와 `doc/architecture.md` 를 기준으로, 요청에 나온 경로·화면·API·도메인 용어로 영향 unit을 고른다
+- 판단이 서지 않으면 `explorer` 에게 "어느 unit의 어느 경로가 관련되는가 — 결론과 file:line만" 을 조사시킨다
+- risk_paths 접촉 가능성도 함께 본다:{% for u in units %}{% if u.risk_paths %} {{ u.id }}=`{{ u.risk_paths | join("`, `") }}`{% endif %}{% endfor %}
+
+
+## 3. 분류 (L1 judge)
+
+state 파일(스크래치 경로)을 만든다:
+
+```json
+{"request": "<요청 원문>", "units": ["<추정 unit>"], "paths": ["<관련 경로>"], "notes": "<explorer 결론 요약>"}
+```
+
+```
+bin/judge --role classify --question prompts/judge/intake-type.md --state <state.json>
+bin/judge --role classify --question prompts/judge/intake-risk.md --state <state.json>
+```
+
+- 종료 코드 0이면 답(`answer`)을 채택한다
+- 3(escalate·unclear)이면 사람에게 유형·위험을 묻는다(이 건은 lit로 승격)
+- 2·4(오류)이면 출력 그대로 기록하고 사람에게 묻는다
+
+## 4. 승격 판단
+
+다음 중 하나라도 해당하면 이후 dark loop도 이 건은 **lit로 다룬다**고 기록한다.
+
+- 위험 판정이 `high`
+- judge 답이 `unclear` 이거나 escalate
+- risk_paths 접촉이 예상됨
+
+## 5. 00-intake.md 작성
+
+`doc/specs/<slug>/00-intake.md`:
+
+```markdown
+# Intake: <요청 요약>
+
+- **Slug:** <slug>
+- **유형:** feature | bugfix | refactor | chore  (judge p=…)
+- **위험:** low | medium | high  (judge p=…)
+- **영향 unit:** <unit-id …>
+- **risk_paths 접촉:** 예/아니오 — <경로>
+- **lit 승격:** 예/아니오 — <사유>
+
+## 요청 원문
+<원문>
+
+## 조사 메모
+<explorer 결론 + file:line>
+```
+
+`bin/console --mode doc --body doc/specs/<slug>/00-intake.md --out doc/specs/<slug>/00-intake.html` 로 HTML을 만들고 경로를 안내한다.
+
+## 6. 다음 단계
+{% if loops.intake.mode == "lit" %}
+
+🔆 분류 결과를 보여주고 확인을 받은 뒤 `/plan doc/specs/<slug>/00-intake.md` 로 넘긴다.
+{% else %}
+
+- lit 승격이면 분류 결과를 보여주고 확인을 받은 뒤 넘긴다
+- 아니면 바로 `/plan doc/specs/<slug>/00-intake.md` 로 넘긴다
+{% endif %}
+- `bin/run-log loop_end '{"loop":"intake","slug":"<slug>","type":"…","risk":"…","promoted":true|false}'`
+- 아주 작은 chore(한 unit, 한두 파일, risk_paths 비접촉)는 사용자가 원하면 plan을 건너뛰고 tasks 한 개짜리 `03-tasks.md` 를 직접 만들어 `/execute` 로 갈 수 있다 — 이때도 사용자 확인을 받는다

@@ -45,7 +45,13 @@ dark loop라도 아래 중 하나면 **그 건만** lit로 다룹니다(사용�
 
 ## 런 요약 (comprehension debt 방지)
 
-loop가 끝나면 `doc/reports/runs/<YYYYMMDD>-<slug>.md` 를 쓰고 `bin/console --mode doc` 으로 HTML을 만듭니다. 반드시 포함합니다.
+loop가 끝나면 런 로그를 집계해 런 요약을 만듭니다(md + HTML):
+
+```
+bin/console --mode doc --runs logs/runs/*.jsonl --slug <slug> --out doc/reports/runs/<YYYYMMDD>-<slug>.html
+```
+
+집계된 내용에 사람이 판단한 맥락(무엇이 바뀌었는지)을 md에 덧붙인 뒤 `bin/console --mode doc --body <md> --out <html>` 로 다시 만듭니다. 반드시 포함합니다.
 
 - 무엇이 바뀌었는가 (unit별)
 - **dark로 통과한 변경 목록** — 사람이 읽어야 할 것

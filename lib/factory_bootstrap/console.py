@@ -113,7 +113,27 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--out", type=pathlib.Path, required=True)
     ap.add_argument("--title")
     ap.add_argument("--path", help="hero에 표시할 원본 경로")
+    ap.add_argument("--runs", type=pathlib.Path, nargs="+", help="런 요약: logs/runs/*.jsonl 집계 (doc 모드)")
+    ap.add_argument("--slug", help="--runs 와 함께: 이 slug의 이벤트만")
     a = ap.parse_args(argv)
+    if a.runs:
+        from . import reports
+
+        cfg = None
+        for cand in (pathlib.Path.cwd() / "factory.yaml", pathlib.Path(__file__).resolve().parents[3] / "factory.yaml"):
+            if cand.exists():
+                from .common import read_yaml
+
+                cfg = read_yaml(cand)
+                break
+        body = reports.run_summary_md(reports.load_runs(a.runs), a.slug, cfg)
+        md_out = a.out.with_suffix(".md")
+        md_out.parent.mkdir(parents=True, exist_ok=True)
+        md_out.write_text(body, encoding="utf-8")
+        build(mode="doc", out=a.out, title=a.title or (f"런 요약 — {a.slug}" if a.slug else "런 요약"), body_md=body,
+              meta={"path": str(md_out)})
+        print(f"  ✓ {a.out} (+ {md_out.name})")
+        return 0
     body = a.body.read_text(encoding="utf-8") if a.body else ""
     data = read_json(a.data) if a.data else None
     title = a.title or (data or {}).get("title") or (re.search(r"^#\s+(.+)$", body, re.M) or [None, a.out.stem])[1]

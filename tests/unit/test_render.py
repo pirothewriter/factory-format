@@ -114,3 +114,12 @@ def test_move_refuses_if_target_appeared(tdir, tmp_path, factory_sample, monkeyp
         render.move("r1")
     shutil.rmtree(target)
     assert render.move("r1") == target and (target / "README.md").exists()
+
+
+def test_stage_writes_factory_overview(tmp_path, factory_sample, monkeypatch):
+    # 목적: 부트스트랩 staging에 팩토리 개요 md+html(loop SVG 포함)이 생성됨(Task 3.6)
+    monkeypatch.setenv("FACTORY_WORK_ROOT", str(tmp_path / "work"))
+    prepare_run(tmp_path, factory_sample, tmp_path / "factory")
+    st = render.stage("r1")
+    html = (st / "doc/reports/factory-overview.html").read_text()
+    assert (st / "doc/reports/factory-overview.md").exists() and "\\u003csvg" in html

@@ -26,7 +26,8 @@ WHEN_RE = re.compile(r"^\{#\s*when:\s*(.+?)\s*#\}\s*\n")
 TOKENS = {"__role__": ("roster", "role", "role"), "__unit__": ("units", "unit", "id"),
           "__rule__": ("rules", "rule", "id"), "__skill__": ("skills", "skill", "id")}
 # 팩토리 bin/* 이 재사용하는 시드 모듈 (→ <factory>/.factory/lib/factory_bootstrap/)
-RUNTIME_MODULES = ["common.py", "compose.py", "console.py", "models.py", "check.py", "detectors/__init__.py"]
+RUNTIME_MODULES = ["common.py", "compose.py", "console.py", "models.py", "check.py", "reports.py",
+                   "detectors/__init__.py"]
 HISTORY_FILES = ["intake.json", "manifest.json", "units.json", "proposal.json", "decisions.json",
                  "decisions-console.json", "usage.jsonl", "env.json"]
 
@@ -174,6 +175,19 @@ def copy_history(wd: pathlib.Path, staging: pathlib.Path) -> None:
             shutil.copy2(wd / name, reports / name)
 
 
+def write_overview(cfg: dict, wd: pathlib.Path, staging: pathlib.Path) -> None:
+    """doc/reports/factory-overview.md + .html (loop 그래프 SVG, 역할·모델, 비용, cascade, gate)."""
+    from . import console, reports
+
+    proposal = read_json(wd / "proposal.json") if (wd / "proposal.json").exists() else None
+    body = reports.overview_md(cfg, proposal)
+    out = staging / "doc" / "reports" / "factory-overview.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(body, encoding="utf-8")
+    console.build(mode="doc", out=out.with_suffix(".html"), title=f"{cfg['project']['name']} 팩토리 개요", body_md=body,
+                  meta={"path": "doc/reports/factory-overview.md", "extra_html": reports.loop_svg(cfg["loops"])})
+
+
 def stage(run_id: str, templates: pathlib.Path = TEMPLATES) -> pathlib.Path:
     wd = work_dir(run_id)
     from .compose import validate_semantics
@@ -190,6 +204,7 @@ def stage(run_id: str, templates: pathlib.Path = TEMPLATES) -> pathlib.Path:
         mirror_skills(staging)
     install_runtime(staging)
     copy_history(wd, staging)
+    write_overview(cfg, wd, staging)
     shutil.copy2(wd / "factory.yaml", staging / "factory.yaml")  # 주석 헤더 포함 원본
     print(f"  ✓ {len(written)}개 파일 렌더 (Claude{' + Codex' if cfg['harness']['codex'] else ''} 하네스) → staging",
           file=sys.stderr)
