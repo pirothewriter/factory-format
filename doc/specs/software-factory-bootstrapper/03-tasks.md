@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 11:59
+**Last Updated:** 2026-10-13 12:01
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -21,9 +21,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 20 |
+| ⏳ Pending | 19 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 8 |
+| ✅ Completed | 9 |
 | **Total** | **28** |
 
 ---
@@ -455,7 +455,9 @@ proposal로 부트스트랩 결정 데이터를 만들고, HTML을 연 뒤 결�
 ---
 
 ### Task 2.5: compose — factory.yaml 생성·의미 검증 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-13 12:01
+**Started:** 2026-10-13 11:59
 **Priority:** high
 **Depends On:** Task 2.4
 
@@ -509,6 +511,17 @@ artifacts: { publish_option: <결정> }
 
 **Files to Modify:**
 - `lib/factory_bootstrap/compose.py`, `tests/unit/test_compose.py`
+
+**Completion Summary:**
+- compose.py: intake·proposal·decisions·env·analyses를 factory.yaml로 합친다(주석 헤더 포함)
+  - verify: 선택 dict와 직접 입력('kind: cmd; ...') 병합, 빈 문자열 제거
+  - 역할별 모델: 직접 입력한 전체 ID 우선
+  - judge: openrouter면 Haiku fallback을 붙인다
+  - 공통 gate 7종 + 채택한 도메인 gate·rule·skill
+- validate_semantics(): 비-Claude 역할 모델 거부(사양 문구 그대로 안내), 정의되지 않은 provider 거부, plan/pr dark → lit 강제 + 경고, unit verify ≥1, id·역할 중복, roster↔models.roles 정합, escalation 순서
+- load_and_validate()는 bin/* 재사용용이다. 복수 선택 값이 문자열 하나로 와도 리스트로 정규화한다
+- 실제 llm1 결정으로 factory.yaml 생성을 확인했다
+- tests/unit/test_compose.py 10건
 
 ---
 
