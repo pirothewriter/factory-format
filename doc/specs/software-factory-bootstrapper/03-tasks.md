@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 11:52
+**Last Updated:** 2026-10-13 11:57
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -21,9 +21,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 22 |
+| ⏳ Pending | 21 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 6 |
+| ✅ Completed | 7 |
 | **Total** | **28** |
 
 ---
@@ -341,7 +341,9 @@ LLM 없이 대상 경로마다 정보를 감지하고 `manifest.json`을 씁니�
 ---
 
 ### Task 2.3: 결정 콘솔/문서 HTML 빌더 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-13 11:57
+**Started:** 2026-10-13 11:52
 **Priority:** high
 **Depends On:** Task 1.2
 
@@ -380,6 +382,18 @@ claude-default-settings의 `scripts/build-plan-html.py`와 `docs/plan-template.h
 
 **Files to Modify:**
 - `lib/factory_bootstrap/console.py`, `console/console-template.html`, `tests/unit/test_console.py`
+
+**Completion Summary:**
+- console/console-template.html: 단일 템플릿. 구성은 다음과 같다
+  - 내장 md 렌더러: plan-template 계승. 백틱 코드와 굵게 표시의 교차 방지, 표 셀의 `|` 처리. 추가로 인용 블록 재귀 렌더, 체크박스, 들여쓴 표·코드 블록을 지원한다
+  - CDN 없이 오프라인 동작, 목차 자동 생성, 다크모드
+  - 결정 카드(그룹·핵심/택1/복수·추천·직접 입력·메모·필터·진행률·추천 채우기·초기화), localStorage(try/catch)
+  - [프롬프트로 복사] / [JSON 복사](`---END---` 종결자 포함) / [JSON 다운로드](factory-decisions-<runId>.json)
+  - 모든 항목에 decided가 있으면 읽기 전용 '확정 완료' 뷰로 바뀐다
+- lib/factory_bootstrap/console.py: 빌더와 CLI. 쓰기 전 검증 항목은 스키마, id·label 중복, 택1 추천 2개 이상, 잘못된 decided, 마커 유일성, 필수 id, `</script` guard, node --check(node가 있을 때)이다. 원자적 쓰기(tmp → replace)
+- **실제 렌더 검증(headless Chrome):** 결정·읽기 전용·문서 모드를 확인했다. spec/tasks/brainstorm md의 표·코드·체크박스 수가 원문과 일치한다
+- 검증 중 버그 2건을 고쳤다: 목록 이어지는 줄에 들여쓴 표·코드가 흡수되던 문제, 본문의 '<script>' 글자를 node 검사가 실행 스크립트로 오인하던 문제(회귀 테스트 추가)
+- tests/unit/test_console.py 12건
 
 ---
 
