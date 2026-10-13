@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 13:38
+**Last Updated:** 2026-10-13 13:39
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -21,9 +21,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 1 |
+| ⏳ Pending | 0 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 27 |
+| ✅ Completed | 28 |
 | **Total** | **28** |
 
 ---
@@ -1253,7 +1253,9 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 ---
 
 ### Task 4.4: CI 워크플로 + 실패 UX 다듬기 [P3]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-13 13:39
+**Started:** 2026-10-13 13:39
 **Priority:** low
 **Depends On:** Task 4.2
 
@@ -1270,6 +1272,13 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 
 **Files to Modify:**
 - `.github/workflows/ci.yml`, `lib/factory_bootstrap/{preflight,decide,compose}.py`, `tests/unit/*`
+
+**Completion Summary:**
+- .github/workflows/ci.yml
+  - test job: ubuntu·macOS 매트릭스, python 3.12, node 22 + pnpm(TS fixture verify용), jq, git 사용자(E2E 첫 커밋), pytest 전체(E2E 포함). FACTORY_SKIP_CLAUDE_CHECK/SKIP_VENV/NO_BROWSER
+  - judge-regression job: workflow_dispatch + TYPESAFE_API_KEY 시크릿으로 Jev 실호출, 리포트 artifact. review-needed는 Claude 라우팅 질문이라 CI에서는 제외
+- 실패 UX: 분석 실패 + 후보 없음 unit이 결정 콘솔 직접 입력만으로 factory.yaml verify까지 이어지는지 보호하는 테스트를 추가했다(의존성 설치 제안·중단 안내 문구는 Task 2.11·1.3에서 구현)
+- 한계: GitHub Actions에서는 실제로 실행해 보지 않았다(원격 저장소 없음). 로컬에서 같은 환경 변수로 전체 테스트를 확인했다
 
 ---
 

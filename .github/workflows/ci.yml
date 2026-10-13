@@ -1,0 +1,69 @@
+name: ci
+
+on:
+  push:
+    branches: [main, "preflight/**"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      judge_regression:
+        description: "judge 판정 회귀(Jev 실호출, TYPESAFE_API_KEY 시크릿 필요)도 실행"
+        type: boolean
+        default: false
+
+jobs:
+  test:
+    name: unit · integration · E2E (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      FACTORY_SKIP_CLAUDE_CHECK: "1"   # CI에는 Claude Code CLI가 없다(분석은 fixture 사용)
+      FACTORY_SKIP_VENV: "1"
+      FACTORY_NO_BROWSER: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: pnpm (TS fixture verify 명령용)
+        run: npm install -g pnpm@9
+      - name: jq
+        run: command -v jq || (sudo apt-get update && sudo apt-get install -y jq)
+      - name: git 사용자 (E2E가 팩토리 첫 커밋을 만든다)
+        run: |
+          git config --global user.email "ci@factory-format.local"
+          git config --global user.name "factory-format CI"
+      - name: 의존성
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -q -r requirements-dev.txt
+      - name: pytest (E2E 포함)
+        run: .venv/bin/python -m pytest -q
+
+  judge-regression:
+    name: judge 판정 회귀 (Jev 직결)
+    if: github.event_name == 'workflow_dispatch' && inputs.judge_regression
+    runs-on: ubuntu-latest
+    env:
+      TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m venv .venv
+          .venv/bin/pip install -q -r requirements-dev.txt
+      # review-needed는 judge.routes로 Claude에 보내는 질문이라 CI(Claude 없음)에서는 제외한다
+      - run: .venv/bin/python tests/judge/run_regression.py --providers typesafe/jev-latest --questions intake-type,intake-risk,task-done,scope-drift
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: judge-regression-report
+          path: tests/judge/reports/

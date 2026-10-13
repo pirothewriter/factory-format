@@ -134,3 +134,23 @@ def test_main_writes_yaml_with_header(ctx, tmp_path, monkeypatch):
     assert text.startswith("# factory.yaml")
     cfg, warnings = compose.load_and_validate(wd / "factory.yaml")
     assert cfg["project"]["slug"] == "acme" and warnings == []
+
+
+def test_failed_analysis_manual_verify_flows_to_factory_yaml():
+    # 목적: 분석 실패 + 감지 후보 없음 unit도 결정 콘솔의 직접 입력(custom)만으로 factory.yaml verify가 완성됨(Task 4.4)
+    u = unit("svc")
+    u["stacks"][0]["verify_candidates"] = []
+    failed = analyze.empty_analysis(u, "타임아웃(900s)")
+    proposal = analyze.normalize_proposal(analyze.heuristic_proposal([u], [failed]), [u], [failed])
+    data, defaults = decide.build_console_data(RUN, proposal, [u], {"svc": failed}, {"tools": {}})
+    v = next(it for g in data["groups"] for it in g["items"] if it["id"] == "verify.svc")
+    assert v["options"][0]["label"] == "직접 입력 필요" and "분석 실패" in v["context_md"]
+    dec = {"risk": {"value": "medium"}, "units": {"value": ["svc"]},
+           "roster": {"value": [r["role"] for r in proposal["roster"]]},
+           "verify.svc": {"value": "직접 입력 필요", "custom": "test: make check; lint: make lint"}}
+    final = decide.fill_defaults(data, {"runId": RUN, "decided_at": "x", "decisions": dec}, defaults)
+    intake = {"name": "S", "slug": "s", "purpose": "p", "targets": [], "factory_path": "/tmp/f"}
+    cfg = compose.compose(intake, proposal, final, {"tools": {}}, [u], {"svc": failed})
+    assert cfg["units"][0]["verify"] == {"test": "make check", "lint": "make lint"}
+    assert "source_glob" not in cfg["units"][0]  # 분석 실패 — 비워 둠
+    assert compose.validate_semantics(cfg) == []
