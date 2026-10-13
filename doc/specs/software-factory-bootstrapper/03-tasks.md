@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 11:57
+**Last Updated:** 2026-10-13 11:59
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -21,9 +21,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 21 |
+| ⏳ Pending | 20 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 7 |
+| ✅ Completed | 8 |
 | **Total** | **28** |
 
 ---
@@ -398,7 +398,9 @@ claude-default-settings의 `scripts/build-plan-html.py`와 `docs/plan-template.h
 ---
 
 ### Task 2.4: decide 단계 — 부트스트랩 결정 생성·회수 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-13 11:59
+**Started:** 2026-10-13 11:57
 **Priority:** high
 **Depends On:** Task 2.2, Task 2.3
 
@@ -439,6 +441,16 @@ proposal로 부트스트랩 결정 데이터를 만들고, HTML을 연 뒤 결�
 
 **Files to Modify:**
 - `lib/factory_bootstrap/decide.py`, `bootstrap.sh`, `tests/unit/test_decide.py`
+
+**Completion Summary:**
+- decide.py: proposal을 결정 콘솔 데이터로 만든다. 6개 그룹: 위험·unit / unit별 verify / roster·역할별 모델 / 도메인 초안 / loop dark·lit / judge·Codex·MCP·Artifact·로그 hook
+  - option.value에 compose가 병합할 구조화 값을 넣는다
+- OQ6 처리: high 위험이면 'claude 제한' 옵션에 추천 배지를 붙이되 **미응답 기본값은 Jev**로 둔다('추천'과 '기본값'을 분리). 키가 없으면 기본값은 Haiku다
+- 분석 리포트 HTML(doc 모드)도 함께 생성한다
+- 결정 회수: 터미널 붙여넣기(---END---/EOF)와 ~/Downloads 감시(중복 이름 ' (1)' 포함) 중 먼저 온 쪽을 쓴다. runId가 다르거나 JSON이 깨지면 안내 후 다시 대기한다
+- fill_defaults: 핵심 미결정은 오류, 비핵심은 기본값 또는 추천안으로 채운다(filled_by_default 기록)
+- **실제 proposal(llm1)로 검증:** 카드 22개 렌더, 결정 결과 병합을 확인했다
+- tests/unit/test_decide.py 11건
 
 ---
 
