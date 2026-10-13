@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>factory-format README</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#fff; --ink:#1b1f24; --muted:#5d6672; --line:#e2e5ea;
+  --accent:#3b5bdb; --accent-soft:#e7ecff; --ok:#2b8a3e; --ok-soft:#e6f4ea;
+  --warn:#c26a00; --warn-soft:#fff3e0; --core:#c92a2a; --core-soft:#ffe9e9;
+  --chip:#eef0f3; --code:#f1f3f5; --shadow:0 1px 2px rgba(0,0,0,.05),0 2px 8px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111418; --panel:#1a1e24; --ink:#e7eaee; --muted:#9aa3ae; --line:#2b313a;
+    --accent:#7c94ff; --accent-soft:#232b45; --ok:#5fcf7a; --ok-soft:#1c2e22;
+    --warn:#ffb454; --warn-soft:#33281a; --core:#ff7b7b; --core-soft:#3a2020;
+    --chip:#262b33; --code:#20252c; --shadow:none;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111418; --panel:#1a1e24; --ink:#e7eaee; --muted:#9aa3ae; --line:#2b313a;
+  --accent:#7c94ff; --accent-soft:#232b45; --ok:#5fcf7a; --ok-soft:#1c2e22;
+  --warn:#ffb454; --warn-soft:#33281a; --core:#ff7b7b; --core-soft:#3a2020;
+  --chip:#262b33; --code:#20252c; --shadow:none;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif}
+.layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;max-width:1240px;margin:0 auto;padding:24px 16px 120px}
+.layout.notoc{grid-template-columns:minmax(0,1fr);max-width:980px}
+nav.toc{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto;font-size:13.5px;border-right:1px solid var(--line);padding-right:12px}
+nav.toc .ttl{font-weight:700;margin-bottom:8px}
+nav.toc a{display:block;color:var(--muted);text-decoration:none;padding:3px 8px;border-radius:6px;line-height:1.4}
+nav.toc a.h3{padding-left:20px;font-size:12.5px}
+nav.toc a:hover{background:var(--chip);color:var(--ink)}
+nav.toc a.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+nav.toc a.jump{font-weight:600;color:var(--core);margin-bottom:6px}
+main{min-width:0}
+.hero{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px;box-shadow:var(--shadow);margin-bottom:18px}
+.hero h1{margin:0 0 6px;font-size:23px}
+.hero p{margin:3px 0;color:var(--muted);font-size:13.5px}
+.hero code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:12.5px}
+.status{display:inline-block;font-size:12px;padding:2px 9px;border-radius:999px;margin-top:6px}
+.status.pending{background:var(--warn-soft);color:var(--warn)}
+.status.done{background:var(--ok-soft);color:var(--ok)}
+.md h1{font-size:21px;margin:24px 0 8px}
+.md h2{font-size:19px;margin:30px 0 10px;padding-top:10px;border-top:1px solid var(--line)}
+.md h2:first-child{border-top:0;margin-top:8px}
+.md h3{font-size:16px;margin:22px 0 8px}
+.md h4{font-size:15px;margin:18px 0 6px;color:var(--accent)}
+.md table{border-collapse:collapse;width:100%;display:block;overflow-x:auto;font-size:13.5px;margin:10px 0}
+.md th,.md td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+.md th{background:var(--chip)}
+.md code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:12.8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.md pre{background:var(--code);border-radius:10px;padding:12px 14px;overflow-x:auto;font-size:12.6px;line-height:1.5}
+.md pre code{background:none;padding:0}
+.md blockquote{margin:10px 0;padding:6px 14px;border-left:4px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0}
+.md a{color:var(--accent)}
+.md hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+.md li{margin:2px 0}
+.md .chk{margin-right:6px}
+article.doc{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 26px 22px;box-shadow:var(--shadow)}
+section.decide h2.sec{font-size:20px;margin:6px 0 4px}
+section.decide>p.lead{color:var(--muted);margin:0 0 10px}
+.toolbar{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line);margin-bottom:6px}
+.toolbar button{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:6px 12px;border-radius:8px;cursor:pointer;font-size:13px}
+.toolbar button[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.prog{flex:1;min-width:150px;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.bar{flex:1;height:8px;background:var(--chip);border-radius:99px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--ok);width:0;transition:width .2s}
+.group h3.gt{font-size:17px;margin:22px 0 2px}
+.group>p.gd{margin:0 0 8px;color:var(--muted);font-size:13.5px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:12px 0;box-shadow:var(--shadow)}
+.card.unresolved{border-left:4px solid var(--warn)}
+.card.done{border-left:4px solid var(--ok)}
+.card h4{font-size:16px;margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.num{color:var(--muted);font-weight:600;font-size:13px}
+.tag{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--chip);color:var(--muted);font-weight:500}
+.tag.core{background:var(--core-soft);color:var(--core)}
+.tag.multi{background:var(--accent-soft);color:var(--accent)}
+.q{margin:6px 0 8px}
+.ctx{font-size:13.5px;color:var(--muted);background:var(--chip);border-radius:8px;padding:4px 12px;margin:0 0 10px}
+.ctx p{margin:6px 0}
+.opts{display:grid;gap:8px}
+.opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer}
+.opt:hover{border-color:var(--accent)}
+.opt.sel{border-color:var(--accent);background:var(--accent-soft)}
+.opt input{margin-top:5px;accent-color:var(--accent)}
+.opt .l{font-weight:600}
+.opt .d{font-size:13.5px;color:var(--muted)}
+.rec{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--ok-soft);color:var(--ok);margin-left:6px;font-weight:600}
+.custom,.note,textarea.global{width:100%;margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:14px}
+.note{border-style:dashed;background:transparent;min-height:38px;resize:vertical}
+textarea.global{min-height:80px}
+.readonly .opt{cursor:default}
+.readonly .opt:hover{border-color:var(--line)}
+.readonly .opt.sel:hover{border-color:var(--accent)}
+.hidden{display:none !important}
+details.preview{margin-top:16px}
+details.preview pre{white-space:pre-wrap;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:13px}
+.actionbar{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:10px 16px;z-index:10}
+.actionbar .in{max-width:1240px;margin:0 auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.actionbar button{border:0;padding:9px 14px;border-radius:8px;cursor:pointer;font-weight:600;font-size:14px}
+.actionbar button:disabled{opacity:.45;cursor:not-allowed}
+.primary{background:var(--accent);color:#fff}
+.secondary{background:var(--chip);color:var(--ink)}
+.msg{font-size:13px;color:var(--muted);flex:1;min-width:140px}
+@media (max-width:860px){
+  .layout{grid-template-columns:1fr}
+  nav.toc{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);padding:0 0 12px}
+  article.doc{padding:4px 16px 18px}
+}
+</style>
+</head>
+<body>
+<div class="layout" id="layout">
+  <nav class="toc" id="toc"><div class="ttl">목차</div></nav>
+  <main>
+    <section class="hero" id="hero"></section>
+    <section class="decide hidden" id="decide">
+      <h2 class="sec" id="decide-title">결정 사항</h2>
+      <p class="lead" id="decide-lead">고른 뒤 하단 버튼으로 결과를 복사하거나 내려받아 주세요. 핵심 항목은 반드시 골라야 합니다.</p>
+      <div class="toolbar" id="toolbar">
+        <button data-f="all" aria-pressed="true">전체</button>
+        <button data-f="core" aria-pressed="false">핵심만</button>
+        <button data-f="open" aria-pressed="false">미결정만</button>
+        <div class="prog"><div class="bar"><i id="bar"></i></div><span id="ptext"></span></div>
+        <button id="applyRec">미결정 항목에 추천안 채우기</button>
+        <button id="reset">초기화</button>
+      </div>
+      <div id="groups"></div>
+      <h3 class="gt">추가 메모</h3>
+      <textarea class="global" id="globalNote" placeholder="전체 방향에 대한 의견이나 위 항목에 없는 요구사항 (선택)"></textarea>
+      <details class="preview"><summary>복사될 프롬프트 미리보기</summary><pre id="preview"></pre></details>
+    </section>
+    <article class="doc md hidden" id="doc"></article>
+  </main>
+</div>
+<div class="actionbar hidden" id="actionbar"><div class="in">
+  <span class="msg" id="msg"></span>
+  <button class="secondary" id="copyJson">JSON 복사</button>
+  <button class="secondary" id="downloadJson">JSON 다운로드</button>
+  <button class="primary" id="copyPrompt">프롬프트로 복사</button>
+</div></div>
+
+<script id="console-meta" type="application/json">{"title": "factory-format README", "generated": "2026-10-13 12:22", "path": "README.md"}</script>
+<script id="console-data" type="application/json">null</script>
+<script id="body-md" type="text/markdown"># factory-format — 소프트웨어 팩토리 부트스트래퍼
+
+여러 프로젝트에 적용할 **소프트웨어 자동공장(software factory)** 의 시드 저장소입니다.
+clone한 뒤 `./bootstrap.sh` 를 실행하면 대상 레포를 분석하고, 그 프로젝트 전용 팩토리 디렉토리(Claude Code 에이전트 세팅)를 만들어 줍니다.
+
+```bash
+git clone <this-repo> factory-format && cd factory-format
+./bootstrap.sh
+cd <생성한-팩토리-경로> && claude
+```
+
+## 1. 개념
+
+[Addy Osmani, *Loop Engineering*](https://addyo.substack.com/p/loop-engineering) · [*Software Factories, Light and Dark*](https://addyo.substack.com/p/software-factories-light-and-dark)를 바탕으로 합니다.
+
+- **loop** — 프롬프트를 직접 치는 대신, 에이전트를 반복 구동하는 루프를 설계합니다: intake → plan → execute → verify → pr → feedback / docs-sync
+- **harness** — 루프가 도는 환경: 역할별 에이전트, 규칙, 🚧 gate, 상태 파일(`doc/specs/<slug>/`)
+- **factory** — 여러 대상 레포를 아우르는 harness + loop 묶음
+- **dark / lit** — loop마다 사람이 볼지(lit) 자동으로 넘길지(dark)를 정합니다. 계획 승인(plan)과 merge(pr)는 항상 lit입니다
+- **판정 cascade** — "완료"는 주장일 뿐 증거가 아닙니다. 싼 판정부터 쓰고 불확실할 때만 비싼 판정으로 올립니다
+
+  | 단계 | 판정자 | 언제 |
+  |---|---|---|
+  | L0 | verify 명령(테스트·린트·타입) | 항상 먼저 |
+  | L1 | `bin/judge` — 판단 전용 모델 [Jev](https://openrouter.ai/typesafe/jev-1.13) (없으면 Claude Haiku) | P ≥ 0.8이면 수용 |
+  | L2 | reviewer (Sonnet) | L1이 확신 못 할 때 |
+  | L3 | senior-reviewer (Opus) + Codex 교차 리뷰 | 같은 실패 2회 |
+  | 사람 | 사용자 | 같은 실패 3회 |
+
+- **역할별 모델** — lead는 Opus(`opusplan`), 구현은 Sonnet, 탐색·문서는 Haiku, 판정은 Jev처럼 단계마다 다른 모델을 씁니다. 모두 `factory.yaml` 한 곳에서 바꿉니다
+
+## 2. 요구사항
+
+| 구분 | 항목 |
+|---|---|
+| 필수 | bash, [Claude Code CLI](https://code.claude.com) (헤드리스 플래그 지원 버전 — `bootstrap.sh` 가 기능 감지로 확인), Python 3.10+, git, jq |
+| 선택 | `OPENROUTER_API_KEY` (Jev 판정), `gh` (draft PR 자동 생성), Codex CLI (교차 리뷰·Codex 하네스), Ollama (로컬 판정 provider) |
+
+Python 의존성(PyYAML·Jinja2·jsonschema)은 첫 실행 때 `.venv` 에 자동 설치됩니다(`uv` 가 있으면 `uv` 사용).
+
+## 3. 빠른 시작
+
+```bash
+./bootstrap.sh
+```
+
+1. **환경 확인** — 필수 도구와 선택 도구를 감지합니다
+2. **프로젝트 정보** — 이름, 목적 한 줄, 대상 레포 경로(여러 개·모노레포 가능), 팩토리를 만들 경로(직접 입력, 이미 있으면 거부)
+3. **스캔** — TS/JS(npm·pnpm·yarn·bun), Python(uv·poetry·pip)의 스택·verify 명령·모노레포·CI를 LLM 없이 감지합니다
+4. **분석** — `claude -p` (Sonnet, 읽기 전용 도구)로 레이어·경계·계약·위험 경로를 분석하고 역할 구성을 제안합니다
+5. **결정** — 브라우저로 **결정 콘솔 HTML**이 열립니다(아래 4절)
+6. **생성** — `factory.yaml` 을 확정하고 팩토리를 렌더합니다
+7. **DoD 검사** — placeholder 0개, 구조 일치, **verify 명령을 실제로 실행해 통과**하는지 확인합니다(실행 전 확인을 받습니다)
+8. **마무리** — git init과 첫 커밋(선택), 다음 단계 안내
+
+옵션: `./bootstrap.sh --help` (비대화형 `--answers/--analysis-fixture/--decisions/--yes`, `--dry-run`, `--check <factory>`)
+
+## 4. 결정 콘솔
+
+분석 결과(위험 등급, unit, verify 명령, 역할·모델, 도메인 규칙·gate, loop 모드, judge provider 등)를 카드로 보여주고 추천안을 표시합니다.
+
+- 핵심 항목을 고르면 하단 버튼이 켜집니다
+- **[JSON 다운로드]** → 터미널이 `~/Downloads/factory-decisions-<runId>.json` 을 자동 감지합니다
+- 또는 **[JSON 복사]** → 터미널에 붙여넣기(끝에 `---END---` 가 포함되어 자동 종료)
+- 고르지 않은 비핵심 항목은 추천안으로 채워집니다
+
+같은 콘솔은 생성된 팩토리 안에서도 계획 승인용으로 쓰입니다(`bin/console`).
+
+## 5. 생성되는 팩토리
+
+```
+<factory>/
+├─ CLAUDE.md                 # 프로젝트·unit·역할·loop·gate 요약 (항상 로드)
+├─ AGENTS.md / .codex/       # Codex 하네스 (선택, 같은 출처에서 렌더)
+├─ factory.yaml              # 단일 출처: 모델·provider·loop·gate
+├─ .claude/
+│  ├─ settings.json          # lead 모델, 모델 pin, 권한(verify 명령·draft PR·bin/*)
+│  ├─ agents/<role>.md       # 역할별 subagent (model·effort frontmatter)
+│  ├─ rules/                 # 언어·작업 순서·git gate·dispatch·판정 cascade·loop·도메인 규칙
+│  └─ skills/                # plan·plan-*·spec-*·execute·verify·status·doc-update
+├─ bin/                      # judge · wt · run-log · console · factory-check
+├─ prompts/judge/            # 판정 질문 템플릿
+├─ doc/                      # architecture · dispatch-contract · rubrics · standards
+│  ├─ bootstrap/             # 부트스트랩 이력(분석·결정·사용량·verify 리포트·STATUS)
+│  ├─ reports/               # 사람용 HTML
+│  └─ specs/<slug>/          # 작업 산출물 00~05 (md + HTML)
+└─ logs/runs/                # 판정·dispatch·loop 런 로그 (jsonl)
+```
+
+대상 레포는 직접 수정하지 않고, `bin/wt create <unit> <slug>` 로 만든 worktree(`<factory>/.worktrees/`)에서만 작업합니다.
+
+## 6. 모델 바꾸기
+
+`factory.yaml` 에서:
+
+- `models.roles.<role>.model` — subagent 역할. Claude Code 안에서 실행되므로 **Claude 모델만** 씁니다(`haiku`·`sonnet`·`opus`·`fable`·`opusplan`·`claude-*` 전체 ID)
+- `models.wrappers.<role>` — `bin/judge`·`bin/xreview` 처럼 래퍼로 실행되는 역할. `providers` 에 정의한 **어떤 provider든** 씁니다(OpenRouter/Jev, Claude, Codex, Ollama)
+
+고친 뒤 `bin/factory-sync` 로 에이전트 정의와 settings에 반영합니다(Phase 2).
+
+## 7. 비용·보안 주의
+
+- **예산 상한이 없습니다.** 사용량은 `doc/bootstrap/usage.jsonl`, `logs/runs/*.jsonl` 에 기록됩니다
+- **병렬 dispatch 상한이 없습니다**(`execution.parallel_max: null`). 구독 한도를 보며 조정하세요
+- Jev/OpenRouter로는 **diff 요약·테스트 결과·체크리스트만** 보냅니다. 원문 소스 전체는 보내지 않습니다. 위험 등급이 high면 결정 콘솔에서 judge를 Claude로 제한하는 옵션을 추천합니다
+- **draft PR 생성만 자동**입니다. merge·ready 전환·이슈·코멘트·force push는 사람 승인 gate입니다
+- 분석 단계의 `claude -p` 는 Read/Grep/Glob만 허용하고 `.env*`·`*.pem`·`*.key` 읽기를 막습니다
+- DoD의 verify 명령은 **원본 레포 경로에서** 실행됩니다(실행 전 확인). 빌드 산출물이 생길 수 있습니다
+
+## 8. 기존 팩토리와 업그레이드
+
+- 이미 존재하는 팩토리 경로는 **거부**합니다(덮어쓰지 않음)
+- 시드를 업데이트해도 **기존 팩토리에는 전파되지 않습니다**. 생성된 팩토리는 독립적으로 진화합니다
+- 팩토리 상태 재검사: 팩토리 안에서 `bin/factory-check`, 또는 시드에서 `./bootstrap.sh --check <factory>`
+
+## 9. 시드 개발
+
+- 루트 `.claude/` 는 **이 시드 저장소를 개발하기 위한 설정**(claudeflow 워크플로)입니다. 생성물 템플릿은 `templates/factory/` 에 있습니다
+- 설계 문서: `doc/specs/software-factory-bootstrapper/` (brainstorm · spec · tasks, 각 HTML 포함)
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest -q                 # 단위·통합 + E2E (FACTORY_SKIP_E2E=1 로 E2E 생략)
+tests/e2e/bootstrap_e2e.sh                    # fixture로 bootstrap 전체 흐름 (LLM·네트워크 없음)
+```
+
+| 경로 | 내용 |
+|---|---|
+| `bootstrap.sh` | 진입점 (단계 진행·입출력) |
+| `lib/factory_bootstrap/` | preflight · intake · scan(+detectors) · analyze · decide · compose · render · check · console |
+| `schemas/` | 단계 간 계약 JSON Schema |
+| `prompts/` | 헤드리스 분석 프롬프트 |
+| `console/` | 결정 콘솔/문서 HTML 템플릿 (오프라인 동작) |
+| `templates/factory/` | 생성물 Jinja2 템플릿 |
+
+## 10. 라이선스·고지
+
+생성되는 팩토리의 plan·spec 계열 skill 일부는 [claudeflow](https://github.com/kennyjpowers/claude-flow)(`@33strategies/claudeflow` v2.0.0, MIT, © 2025 Kenneth Priester)를 한국어로 옮기고 수정한 것입니다. 전문은 `templates/factory/THIRD_PARTY_NOTICES.md` 에 있습니다.
+</script>
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const unguard = (s) => s.replace(/<\\\/(script)/gi, "</$1");
+  const META = JSON.parse(unguard($("console-meta").textContent));
+  const DATA = JSON.parse(unguard($("console-data").textContent));
+  const BODY = unguard($("body-md").textContent).trim();
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  // ---------- 의존성 없는 경량 마크다운 렌더러 (claude-default-settings plan-template 계승) ----------
+  function mdInline(str) {
+    // 백틱 기준으로 잘라 코드 조각은 그대로, 나머지에만 규칙 적용 (태그 교차 방지)
+    return String(str).split(/`([^`]+)`/).map((seg, i) => {
+      if (i % 2 === 1) return "<code>" + esc(seg) + "</code>";
+      let out = esc(seg);
+      out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      out = out.replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>");
+      out = out.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+      out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, text, href) =>
+        /^(javascript|data):/i.test(href) ? text : '<a href="' + href.replace(/"/g, "&quot;") + '">' + text + "</a>");
+      return out;
+    }).join("");
+  }
+  function mdSplitRow(line) {
+    const body = line.trim().replace(/^\|/, "").replace(/\|$/, "");
+    const cells = []; let buf = ""; let inCode = false;
+    for (let i = 0; i < body.length; i += 1) {
+      const ch = body[i];
+      if (ch === "\\" && body[i + 1] === "|") { buf += "|"; i += 1; continue; }
+      if (ch === "`") { inCode = !inCode; buf += ch; continue; }
+      if (ch === "|" && !inCode) { cells.push(buf.trim()); buf = ""; continue; }
+      buf += ch;
+    }
+    cells.push(buf.trim());
+    return cells;
+  }
+  function liText(t) {
+    const m = t.match(/^\[([ xX])\]\s+(.*)$/);
+    if (!m) return mdInline(t);
+    return '<input type="checkbox" class="chk" disabled' + (m[1] === " " ? "" : " checked") + ">" + mdInline(m[2]);
+  }
+  function mdBuildList(items, depth, cur) {
+    const ordered = items[cur.i].ordered;
+    let out = ordered ? "<ol>" : "<ul>";
+    while (cur.i < items.length && items[cur.i].indent >= depth) {
+      if (items[cur.i].indent > depth) { out += mdBuildList(items, items[cur.i].indent, cur); continue; }
+      const item = items[cur.i]; cur.i += 1;
+      let li = "<li>" + liText(item.text);
+      if (cur.i < items.length && items[cur.i].indent > depth) li += mdBuildList(items, items[cur.i].indent, cur);
+      out += li + "</li>";
+    }
+    return out + (ordered ? "</ol>" : "</ul>");
+  }
+  function miniMarkdown(src) {
+    const lines = src.replace(/\r\n/g, "\n").split("\n");
+    let html = ""; let idx = 0;
+    const isList = (l) => /^\s*([-*]|\d+\.)\s+/.test(l);
+    const isSpecial = (l) => /^(#{1,6})\s/.test(l) || /^\s*```/.test(l) || /^\s*\|.*\|\s*$/.test(l) ||
+      isList(l) || /^\s*---+\s*$/.test(l) || /^\s*>/.test(l) || /^\s*$/.test(l);
+    while (idx < lines.length) {
+      const line = lines[idx];
+      if (/^\s*```/.test(line)) {
+        idx += 1; const buf = [];
+        while (idx < lines.length && !/^\s*```/.test(lines[idx])) { buf.push(lines[idx]); idx += 1; }
+        idx += 1;
+        html += "<pre><code>" + esc(buf.join("\n")) + "</code></pre>"; continue;
+      }
+      if (/^\s*\|.*\|\s*$/.test(line) && idx + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[idx + 1])) {
+        const header = mdSplitRow(line); idx += 2; const rows = [];
+        while (idx < lines.length && /^\s*\|.*\|\s*$/.test(lines[idx])) { rows.push(mdSplitRow(lines[idx])); idx += 1; }
+        html += "<table><thead><tr>" + header.map((c) => "<th>" + mdInline(c) + "</th>").join("") + "</tr></thead><tbody>" +
+          rows.map((r) => "<tr>" + r.map((c) => "<td>" + mdInline(c) + "</td>").join("") + "</tr>").join("") + "</tbody></table>";
+        continue;
+      }
+      const h = line.match(/^(#{1,6})\s+(.*)$/);
+      if (h) { html += "<h" + h[1].length + ">" + mdInline(h[2]) + "</h" + h[1].length + ">"; idx += 1; continue; }
+      if (/^\s*---+\s*$/.test(line)) { html += "<hr>"; idx += 1; continue; }
+      if (/^\s*>\s?/.test(line)) {
+        const buf = [];
+        while (idx < lines.length && /^\s*>\s?/.test(lines[idx])) { buf.push(lines[idx].replace(/^\s*>\s?/, "")); idx += 1; }
+        html += "<blockquote>" + miniMarkdown(buf.join("\n")) + "</blockquote>"; continue;
+      }
+      if (isList(line)) {
+        const items = [];
+        const isCont = (l) => /^\s{2,}\S/.test(l) && !/^\s*(\||```)/.test(l);  // 들여쓴 표·코드는 블록으로
+        while (idx < lines.length && (isList(lines[idx]) || (isCont(lines[idx]) && items.length))) {
+          const p = lines[idx].match(/^(\s*)([-*]|\d+\.)\s+(.*)$/);
+          if (p) items.push({ indent: p[1].replace(/\t/g, "  ").length, ordered: /\d+\./.test(p[2]), text: p[3] });
+          else items[items.length - 1].text += " " + lines[idx].trim();  // 목록 항목의 이어지는 줄
+          idx += 1;
+        }
+        html += mdBuildList(items, items[0].indent, { i: 0 }); continue;
+      }
+      if (/^\s*$/.test(line)) { idx += 1; continue; }
+      const buf = [line]; idx += 1;
+      while (idx < lines.length && !isSpecial(lines[idx])) { buf.push(lines[idx]); idx += 1; }
+      html += "<p>" + mdInline(buf.join(" ")) + "</p>";
+    }
+    return html;
+  }
+  window.miniMarkdown = miniMarkdown;
+
+  // ---------- hero ----------
+  const items = DATA ? DATA.groups.flatMap((g) => g.items) : [];
+  const allDecided = items.length > 0 && items.every((it) => it.decided !== undefined && it.decided !== null);
+  $("hero").innerHTML = "<h1>" + esc(META.title) + "</h1>" +
+    (META.subtitle ? "<p>" + mdInline(META.subtitle) + "</p>" : "") +
+    "<p>" + (META.path ? "<code>" + esc(META.path) + "</code> · " : "") + "생성 " + esc(META.generated || "") + "</p>" +
+    (DATA ? '<span class="status ' + (allDecided ? "done" : "pending") + '">' + (allDecided ? "✅ 확정 완료" : "결정 대기") + "</span>" : "");
+
+  // ---------- 본문 + 목차 ----------
+  const toc = $("toc");
+  if (BODY) {
+    $("doc").classList.remove("hidden");
+    $("doc").innerHTML = miniMarkdown(BODY);
+  }
+  if (DATA) {
+    const j = document.createElement("a"); j.href = "#decide"; j.className = "jump";
+    j.textContent = allDecided ? "▶ 확정된 결정" : "▶ 결정 사항"; toc.appendChild(j);
+  }
+  const used = {};
+  $("doc").querySelectorAll("h2, h3").forEach((h) => {
+    let s = h.textContent.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "sec";
+    used[s] = (used[s] || 0) + 1; if (used[s] > 1) s += "-" + used[s];
+    h.id = s;
+    const a = document.createElement("a"); a.href = "#" + s; a.textContent = h.textContent; a.className = h.tagName.toLowerCase();
+    toc.appendChild(a);
+  });
+  if (toc.querySelectorAll("a").length < 2) { toc.classList.add("hidden"); $("layout").classList.add("notoc"); }
+  if ("IntersectionObserver" in window) {
+    const links = [...toc.querySelectorAll("a[href^='#']")];
+    const io = new IntersectionObserver((es) => es.forEach((e) => {
+      if (e.isIntersecting) links.forEach((l) => l.classList.toggle("active", l.getAttribute("href") === "#" + e.target.id));
+    }), { rootMargin: "0px 0px -70% 0px" });
+    $("doc").querySelectorAll("h2, h3").forEach((h) => io.observe(h));
+  }
+  if (!DATA) return;
+
+  // ---------- 결정 카드 ----------
+  $("decide").classList.remove("hidden");
+  const KEY = "factory-console-" + (DATA.runId || "") + "-" + (META.key || META.title);
+  let state = {};
+  if (!allDecided) { try { state = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { state = {}; } }
+  const save = () => { if (allDecided) return; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* 저장 불가 환경 */ } };
+  if (allDecided) {
+    items.forEach((it) => { const d = it.decided; state[it.id] = { sel: it.type === "multi" ? [].concat(d) : d }; });
+    $("decide").classList.add("readonly");
+    $("decide-title").textContent = "확정된 결정";
+    $("decide-lead").textContent = "모든 항목이 확정되었습니다. 읽기 전용입니다.";
+    ["toolbar", "globalNote"].forEach((id) => $(id).classList.add("hidden"));
+    document.querySelector("details.preview").classList.add("hidden");
+    document.querySelector("#decide h3.gt").classList.add("hidden");
+  }
+  let filter = "all";
+  const labelsOf = (it) => { const s = state[it.id] || {}; return it.type === "multi" ? (s.sel || []) : (s.sel ? [s.sel] : []); };
+  const customOf = (it) => ((state[it.id] || {}).custom || "").trim();
+  const resolved = (it) => labelsOf(it).length > 0 || !!customOf(it);
+
+  function renderGroups() {
+    const root = $("groups"); root.innerHTML = "";
+    DATA.groups.forEach((g) => {
+      const sec = document.createElement("section"); sec.className = "group";
+      sec.innerHTML = '<h3 class="gt">' + esc(g.title) + "</h3>" + (g.desc ? '<p class="gd">' + mdInline(g.desc) + "</p>" : "");
+      g.items.forEach((it) => {
+        const sel = labelsOf(it);
+        const card = document.createElement("article");
+        card.className = "card " + (resolved(it) ? "done" : "unresolved"); card.dataset.id = it.id;
+        const type = it.type === "multi" ? "checkbox" : "radio";
+        card.innerHTML = '<h4><span class="num">#' + esc(it.id) + "</span> " + esc(it.title) +
+          (it.core ? ' <span class="tag core">핵심</span>' : "") +
+          ' <span class="tag ' + (it.type === "multi" ? "multi" : "") + '">' + (it.type === "multi" ? "복수 선택" : "택1") + "</span></h4>" +
+          (it.q ? '<p class="q">' + mdInline(it.q) + "</p>" : "") +
+          (it.context_md ? '<div class="ctx">' + miniMarkdown(it.context_md) + "</div>" : "") +
+          '<div class="opts">' + it.options.map((o) => {
+            const on = sel.includes(o.label);
+            return '<label class="opt' + (on ? " sel" : "") + '"><input type="' + type + '" name="q-' + esc(it.id) + '" value="' + esc(o.label) + '"' +
+              (on ? " checked" : "") + (allDecided ? " disabled" : "") + '><span><span class="l">' + esc(o.label) + "</span>" +
+              (o.recommended ? '<span class="rec">추천</span>' : "") + (o.desc ? '<div class="d">' + mdInline(o.desc) + "</div>" : "") + "</span></label>";
+          }).join("") + "</div>" +
+          (it.custom && !allDecided ? '<input class="custom" placeholder="' + (it.type === "multi" ? "추가 항목 직접 입력 (선택)" : "직접 입력 — 입력하면 선택과 함께 전달됩니다") + '" value="' + esc(customOf(it)) + '">' : "") +
+          (!allDecided ? '<textarea class="note" placeholder="메모 (선택)">' + esc((state[it.id] || {}).note || "") + "</textarea>" : "");
+        if (!allDecided) {
+          card.querySelectorAll(".opt input").forEach((inp) => inp.addEventListener("change", () => {
+            const st = state[it.id] = state[it.id] || {};
+            st.sel = it.type === "multi" ? [...card.querySelectorAll(".opt input:checked")].map((x) => x.value) : inp.value;
+            card.querySelectorAll(".opt").forEach((l) => l.classList.toggle("sel", l.querySelector("input").checked));
+            touch(card, it);
+          }));
+          const c = card.querySelector(".custom");
+          if (c) c.addEventListener("input", () => { (state[it.id] = state[it.id] || {}).custom = c.value; touch(card, it); });
+          card.querySelector(".note").addEventListener("input", (e) => { (state[it.id] = state[it.id] || {}).note = e.target.value; save(); refresh(); });
+        }
+        sec.appendChild(card);
+      });
+      root.appendChild(sec);
+    });
+    applyFilter(); refresh();
+  }
+  function touch(card, it) {
+    card.classList.toggle("done", resolved(it)); card.classList.toggle("unresolved", !resolved(it));
+    save(); refresh(); applyFilter();
+  }
+  function applyFilter() {
+    document.querySelectorAll("#groups .card").forEach((card) => {
+      const it = items.find((x) => x.id === card.dataset.id);
+      const show = filter === "all" || (filter === "core" && it.core) || (filter === "open" && !resolved(it));
+      card.classList.toggle("hidden", !show);
+    });
+    document.querySelectorAll("#groups .group").forEach((g) =>
+      g.classList.toggle("hidden", [...g.querySelectorAll(".card")].every((c) => c.classList.contains("hidden"))));
+  }
+  function valueOf(it) {
+    const labels = labelsOf(it);
+    const vals = labels.map((l) => { const o = it.options.find((x) => x.label === l); return o && o.value !== undefined ? o.value : l; });
+    const custom = customOf(it);
+    if (it.type === "multi") return vals;
+    if (vals.length) return vals[0];
+    return custom || null;
+  }
+  function result() {
+    const out = { runId: DATA.runId, decided_at: new Date().toISOString(), decisions: {}, notes: $("globalNote").value.trim() };
+    items.forEach((it) => {
+      if (!resolved(it)) return;
+      const d = { value: valueOf(it) };
+      if (customOf(it)) d.custom = customOf(it);
+      const n = ((state[it.id] || {}).note || "").trim(); if (n) d.note = n;
+      out.decisions[it.id] = d;
+    });
+    return out;
+  }
+  function prompt() {
+    const L = [DATA.promptHeader || ("[결정 확정] " + META.title)];
+    if (DATA.promptIntro) L.push(DATA.promptIntro);
+    L.push("");
+    items.forEach((it) => {
+      const v = labelsOf(it).slice(); if (customOf(it)) v.push("기타: " + customOf(it));
+      L.push("#" + it.id + " " + it.title + ": " + (v.length ? v.join(" / ") : "(미결정 — 추천안 또는 판단에 맡김)"));
+      const n = ((state[it.id] || {}).note || "").trim(); if (n) L.push("   메모: " + n);
+    });
+    const g = $("globalNote").value.trim(); if (g) L.push("", "추가 메모: " + g);
+    return L.join("\n");
+  }
+  function refresh() {
+    const done = items.filter(resolved).length;
+    $("bar").style.width = (items.length ? done / items.length * 100 : 0) + "%";
+    $("ptext").textContent = done + " / " + items.length + " 결정";
+    const coreLeft = items.filter((it) => it.core && !resolved(it));
+    const ok = coreLeft.length === 0;
+    ["copyPrompt", "copyJson", "downloadJson"].forEach((id) => { $(id).disabled = !ok; });
+    $("msg").textContent = ok
+      ? (done === items.length ? "모든 항목을 결정했습니다." : "핵심 항목 완료 · 미결정 " + (items.length - done) + "개는 추천안으로 처리됩니다.")
+      : "핵심 항목 " + coreLeft.length + "개 남음: " + coreLeft.map((i) => "#" + i.id).join(", ");
+    $("preview").textContent = prompt();
+  }
+  async function copy(text, label) {
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) { const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }
+    $("msg").textContent = label + " 복사 완료 — " + (label === "JSON" ? "터미널" : "Claude Code 채팅") + "에 붙여넣어 주세요.";
+  }
+  document.querySelectorAll("#toolbar button[data-f]").forEach((b) => b.addEventListener("click", () => {
+    filter = b.dataset.f;
+    document.querySelectorAll("#toolbar button[data-f]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    applyFilter();
+  }));
+  $("applyRec").addEventListener("click", () => {
+    items.forEach((it) => {
+      if (resolved(it)) return;
+      const recs = it.options.filter((o) => o.recommended).map((o) => o.label);
+      if (recs.length) (state[it.id] = state[it.id] || {}).sel = it.type === "multi" ? recs : recs[0];
+    });
+    save(); renderGroups();
+  });
+  $("reset").addEventListener("click", () => {
+    if (!confirm("모든 선택을 지울까요?")) return;
+    state = {}; $("globalNote").value = ""; save(); renderGroups();
+  });
+  $("copyPrompt").addEventListener("click", () => copy(prompt(), "프롬프트"));
+  $("copyJson").addEventListener("click", () => copy(JSON.stringify(result(), null, 2) + "\n---END---", "JSON"));
+  $("downloadJson").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(result(), null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "factory-decisions-" + DATA.runId + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+    $("msg").textContent = "다운로드했습니다: " + a.download + " — 터미널이 자동으로 감지합니다.";
+  });
+  $("globalNote").addEventListener("input", refresh);
+  const ACTIONS = DATA.actions || ["prompt", "json", "download"];
+  [["prompt", "copyPrompt"], ["json", "copyJson"], ["download", "downloadJson"]].forEach(([k, id]) => {
+    if (!ACTIONS.includes(k)) $(id).classList.add("hidden");
+  });
+  if (!ACTIONS.includes("prompt")) document.querySelector("details.preview").classList.add("hidden");
+  if (!allDecided) $("actionbar").classList.remove("hidden");
+  renderGroups();
+})();
+</script>
+</body>
+</html>

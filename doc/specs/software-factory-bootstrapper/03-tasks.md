@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 12:21
+**Last Updated:** 2026-10-13 12:22
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -22,8 +22,8 @@
 | Status | Count |
 |--------|-------|
 | ⏳ Pending | 11 |
-| 🔄 In Progress | 1 |
-| ✅ Completed | 16 |
+| 🔄 In Progress | 0 |
+| ✅ Completed | 17 |
 | **Total** | **28** |
 
 ---
@@ -1171,7 +1171,8 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 ## Phase 5: Documentation & Polish
 
 ### Task 5.1: 시드 README [MVP]
-**Status:** 🔄 in_progress
+**Status:** ✅ completed
+**Completed:** 2026-10-13 12:22
 **Started:** 2026-10-13 12:17
 **Priority:** medium
 **Depends On:** Task 2.11
@@ -1199,6 +1200,11 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 
 **Files to Modify:**
 - `README.md`
+
+**Completion Summary:**
+- README.md(한국어) 10개 절: 개념, 요구사항, 빠른 시작, 결정 콘솔, 생성물 구조, 모델 바꾸기, 비용·보안, 업그레이드 정책, 시드 개발, 라이선스
+- 빠른 시작 경로는 Task 4.1 E2E가 같은 흐름으로 재현한다
+- 사람용 HTML: doc/README.html(시드 console 빌더, 오프라인)
 
 ---
 
