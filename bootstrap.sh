@@ -64,7 +64,7 @@ ensure_venv() {
     || die "Python 3.10 이상이 필요합니다 (현재: $("$base" --version 2>&1))."
   say "  Python 가상환경을 준비합니다 (.venv)…"
   if command -v uv >/dev/null 2>&1; then
-    uv venv -q "$VENV" && uv pip install -q --python "$PY" -r "$SEED/requirements.txt"
+    uv venv -q --python "$base" "$VENV" && uv pip install -q --python "$PY" -r "$SEED/requirements.txt"
   else
     "$base" -m venv "$VENV" && "$PY" -m pip install -q -r "$SEED/requirements.txt"
   fi
@@ -95,7 +95,8 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
-trap 'exit 130' INT TERM
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 say "factory-format 부트스트랩 (runId: $RUN_ID)"
 
@@ -137,7 +138,11 @@ set +e; fb "${args[@]}"; CHECK_CODE=$?; set -e
 step 8 "마무리"
 answer="Y"
 if [ "$YES" != 1 ]; then
-  read -r -p "  git init 후 첫 커밋을 만들까요? [Y/n] " answer || answer="Y"
+  if [ -t 0 ]; then
+    read -r -p "  git init 후 첫 커밋을 만들까요? [Y/n] " answer || answer="N"
+  else
+    answer="N"  # 비대화형(파이프 입력)에서는 --yes 없이 커밋하지 않는다
+  fi
 fi
 case "${answer:-Y}" in
   [Nn]*) say "  git 초기화를 건너뜁니다." ;;

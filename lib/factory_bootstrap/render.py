@@ -95,6 +95,8 @@ def render_tree(cfg: dict, staging: pathlib.Path, factory_path: str, run_id: str
         for out_rel, extra in _expand(out_rel_base, base_ctx):
             ctx = {**base_ctx, **extra}
             dst = staging / out_rel
+            if not dst.resolve().is_relative_to(staging.resolve()):  # 경로 토큰으로 staging 밖에 쓰지 않게(리뷰 #12)
+                raise BootstrapError(f"렌더 경로가 staging 밖입니다: {out_rel}")
             if is_tpl:
                 raw = src.read_text(encoding="utf-8")
                 m = WHEN_RE.match(raw)
@@ -155,7 +157,12 @@ def copy_history(wd: pathlib.Path, staging: pathlib.Path) -> None:
 
 def stage(run_id: str, templates: pathlib.Path = TEMPLATES) -> pathlib.Path:
     wd = work_dir(run_id)
+    from .compose import validate_semantics
+    from .common import validate
+
     cfg = read_yaml(wd / "factory.yaml")
+    validate(cfg, "factory")  # 사람이 고친 factory.yaml도 렌더 전에 다시 검증한다
+    validate_semantics(cfg)
     intake = read_json(wd / "intake.json")
     staging = wd / "staging"
     analyses = {p.stem: read_json(p) for p in sorted((wd / "analysis").glob("*.json"))} if (wd / "analysis").is_dir() else {}
@@ -184,7 +191,7 @@ def move(run_id: str) -> pathlib.Path:
     return target
 
 
-RUNTIME_PACKAGES = ["PyYAML>=6.0", "jsonschema>=4.20"]
+RUNTIME_PACKAGES = ["PyYAML>=6.0", "jsonschema>=4.20", "tomli>=2.0; python_version < '3.11'"]
 
 
 def create_runtime_venv(target: pathlib.Path) -> bool:

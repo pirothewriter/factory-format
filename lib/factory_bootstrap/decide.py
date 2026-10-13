@@ -283,29 +283,45 @@ def downloads_dir() -> pathlib.Path:
     return pathlib.Path(os.environ.get("FACTORY_DOWNLOADS_DIR", pathlib.Path.home() / "Downloads"))
 
 
-def find_download(run_id: str, since: float) -> pathlib.Path | None:
+def find_download(run_id: str, since: float, tried: set | None = None) -> pathlib.Path | None:
+    """다운로드 폴더의 결정 파일 중 아직 시도하지 않은 (경로, mtime, 크기) 조합을 찾는다.
+
+    시각 기준을 옮기지 않고 시도 이력으로 거르므로, 빈 placeholder → rename 방식(Firefox)도 놓치지 않는다(리뷰 #13).
+    중복 이름('name (1).json')도 포함한다."""
     d = downloads_dir()
     if not d.is_dir():
         return None
-    # 브라우저가 중복 이름을 'name (1).json' 으로 바꾸는 경우까지 포함, 가장 최근 것
-    cands = [p for p in d.glob(f"factory-decisions-{run_id}*.json") if p.stat().st_mtime >= since - 1]
-    return max(cands, key=lambda p: p.stat().st_mtime) if cands else None
+    cands = []
+    for p in d.glob(f"factory-decisions-{run_id}*.json"):
+        try:
+            st = p.stat()
+        except FileNotFoundError:
+            continue
+        key = (str(p), st.st_mtime, st.st_size)
+        if st.st_size == 0 or st.st_mtime < since - 1 or (tried is not None and key in tried):
+            continue
+        cands.append((st.st_mtime, p, key))
+    if not cands:
+        return None
+    _, p, key = max(cands)
+    if tried is not None:
+        tried.add(key)
+    return p
 
 
 def wait_for_result(run_id: str, *, stdin=None, poll: float = 1.0, max_wait: float | None = None) -> dict:
     """터미널 붙여넣기(---END--- 또는 EOF)와 다운로드 폴더 감시 중 먼저 도착한 쪽."""
     stdin = stdin or sys.stdin
-    since, buf, stdin_open = time.time(), [], True
+    since, buf, stdin_open, tried = time.time(), [], True, set()
     while True:
-        p = find_download(run_id, since)
+        p = find_download(run_id, since, tried)
         if p:
             try:
                 data = parse_result(p.read_text(encoding="utf-8"), run_id)
                 print(f"  ✓ {p} 수신")
                 return data
-            except BootstrapError as e:
+            except (BootstrapError, OSError) as e:
                 print(f"  ⚠ {p.name}: {e} — 다시 기다립니다.")
-                since = time.time() + 1
         if stdin_open:
             try:
                 ready = select.select([stdin], [], [], poll)[0]

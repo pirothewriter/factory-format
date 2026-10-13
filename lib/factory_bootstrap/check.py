@@ -198,8 +198,11 @@ def install_hint(unit: dict) -> str | None:
     if lang == "python" and pm == "uv" and not (path / ".venv").exists():
         return "uv sync"
     if lang == "python" and pm == "poetry":
-        r = subprocess.run(["poetry", "env", "info", "-p"], cwd=path, capture_output=True, text=True) \
-            if _which("poetry") else None
+        try:
+            r = subprocess.run(["poetry", "env", "info", "-p"], cwd=path, capture_output=True, text=True,
+                               timeout=30) if _which("poetry") else None
+        except subprocess.TimeoutExpired:
+            r = None
         if not r or r.returncode != 0:
             return "poetry install"
     return None
@@ -221,15 +224,34 @@ def _confirm(prompt: str, yes: bool) -> bool:
     return ans in ("", "y", "yes", "예", "ㅇ")
 
 
+def _shell() -> str | None:
+    """CI 명령은 대개 bash 문법이므로 bash가 있으면 bash로 실행한다(Linux의 /bin/sh=dash 대비)."""
+    import shutil
+
+    return shutil.which("bash")
+
+
 def run_cmd(cmd: str, cwd: str, timeout: int) -> dict:
+    """명령 실행. 타임아웃이면 프로세스 그룹 전체를 종료한다(watch 모드 테스트·dev 서버 잔존 방지, 리뷰 #8)."""
+    import signal
+
     t0 = dt.datetime.now()
     try:
-        r = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, timeout=timeout)
-        code, out = r.returncode, (r.stdout + r.stderr)
-    except subprocess.TimeoutExpired as e:
-        code, out = 124, f"타임아웃({timeout}s)\n{(e.stdout or b'')!s}"
+        proc = subprocess.Popen(cmd, shell=True, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                executable=_shell(), start_new_session=True)
     except OSError as e:
-        code, out = 127, str(e)
+        return {"cmd": cmd, "cwd": cwd, "code": 127, "seconds": 0.0, "tail": str(e)}
+    try:
+        raw, _ = proc.communicate(timeout=timeout)
+        code = proc.returncode
+        out = raw.decode(errors="replace")
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        raw, _ = proc.communicate()
+        code, out = 124, f"타임아웃({timeout}s) — 프로세스 그룹을 종료했습니다\n" + (raw or b"").decode(errors="replace")
     secs = (dt.datetime.now() - t0).total_seconds()
     return {"cmd": cmd, "cwd": cwd, "code": code, "seconds": round(secs, 1),
             "tail": "\n".join(out.strip().splitlines()[-TAIL_LINES:])}

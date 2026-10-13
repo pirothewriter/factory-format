@@ -27,8 +27,11 @@ REQUIRED_IDS = ("hero", "toc", "doc", "decide", "groups", "actionbar", "copyProm
 
 
 def guard(text: str) -> str:
-    """<script> 블록 안에 넣을 텍스트의 닫는 태그 이스케이프(브라우저에서 unguard)."""
-    return re.sub(r"</(script)", r"<\\/\1", text, flags=re.I)
+    """<script> 블록 안에 넣을 텍스트 이스케이프(브라우저에서 unguard).
+
+    `</script` 뿐 아니라 `<!--` 도 막는다 — `<!--<script` 가 있으면 파서가 double-escaped 상태가 되어
+    실제 닫는 태그를 놓친다(리뷰 #15)."""
+    return re.sub(r"</(script)", r"<\\/\1", text, flags=re.I).replace("<!--", "<\\!--")
 
 
 def check_console_data(data: dict) -> None:
@@ -87,7 +90,7 @@ def build(*, mode: str, out: pathlib.Path, title: str, body_md: str = "", data: 
     if missing:
         raise BootstrapError(f"템플릿에 필수 element id 없음: {missing}")
     meta = {"title": title, "generated": dt.datetime.now().strftime("%Y-%m-%d %H:%M"), **(meta or {})}
-    to_json = lambda x: guard(json.dumps(x, ensure_ascii=False))  # noqa: E731
+    to_json = lambda x: json.dumps(x, ensure_ascii=False).replace("<", "\\u003c")  # noqa: E731 — JSON 안의 < 전부 무력화
     page = tpl.replace("__TITLE__", html.escape(title[:60]), 1)
     page = page.replace("/*__META__*/", to_json(meta), 1)
     page = page.replace("/*__DATA__*/", to_json(data), 1)
