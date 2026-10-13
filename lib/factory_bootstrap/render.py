@@ -1,0 +1,190 @@
+"""[6] render: templates/factory + factory.yaml → .work/<runId>/staging → 팩토리 경로
+
+템플릿 규칙
+- `*.j2`  : Jinja2(StrictUndefined) 렌더 후 확장자 제거. 변수 누락 시 즉시 실패
+- 그 외   : 그대로 복사 (bin/* 는 실행 권한)
+- 경로 토큰: `__role__`(roster), `__unit__`(units), `__rule__`(rules), `__skill__`(skills) 는 항목마다 파일 1개
+- 조건부  : .j2 첫 줄 `{# when: <jinja 식> #}` 이 거짓이면 생성하지 않음
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import os
+import pathlib
+import re
+import shutil
+import stat
+import sys
+
+import jinja2
+
+from . import __version__
+from .common import SCHEMAS, CONSOLE, TEMPLATES, BootstrapError, read_json, read_yaml, work_dir
+
+WHEN_RE = re.compile(r"^\{#\s*when:\s*(.+?)\s*#\}\s*\n")
+TOKENS = {"__role__": ("roster", "role", "role"), "__unit__": ("units", "unit", "id"),
+          "__rule__": ("rules", "rule", "id"), "__skill__": ("skills", "skill", "id")}
+# 팩토리 bin/* 이 재사용하는 시드 모듈 (→ <factory>/.factory/lib/factory_bootstrap/)
+RUNTIME_MODULES = ["common.py", "compose.py", "console.py", "models.py"]
+HISTORY_FILES = ["intake.json", "manifest.json", "units.json", "proposal.json", "decisions.json",
+                 "decisions-console.json", "usage.jsonl", "env.json"]
+
+
+def model_id(alias: str, pins: dict) -> str:
+    return pins.get(alias, alias)
+
+
+def make_env(root: pathlib.Path) -> jinja2.Environment:
+    env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(root)), undefined=jinja2.StrictUndefined,
+                             keep_trailing_newline=True, autoescape=False, trim_blocks=True, lstrip_blocks=True)
+    env.filters["model_id"] = lambda alias, pins: model_id(alias, pins)
+    env.filters["yesno"] = lambda b: "예" if b else "아니오"
+    return env
+
+
+def context(cfg: dict, factory_path: str, run_id: str) -> dict:
+    roles = {r["role"]: {**r, **cfg["models"]["roles"].get(r["role"], {})} for r in cfg.get("roster", [])}
+    return {
+        **cfg,
+        "cfg": cfg,
+        "factory_path": factory_path,
+        "run_id": run_id,
+        "seed_version": __version__,
+        "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "roles": roles,
+        "units_by_id": {u["id"]: u for u in cfg["units"]},
+        "enabled_loops": [k for k, v in cfg["loops"].items() if v["enabled"]],
+    }
+
+
+def _expand(rel: str, ctx: dict) -> list[tuple[str, dict]]:
+    """경로 토큰 펼치기 → [(출력 상대경로, 추가 컨텍스트)]."""
+    for tok, (coll, var, key) in TOKENS.items():
+        if tok in rel:
+            items = ctx.get(coll) or []
+            out = []
+            for it in items:
+                extra = {var: ctx["roles"][it["role"]] if var == "role" else it}
+                for sub_rel, sub_ctx in _expand(rel.replace(tok, str(it[key])), {**ctx, **extra}):
+                    out.append((sub_rel, {**extra, **sub_ctx}))
+            return out
+    return [(rel, {})]
+
+
+def render_tree(cfg: dict, staging: pathlib.Path, factory_path: str, run_id: str,
+                templates: pathlib.Path = TEMPLATES) -> list[str]:
+    if staging.exists():
+        shutil.rmtree(staging)
+    staging.mkdir(parents=True)
+    env = make_env(templates)
+    base_ctx = context(cfg, factory_path, run_id)
+    written = []
+    for src in sorted(p for p in templates.rglob("*") if p.is_file()):
+        rel = src.relative_to(templates).as_posix()
+        if rel.endswith((".DS_Store",)) or "/__pycache__/" in rel:
+            continue
+        is_tpl = rel.endswith(".j2")
+        out_rel_base = rel[:-3] if is_tpl else rel
+        for out_rel, extra in _expand(out_rel_base, base_ctx):
+            ctx = {**base_ctx, **extra}
+            dst = staging / out_rel
+            if is_tpl:
+                raw = src.read_text(encoding="utf-8")
+                m = WHEN_RE.match(raw)
+                if m:
+                    try:
+                        ok = env.compile_expression(m.group(1), undefined_to_none=False)(**ctx)
+                    except jinja2.exceptions.UndefinedError as e:
+                        raise BootstrapError(f"{rel}: when 조건 오류: {e}") from None
+                    if not ok:
+                        continue
+                    raw = raw[m.end():]
+                try:
+                    text = env.from_string(raw).render(**ctx)
+                except jinja2.exceptions.UndefinedError as e:
+                    raise BootstrapError(f"템플릿 렌더 실패 ({rel} → {out_rel}): {e}") from None
+                except jinja2.exceptions.TemplateSyntaxError as e:
+                    raise BootstrapError(f"템플릿 문법 오류 ({rel}:{e.lineno}): {e.message}") from None
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_text(text, encoding="utf-8")
+            else:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+            if out_rel.startswith("bin/"):
+                dst.chmod(dst.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+            written.append(out_rel)
+    return written
+
+
+def install_runtime(staging: pathlib.Path) -> None:
+    """bin/* 이 쓰는 시드 모듈·스키마·콘솔 템플릿을 <factory>/.factory/ 에 복사."""
+    seed_lib = pathlib.Path(__file__).resolve().parent
+    lib = staging / ".factory" / "lib" / "factory_bootstrap"
+    lib.mkdir(parents=True, exist_ok=True)
+    (lib / "__init__.py").write_text(
+        f'"""factory-format 런타임 사본 (seed {__version__}). 시드 sentinel 아님."""\n'
+        f'__version__ = "{__version__}"\nSEED_SENTINEL = False\n', encoding="utf-8")
+    for m in RUNTIME_MODULES:
+        shutil.copy2(seed_lib / m, lib / m)
+    shutil.copytree(SCHEMAS, staging / ".factory" / "schemas", dirs_exist_ok=True)
+    shutil.copytree(CONSOLE, staging / ".factory" / "console", dirs_exist_ok=True)
+
+
+def copy_history(wd: pathlib.Path, staging: pathlib.Path) -> None:
+    hist = staging / "doc" / "bootstrap"
+    hist.mkdir(parents=True, exist_ok=True)
+    for name in HISTORY_FILES:
+        if (wd / name).exists():
+            shutil.copy2(wd / name, hist / name)
+    if (wd / "analysis").is_dir():
+        shutil.copytree(wd / "analysis", hist / "analysis", dirs_exist_ok=True)
+    reports = staging / "doc" / "reports"
+    reports.mkdir(parents=True, exist_ok=True)
+    for name in ("bootstrap-decisions.html", "analysis-report.html"):
+        if (wd / name).exists():
+            shutil.copy2(wd / name, reports / name)
+
+
+def stage(run_id: str, templates: pathlib.Path = TEMPLATES) -> pathlib.Path:
+    wd = work_dir(run_id)
+    cfg = read_yaml(wd / "factory.yaml")
+    intake = read_json(wd / "intake.json")
+    staging = wd / "staging"
+    written = render_tree(cfg, staging, intake["factory_path"], run_id, templates)
+    install_runtime(staging)
+    copy_history(wd, staging)
+    shutil.copy2(wd / "factory.yaml", staging / "factory.yaml")  # 주석 헤더 포함 원본
+    print(f"  ✓ {len(written)}개 파일 렌더 (Claude{' + Codex' if cfg['harness']['codex'] else ''} 하네스) → staging",
+          file=sys.stderr)
+    return staging
+
+
+def move(run_id: str) -> pathlib.Path:
+    wd = work_dir(run_id)
+    staging = wd / "staging"
+    target = pathlib.Path(read_json(wd / "intake.json")["factory_path"])
+    if not staging.is_dir():
+        raise BootstrapError("staging이 없습니다 (render --stage를 먼저 실행)")
+    if target.exists():
+        raise BootstrapError(f"팩토리 경로가 그 사이에 생겼습니다: {target} (덮어쓰지 않습니다)")
+    try:
+        os.rename(staging, target)
+    except OSError:  # 다른 파일시스템
+        shutil.copytree(staging, target, symlinks=True)
+        shutil.rmtree(staging)
+    return target
+
+
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="render")
+    ap.add_argument("--run", required=True)
+    g = ap.add_mutually_exclusive_group(required=True)
+    g.add_argument("--stage", action="store_true")
+    g.add_argument("--move", action="store_true")
+    a = ap.parse_args(argv)
+    if a.stage:
+        stage(a.run)
+    else:
+        print(move(a.run))  # stdout은 경로만 (bootstrap.sh가 캡처)
+    return 0

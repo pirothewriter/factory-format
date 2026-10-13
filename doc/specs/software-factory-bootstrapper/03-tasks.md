@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 12:01
+**Last Updated:** 2026-10-13 12:03
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -21,9 +21,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 19 |
+| ⏳ Pending | 18 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 9 |
+| ✅ Completed | 10 |
 | **Total** | **28** |
 
 ---
@@ -526,7 +526,9 @@ artifacts: { publish_option: <결정> }
 ---
 
 ### Task 2.6: render 엔진 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-13 12:03
+**Started:** 2026-10-13 12:01
 **Priority:** high
 **Depends On:** Task 2.5
 
@@ -558,6 +560,15 @@ Jinja2 기반 렌더러를 만듭니다.
 
 **Files to Modify:**
 - `lib/factory_bootstrap/render.py`, `tests/unit/test_render.py`
+
+**Completion Summary:**
+- render.py: Jinja2(StrictUndefined, trim_blocks)를 쓴다
+  - 템플릿 규칙: `.j2`는 렌더 후 확장자 제거, 그 외는 그대로 복사
+  - 경로 토큰 `__role__`/`__unit__`/`__rule__`/`__skill__` 펼치기, 첫 줄 `{# when: 식 #}` 조건부 생성, bin/* 실행 권한
+  - filter `model_id`(pins 해석)
+- **사양 대비 변경:** bin/* 런타임은 `bin/_factory_lib.py` 대신 시드 모듈(common/compose/console/models)·스키마·콘솔 템플릿을 `<factory>/.factory/`에 복사해 재사용한다(코드 중복 제거). SEED_SENTINEL=False
+- staging에 부트스트랩 이력(doc/bootstrap: intake·manifest·units·analysis·proposal·decisions·usage)과 HTML(doc/reports)을 복사한다. --move는 대상 경로가 생겼으면 중단하고, 다른 파일시스템이면 copy 후 삭제한다. stdout에는 경로만 출력한다
+- tests/unit/test_render.py 7건 (런타임 사본 단독 import 검증 포함)
 
 ---
 
