@@ -10,15 +10,15 @@
 
 | Status | Count |
 |--------|-------|
-| Completed | 17 (MVP 전부) |
+| Completed | 28 (전부) |
 | In Progress | 0 |
-| Pending | 11 (P2 8 · P3 3) |
+| Pending | 0 |
 
 | 마일스톤 | 진행 |
 |---|---|
 | MVP (사양서 Phase 1) | ✅ 17 / 17 |
-| P2 (전체 결정 범위) | ⏳ 0 / 8 |
-| P3 (품질 보증) | ⏳ 0 / 3 |
+| P2 (전체 결정 범위) | ✅ 8 / 8 |
+| P3 (품질 보증) | ✅ 3 / 3 |
 
 ## Session Log
 
@@ -113,10 +113,33 @@
 - 공식 문서(docs.typesafe.ai/api)로 형식을 확정하고 `typesafe` provider·어댑터를 추가했다
 - `bin/judge` 실측 결과: task-done pass 0.88 / fail 0.94, intake-risk high 0.96, 0.2~0.26초. Haiku 폴백은 4~6초였다
 
+### Session 3 — 2026-10-13 (P2 · P3)
+
+**완료:** 3.1 JVM 감지 · 3.2 Codex 듀얼 하네스 · 3.3 나머지 loop skill · 3.4 bin/xreview · 3.5 bin/factory-sync · 3.6 리포트 HTML · 3.7 옵션 렌더 · 5.2 사양서 동기화 · 4.2 fixture 4종 E2E · 4.3 judge 회귀 · 4.4 CI (테스트 230 + E2E 4종)
+
+**실측으로 바꾼 설계 — 판단 전용 모델과 LLM의 질문별 분업**
+
+| 질문 | Jev 직결 | Haiku | 최종 배정 |
+|---|---|---|---|
+| intake-type | 100% · 0.24s | 100% · 4.5s | Jev |
+| intake-risk | 82% · 0.29s | 64% · 6.3s | Jev |
+| task-done | 92% · 0.23s | 92% · 5.1s | Jev |
+| scope-drift | 100% · 0.23s | 100% · 4.8s | Jev |
+| review-needed | 45% · 0.28s | 91% · 5.5s | **Haiku (judge.routes)** |
+
+- 모든 구성에서 확신 오판은 0건이었다. 틀린 사례는 모두 상위로 escalate했다
+- Jev의 yes/no(noul)는 이진이라 근거 없는 입력에도 확신한다 → choice{yes, no, unclear}로 보내 해결했다
+- 결과적으로 판정 5종 중 4종은 Jev(약 0.25초, 거의 무료), 1종은 Haiku로 처리한다. 사용자가 처음 요청한 "판단 전용 모델로 속도·비용을 잡는" 구성을 실측 근거로 완성했다
+
+**병렬화:** 3.1·3.4·4.2와 feedback skill 이식은 서브에이전트가 맡았다. lead는 3.2·3.3·3.5·3.6·3.7·4.3·4.4·5.2를 직접 구현하고, 검토·커밋·상태 갱신을 맡았다
+
 ## Known Issues
 
 - ~~Jev 요청/응답 형식 미확정~~ → 해결. TypeSafe 직결 어댑터를 추가했고 실측했다(아래 Session 2). OpenRouter 경유 경로는 여전히 실측하지 않았다(chat 호환으로 추정)
-- **gh·codex 미설치 환경**이라 draft PR 자동화와 Codex 교차 리뷰는 검증하지 못했다(둘 다 P2)
+- **gh·codex 미설치 환경**이라 draft PR 자동화와 Codex 교차 리뷰(bin/xreview)는 가짜 스크립트로만 검증했다
+- GitHub Actions 워크플로는 원격 저장소가 없어 실제로 실행해 보지 못했다
+- Maven 모듈 verify 명령에 -am이 없다(형제 모듈 의존이 install되지 않았으면 실패할 수 있다)
+- OpenRouter 경유 Jev 경로는 형식을 실측하지 못했다(직결 경로를 권장한다)
 - DoD의 verify는 원본 레포에서 실행된다(실행 전 확인). 빌드 산출물이나 `node_modules` 가 생길 수 있다
 - 모노레포에서 한 unit으로 `bin/wt remove` 를 하면 같은 worktree를 쓰는 다른 unit 공간도 지워진다(merge 확인 후라 안전하고 stderr로 안내한다)
 - 생성된 팩토리 안에서 실제 `claude` 세션으로 loop(plan → execute → verify)를 끝까지 돌려 보는 검증은 아직 하지 않았다
@@ -124,6 +147,7 @@
 ## Next Steps
 
 - [x] 독립 코드 리뷰 결과 반영 (17건)
-- [ ] P2: 3.1 JVM 감지 → 3.2 Codex 듀얼 하네스 → 3.3 나머지 loop skill(intake·pr·feedback) → 3.4 xreview/어댑터 → 3.5 factory-sync → 3.6 리포트 HTML → 3.7 옵션 렌더 → 5.2 사양서 동기화
-- [ ] P3: 4.2 fixture 4종 E2E, 4.3 promptfoo judge 회귀, 4.4 CI
+- [x] P2 전체 (8건)
+- [x] P3 전체 (3건)
+- [ ] 원격 저장소 생성·push 후 GitHub Actions 실행 확인 (🚧 사용자 승인 필요)
 - [ ] 생성된 팩토리에서 실제 `claude` 로 작은 기능 하나를 plan → verify까지 돌려 보는 수동 검증

@@ -28,13 +28,20 @@ cd <생성한-팩토리-경로> && claude
   | 사람 | 사용자 | 같은 실패 3회 |
 
 - **역할별 모델** — lead는 Opus(`opusplan`), 구현은 Sonnet, 탐색·문서는 Haiku, 판정은 Jev처럼 단계마다 다른 모델을 씁니다. 모두 `factory.yaml` 한 곳에서 바꿉니다
+- **질문별 판정 라우팅** — 판단 전용 모델이 약한 질문(다단계 정책 판단)은 `judge.routes` 로 LLM에 보냅니다. 실측 기준선은 `tests/judge/README.md`
+
+  | 질문 | 판정자 | 일치율 | 시간 |
+  |---|---|---|---|
+  | 분류·완료·범위 이탈 | Jev | 82~100% | 약 0.25초 |
+  | 리뷰 수준 | Haiku | 91% | 약 5초 |
+  | (공통) | | 확신 오판 0 | |
 
 ## 2. 요구사항
 
 | 구분 | 항목 |
 |---|---|
 | 필수 | bash, [Claude Code CLI](https://code.claude.com) (헤드리스 플래그 지원 버전 — `bootstrap.sh` 가 기능 감지로 확인), Python 3.10+, git, jq |
-| 선택 | `OPENROUTER_API_KEY` (Jev 판정), `gh` (draft PR 자동 생성), Codex CLI (교차 리뷰·Codex 하네스), Ollama (로컬 판정 provider) |
+| 선택 | `TYPESAFE_API_KEY` (Jev 직결 판정, 권장) 또는 `OPENROUTER_API_KEY` (OpenRouter 경유), `gh` (draft PR 자동 생성), Codex CLI (교차 리뷰·Codex 하네스), Ollama (로컬 판정 provider) |
 
 Python 의존성(PyYAML·Jinja2·jsonschema)은 첫 실행 때 `.venv` 에 자동 설치됩니다(`uv` 가 있으면 `uv` 사용).
 
@@ -46,7 +53,7 @@ Python 의존성(PyYAML·Jinja2·jsonschema)은 첫 실행 때 `.venv` 에 자�
 
 1. **환경 확인** — 필수 도구와 선택 도구를 감지합니다
 2. **프로젝트 정보** — 이름, 목적 한 줄, 대상 레포 경로(여러 개·모노레포 가능), 팩토리를 만들 경로(직접 입력, 이미 있으면 거부)
-3. **스캔** — TS/JS(npm·pnpm·yarn·bun), Python(uv·poetry·pip)의 스택·verify 명령·모노레포·CI를 LLM 없이 감지합니다
+3. **스캔** — TS/JS(npm·pnpm·yarn·bun), Python(uv·poetry·pip), JVM(Gradle·Maven, 멀티 프로젝트)의 스택·verify 명령·모노레포·CI를 LLM 없이 감지합니다(그 밖의 스택은 LLM 분석)
 4. **분석** — `claude -p` (Sonnet, 읽기 전용 도구)로 레이어·경계·계약·위험 경로를 분석하고 역할 구성을 제안합니다
 5. **결정** — 브라우저로 **결정 콘솔 HTML**이 열립니다(아래 4절)
 6. **생성** — `factory.yaml` 을 확정하고 팩토리를 렌더합니다
@@ -121,7 +128,13 @@ Python 의존성(PyYAML·Jinja2·jsonschema)은 첫 실행 때 `.venv` 에 자�
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest -q                 # 단위·통합 + E2E (FACTORY_SKIP_E2E=1 로 E2E 생략)
-tests/e2e/bootstrap_e2e.sh                    # fixture로 bootstrap 전체 흐름 (LLM·네트워크 없음)
+tests/e2e/bootstrap_e2e.sh                    # fixture 4종으로 bootstrap 전체 흐름 (LLM·네트워크 없음)
+.venv/bin/python tests/judge/run_regression.py  # judge 판정 회귀 (API 키 필요)
+```
+
+CI: `.github/workflows/ci.yml` — ubuntu·macOS에서 pytest와 E2E, 수동 실행(workflow_dispatch)으로 judge 회귀를 돌립니다.
+
+```
 ```
 
 | 경로 | 내용 |

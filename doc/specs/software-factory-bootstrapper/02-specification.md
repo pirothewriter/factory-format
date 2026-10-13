@@ -1,6 +1,6 @@
 # Software Factory Bootstrapper (factory-format)
 
-**Status:** Implemented (MVP + P2)
+**Status:** Implemented (MVP + P2 + P3)
 **Author:** Claude Code
 **Date:** 2026-10-13
 **Branch:** preflight/software-factory-bootstrapper
@@ -762,4 +762,17 @@ $ git clone <factory-format> && cd factory-format && ./bootstrap.sh
   - feedback-resolve는 즉시 수정을 `03-tasks.md` 의 `Phase F / Task F.N` 으로 등록합니다
   - 활성 loop의 skill 누락은 구조 오류로 처리합니다
   - Maven 모듈 명령에는 `-am` 을 넣지 않았습니다(알려진 한계)
+
+### 2026-10-13 — P3 구현 반영 (실측 기반 판정 라우팅)
+- **Changes:** §9 `bin/judge`, §5 factory.yaml `judge.routes`, Testing Strategy(judge 회귀), CI
+- **New Requirements:**
+  - `judge.routes`: 질문 id별로 provider를 라우팅합니다. 기본값은 `review-needed → claude/haiku`입니다
+    - 회귀 실측: 다단계 정책 판단은 Jev 45% / Haiku 100%였습니다
+  - Jev에서는 yes/no 질문을 `choice{yes, no, unclear}` 로 보냅니다
+    - noul은 이진이라 '판단 불가'를 표현하지 못해 근거 없는 입력에서 확신 오판이 났습니다
+  - judge 회귀는 promptfoo 대신 자체 실행기 `tests/judge/run_regression.py` 를 씁니다(사양의 "promptfoo 등" 범위)
+    - 이유: TypeSafe provider가 없고, `bin/judge` 실경로를 그대로 검증해야 합니다
+    - 게이트: 일치율 80% 미만 또는 확신 오판 1건 이상
+  - 기준선(routed): 전 질문 통과, 확신 오판 0. Jev 판정 약 0.25초, Haiku 약 5초
+  - CI: GitHub Actions(ubuntu·macOS)로 pytest와 fixture 4종 E2E를 돌리고, 수동 judge 회귀 job을 둡니다
 
