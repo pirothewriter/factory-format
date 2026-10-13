@@ -21,9 +21,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 6 |
-| 🔄 In Progress | 1 |
-| ✅ Completed | 21 |
+| ⏳ Pending | 4 |
+| 🔄 In Progress | 2 |
+| ✅ Completed | 22 |
 | **Total** | **28** |
 
 ---
@@ -1052,7 +1052,8 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 ---
 
 ### Task 3.6: 사람용 리포트 HTML [P2]
-**Status:** ⏳ pending
+**Status:** 🔄 in_progress
+**Started:** 2026-10-13 13:27
 **Priority:** medium
 **Depends On:** Task 2.3, Task 2.11
 
@@ -1080,7 +1081,9 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 ---
 
 ### Task 3.7: 옵션 렌더 — 로그 hook·Artifact·MCP·Agent Teams [P2]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-13 13:27
+**Started:** 2026-10-13 13:27
 **Priority:** low
 **Depends On:** Task 2.7
 
@@ -1100,6 +1103,13 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 
 **Files to Modify:**
 - `templates/factory/.claude/settings.json.j2`, `templates/factory/CLAUDE.md.j2`, `templates/factory/.mcp.json.example.j2`, `tests/unit/test_render.py`
+
+**Completion Summary:**
+- logging.hooks=true면 settings에 SubagentStop 비차단 async command hook(`bin/run-log subagent_stop -`, stdin JSON)을 넣는다. 기본은 off(OQ5)
+- execution.unit=agent-teams면 env CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1과 teammateMode "in-process"를 넣는다(시드 오타 in-progress 수정). 기본은 subagent
+- .mcp.json.example.j2: 선택한 MCP(zent·context7·playwright 카탈로그)만 넣고, CLAUDE.md에 활성화 방법을 안내한다
+- artifacts.publish_option 지침은 Task 2.7에서 이미 렌더하므로 테스트로 확인만 했다
+- tests: test_templates.py 옵션 on/off 스냅샷 1건
 
 ---
 

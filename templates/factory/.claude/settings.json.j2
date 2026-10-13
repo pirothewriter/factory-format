@@ -4,8 +4,21 @@
     "ANTHROPIC_DEFAULT_OPUS_MODEL": {{ models.pins.opus | tojson }},
     "ANTHROPIC_DEFAULT_SONNET_MODEL": {{ models.pins.sonnet | tojson }},
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": {{ models.pins.haiku | tojson }},
+{% if execution.unit == "agent-teams" %}
+    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
+{% endif %}
     "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
   },
+{% if execution.unit == "agent-teams" %}
+  "teammateMode": "in-process",
+{% endif %}
+{% if logging.hooks %}
+  "hooks": {
+    "SubagentStop": [
+      {"hooks": [{"type": "command", "async": true, "command": "bin/run-log subagent_stop -"}]}
+    ]
+  },
+{% endif %}
   "permissions": {
     "allow": [
       "Read",

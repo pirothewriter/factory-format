@@ -1,0 +1,14 @@
+{
+  "_comment": "선택 MCP 서버 예시입니다. 쓰려면 .mcp.json 으로 복사하고 .claude/settings.local.json 의 enabledMcpjsonServers 에 이름을 넣으세요.",
+  "mcpServers": {
+{% set catalog = {
+  "zent": {"command": "zent", "args": ["mcp"], "env": {"ZENT_INDEX_ROOT": unit_repos[0]}},
+  "context7": {"command": "npx", "args": ["-y", "@upstash/context7-mcp"]},
+  "playwright": {"command": "npx", "args": ["-y", "@playwright/mcp"]}
+} %}
+{% for name in mcp.optional if name in catalog %}
+    {{ name | tojson }}: {{ catalog[name] | tojson }}{% if not loop.last %},{% endif %}
+
+{% endfor %}
+  }
+}

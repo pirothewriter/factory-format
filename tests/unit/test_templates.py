@@ -229,3 +229,28 @@ def test_p2_loop_skills_render(tmp_path, factory_sample):
     render.render_tree(factory_sample, out2, str(out2), "r1", analyses={})
     assert "꺼져 있다" in (out2 / ".claude/skills/pr/SKILL.md").read_text()
     assert "⏸" not in (out2 / ".claude/skills/ci-triage/SKILL.md").read_text()
+
+
+def test_option_rendering_on_off(tmp_path, factory_sample):
+    # 목적: logging.hooks·agent-teams·mcp·artifacts 옵션이 켜고 끌 때 정확히 생성/생략(Task 3.7)
+    out = tmp_path / "off"
+    render.render_tree(factory_sample, out, str(out), "r1", analyses={})
+    s = json.loads((out / ".claude/settings.json").read_text())
+    assert "hooks" not in s and "teammateMode" not in s and "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS" not in s["env"]
+    assert json.loads((out / ".mcp.json.example").read_text())["mcpServers"] == {}
+    assert "claude.ai Artifact" not in (out / "CLAUDE.md").read_text()
+
+    factory_sample["logging"]["hooks"] = True
+    factory_sample["execution"]["unit"] = "agent-teams"
+    factory_sample["mcp"]["optional"] = ["zent", "context7"]
+    factory_sample["artifacts"]["publish_option"] = True
+    on = tmp_path / "on"
+    render.render_tree(factory_sample, on, str(on), "r1", analyses={})
+    s = json.loads((on / ".claude/settings.json").read_text())
+    hook = s["hooks"]["SubagentStop"][0]["hooks"][0]
+    assert hook["async"] is True and hook["command"] == "bin/run-log subagent_stop -"
+    assert s["teammateMode"] == "in-process" and s["env"]["CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"] == "1"
+    mcp = json.loads((on / ".mcp.json.example").read_text())["mcpServers"]
+    assert set(mcp) == {"zent", "context7"} and mcp["zent"]["env"]["ZENT_INDEX_ROOT"] == "/abs/path/acme-api"
+    md = (on / "CLAUDE.md").read_text()
+    assert "claude.ai Artifact" in md and "enabledMcpjsonServers" in md
