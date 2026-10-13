@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 12:22
+**Last Updated:** 2026-10-13 13:25
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -21,9 +21,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 11 |
-| 🔄 In Progress | 0 |
-| ✅ Completed | 17 |
+| ⏳ Pending | 7 |
+| 🔄 In Progress | 3 |
+| ✅ Completed | 18 |
 | **Total** | **28** |
 
 ---
@@ -871,7 +871,9 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 ## Phase 3: Extended Scope
 
 ### Task 3.1: JVM 감지기 [P2]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-13 13:25
+**Started:** 2026-10-13 13:20
 **Priority:** medium
 **Depends On:** Task 2.1
 
@@ -894,10 +896,21 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 **Files to Modify:**
 - `lib/factory_bootstrap/detectors/jvm.py`, `lib/factory_bootstrap/detectors/monorepo.py`, `tests/unit/test_detectors.py`
 
+**Completion Summary:**
+- detectors/jvm.py
+  - Gradle: gradlew 유무, build -x test/test, ktlint·detekt·spotless lint
+  - Maven: mvnw 유무, -DskipTests package/test
+  - detail로 kotlin/java를 구분한다
+- 하위 프로젝트: 상위 루트에 wrapper가 있으면 `cd .. && ./gradlew :core:test`, `cd .. && ./mvnw -q -pl core test` 형태로 만든다
+- monorepo.py: Gradle multi-project(include 여러 표기 파싱, includeBuild·주석 제외), Maven modules
+- 알려진 한계: Maven 모듈 명령에 -am이 없어, 형제 모듈 의존이 install되지 않았으면 실패할 수 있다
+- 서브에이전트 구현, lead 검토. tests/unit/test_detectors_jvm.py 15건
+
 ---
 
 ### Task 3.2: Codex 듀얼 하네스 렌더 [P2]
-**Status:** ⏳ pending
+**Status:** 🔄 in_progress
+**Started:** 2026-10-13 13:20
 **Priority:** medium
 **Depends On:** Task 2.7, Task 2.11
 
@@ -924,7 +937,8 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 ---
 
 ### Task 3.3: 나머지 loop skill — intake/pr/feedback/docs-sync + 비활성 템플릿 [P2]
-**Status:** ⏳ pending
+**Status:** 🔄 in_progress
+**Started:** 2026-10-13 13:23
 **Priority:** medium
 **Depends On:** Task 2.8, Task 2.9
 
@@ -956,7 +970,8 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 ---
 
 ### Task 3.4: `bin/xreview` + ollama/openai-compatible 어댑터 [P2]
-**Status:** ⏳ pending
+**Status:** 🔄 in_progress
+**Started:** 2026-10-13 13:20
 **Priority:** medium
 **Depends On:** Task 2.9
 

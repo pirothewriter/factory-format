@@ -1,6 +1,6 @@
-"""모노레포 감지: pnpm/npm/yarn workspaces, turbo/nx, uv workspace.
+"""모노레포 감지: pnpm/npm/yarn workspaces, turbo/nx, uv workspace, Gradle multi-project, Maven modules.
 
-Gradle multi-project / Maven modules 는 jvm 감지기(Task 3.1)가 담당한다.
+Gradle/Maven 하위 프로젝트 목록 파싱은 jvm 감지기(jvm.subprojects)에 있다.
 """
 from __future__ import annotations
 
@@ -58,10 +58,20 @@ def workspace_globs(root: pathlib.Path) -> tuple[str, list[str]] | None:
     return None
 
 
+def _jvm(root: pathlib.Path) -> dict | None:
+    from . import jvm
+
+    found = jvm.subprojects(root)
+    if not found:
+        return None
+    tool, subs = found
+    return {"tool": tool, "packages": [{"name": n, "path": str(p), "stacks": detect_stacks(p)} for n, p in subs]}
+
+
 def detect(root: pathlib.Path) -> dict | None:
     found = workspace_globs(root)
     if not found:
-        return None
+        return _jvm(root)
     tool, globs = found
     packages = [{"name": _name(p), "path": str(p), "stacks": detect_stacks(p)} for p in _expand(root, globs)]
     if not packages:
