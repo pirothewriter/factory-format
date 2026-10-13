@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""bin/factory-sync — factory.yaml 의 models·providers 변경을 생성물에 반영 (Task 3.5)
+
+  bin/factory-sync [--dry-run]
+
+갱신 범위(이것만 바꾼다 — 사용자가 다듬은 본문은 건드리지 않는다):
+- .claude/agents/<role>.md  frontmatter의 model · effort
+- .claude/settings.json     model(lead) · env.ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL (다른 키 보존)
+- .codex/agents/<role>.toml model 줄 (models.codex_roles 기준 추가·수정·삭제)
+bin/judge·bin/xreview 는 실행할 때 factory.yaml 을 읽으므로 갱신할 것이 없다.
+시드 업그레이드 전파와는 무관하다(팩토리 내부 동기화).
+
+종료 코드: 0 성공(변경 없음 포함) · 1 검증 실패 · 2 사용 오류
+"""
+from __future__ import annotations
+
+import difflib
+import json
+import os
+import pathlib
+import re
+import sys
+
+PIN_ENV = {"opus": "ANTHROPIC_DEFAULT_OPUS_MODEL", "sonnet": "ANTHROPIC_DEFAULT_SONNET_MODEL",
+           "haiku": "ANTHROPIC_DEFAULT_HAIKU_MODEL"}
+
+
+def factory_root() -> pathlib.Path:
+    env = os.environ.get("FACTORY_ROOT")
+    return pathlib.Path(env).resolve() if env else pathlib.Path(__file__).resolve().parent.parent
+
+
+def model_id(alias: str, pins: dict) -> str:
+    return pins.get(alias, alias)
+
+
+def sync_frontmatter(text: str, model: str, effort: str | None) -> str:
+    m = re.match(r"^(---\n)(.*?)(\n---\n)", text, re.S)
+    if not m:
+        raise ValueError("frontmatter 없음")
+    lines = m.group(2).split("\n")
+    out, seen_model, seen_effort = [], False, False
+    for ln in lines:
+        if re.match(r"^model:\s", ln):
+            out.append(f"model: {model}")
+            seen_model = True
+        elif re.match(r"^effort:\s", ln):
+            if effort:
+                out.append(f"effort: {effort}")
+            seen_effort = True
+        else:
+            out.append(ln)
+    if not seen_model:
+        out.append(f"model: {model}")
+    if effort and not seen_effort:
+        out.append(f"effort: {effort}")
+    return m.group(1) + "\n".join(out) + m.group(3) + text[m.end():]
+
+
+def sync_settings(text: str, lead_model: str, pins: dict) -> str:
+    data = json.loads(text)
+    data["model"] = lead_model
+    env = data.setdefault("env", {})
+    for alias, key in PIN_ENV.items():
+        if alias in pins:
+            env[key] = pins[alias]
+    return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+
+
+def sync_toml(text: str, model: str | None) -> str:
+    lines = text.split("\n")
+    lines = [ln for ln in lines if not re.match(r"^model\s*=", ln)]
+    if model:
+        idx = next((i for i, ln in enumerate(lines) if re.match(r"^description\s*=", ln)), None)
+        if idx is None:
+            idx = next((i for i, ln in enumerate(lines) if re.match(r"^name\s*=", ln)), 0)
+        lines.insert(idx + 1, f"model = {json.dumps(model, ensure_ascii=False)}")
+    return "\n".join(lines)
+
+
+def plan(root: pathlib.Path, cfg: dict) -> tuple[list[tuple[pathlib.Path, str, str]], list[str]]:
+    """(변경 목록[(경로, 이전, 이후)], 경고)."""
+    changes, warnings = [], []
+    pins = cfg["models"]["pins"]
+    roles_cfg = cfg["models"]["roles"]
+    roster = {r["role"] for r in cfg.get("roster", [])}
+    agent_dir = root / ".claude" / "agents"
+    existing = {p.stem for p in agent_dir.glob("*.md")}
+    for role in sorted(set(roles_cfg) - existing):
+        warnings.append(f"models.roles.{role}: 에이전트 정의 파일이 없어 건너뜁니다(새 역할은 만들지 않습니다)")
+    for role in sorted(existing):
+        if role not in roles_cfg:
+            warnings.append(f".claude/agents/{role}.md: factory.yaml models.roles에 없어 그대로 둡니다")
+            continue
+        rm = roles_cfg[role]
+        p = agent_dir / f"{role}.md"
+        old = p.read_text(encoding="utf-8")
+        new = sync_frontmatter(old, model_id(rm["model"], pins), rm.get("effort"))
+        if new != old:
+            changes.append((p, old, new))
+    s = root / ".claude" / "settings.json"
+    if s.exists():
+        old = s.read_text(encoding="utf-8")
+        new = sync_settings(old, cfg["models"]["lead"]["model"], pins)
+        if json.loads(new) != json.loads(old):
+            changes.append((s, old, new))
+    codex_dir = root / ".codex" / "agents"
+    if codex_dir.is_dir():
+        for p in sorted(codex_dir.glob("*.toml")):
+            old = p.read_text(encoding="utf-8")
+            new = sync_toml(old, cfg["models"]["codex_roles"].get(p.stem))
+            if new != old:
+                changes.append((p, old, new))
+    if roster and roster != existing:
+        warnings.append(f"roster({sorted(roster)})와 에이전트 파일({sorted(existing)})이 다릅니다 — 역할 추가·삭제는 수동입니다")
+    return changes, warnings
+
+
+def main(argv: list[str]) -> int:
+    if any(a in ("-h", "--help") for a in argv):
+        print(__doc__.strip())
+        return 0
+    unknown = [a for a in argv if a != "--dry-run"]
+    if unknown:
+        print(f"✗ 알 수 없는 인자: {unknown}", file=sys.stderr)
+        return 2
+    dry = "--dry-run" in argv
+    root = factory_root()
+    sys.path.insert(0, str(root / ".factory" / "lib"))
+    try:
+        from factory_bootstrap.common import BootstrapError
+        from factory_bootstrap.compose import load_and_validate
+    except ImportError as e:
+        print(f"✗ 런타임을 불러오지 못했습니다({e}). 생성: python3 -m venv .factory/venv && "
+              ".factory/venv/bin/python -m pip install PyYAML jsonschema", file=sys.stderr)
+        return 2
+    try:
+        cfg, sem_warnings = load_and_validate(root / "factory.yaml")
+    except (BootstrapError, OSError) as e:
+        print(f"✗ factory.yaml 검증 실패 — 아무것도 바꾸지 않았습니다:\n{e}", file=sys.stderr)
+        return 1
+    changes, warnings = plan(root, cfg)
+    for w in sem_warnings + warnings:
+        print(f"  ⚠ {w}", file=sys.stderr)
+    if not changes:
+        print("  ✓ 변경 없음 — 생성물이 factory.yaml과 일치합니다")
+        return 0
+    for p, old, new in changes:
+        rel = p.relative_to(root).as_posix()
+        sys.stdout.writelines(difflib.unified_diff(old.splitlines(True), new.splitlines(True), f"a/{rel}", f"b/{rel}"))
+        if not dry:
+            p.write_text(new, encoding="utf-8")
+    print(f"\n  {'(dry-run) 바꿀' if dry else '✓ 바꾼'} 파일 {len(changes)}개")
+    return 0
+
+
+def _reexec_into_factory_venv() -> None:
+    """팩토리 venv(.factory/venv)가 있으면 그 인터프리터로 다시 실행한다(PyYAML·jsonschema 보장)."""
+    root = pathlib.Path(os.environ.get("FACTORY_ROOT") or pathlib.Path(__file__).resolve().parent.parent)
+    venv = root / ".factory" / "venv"
+    py = venv / "bin" / "python"
+    if py.exists() and pathlib.Path(sys.prefix).resolve() != venv.resolve():
+        os.execv(str(py), [str(py), str(pathlib.Path(__file__).resolve()), *sys.argv[1:]])
+
+
+if __name__ == "__main__":
+    _reexec_into_factory_venv()
+    sys.exit(main(sys.argv[1:]))

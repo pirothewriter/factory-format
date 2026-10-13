@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 13:26
+**Last Updated:** 2026-10-13 13:27
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -21,9 +21,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 7 |
+| ⏳ Pending | 6 |
 | 🔄 In Progress | 1 |
-| ✅ Completed | 20 |
+| ✅ Completed | 21 |
 | **Total** | **28** |
 
 ---
@@ -1018,7 +1018,9 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 ---
 
 ### Task 3.5: `bin/factory-sync` [P2]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-13 13:27
+**Started:** 2026-10-13 13:26
 **Priority:** medium
 **Depends On:** Task 2.7, Task 3.2
 
@@ -1040,6 +1042,12 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 
 **Files to Modify:**
 - `templates/factory/bin/factory-sync`, `tests/integration/test_factory_sync.py`
+
+**Completion Summary:**
+- bin/factory-sync [--dry-run]: factory.yaml을 load_and_validate로 검증하고, 실패하면 아무것도 바꾸지 않고 exit 1
+- 갱신 범위를 한정한다: agent frontmatter의 model·effort(본문 보존), settings의 model·env pin(다른 키 보존), codex toml의 model 줄(codex_roles 기준 추가·수정·삭제)
+- unified diff를 출력하고, 재실행 시 변경이 없으면 '일치합니다'를 출력한다. roster 밖 역할은 경고만 하고 새 파일을 만들지 않는다
+- tests/integration/test_factory_sync.py 6건
 
 ---
 
