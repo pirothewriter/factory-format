@@ -22,8 +22,8 @@
 | Status | Count |
 |--------|-------|
 | ⏳ Pending | 7 |
-| 🔄 In Progress | 3 |
-| ✅ Completed | 18 |
+| 🔄 In Progress | 2 |
+| ✅ Completed | 19 |
 | **Total** | **28** |
 
 ---
@@ -909,7 +909,8 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 ---
 
 ### Task 3.2: Codex 듀얼 하네스 렌더 [P2]
-**Status:** 🔄 in_progress
+**Status:** ✅ completed
+**Completed:** 2026-10-13 13:25
 **Started:** 2026-10-13 13:20
 **Priority:** medium
 **Depends On:** Task 2.7, Task 2.11
@@ -933,6 +934,16 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 
 **Files to Modify:**
 - `templates/factory/{AGENTS.md.j2, _macros/project_doc.j2, .codex/config.toml.j2, .codex/agents/__role__.toml.j2, .agents/skills/**}`, `lib/factory_bootstrap/check.py`, `tests/unit/test_render.py`
+
+**Completion Summary:**
+- 같은 출처 구성
+  - _macros/agent.j2: 에이전트 description·본문 매크로. .claude/agents/*.md와 .codex/agents/*.toml이 공유한다
+  - AGENTS.md.j2: CLAUDE.md.j2를 harness_kind=codex로 include한다(skill 안내·역할 정의 경로만 다름)
+- .codex/agents/__role__.toml.j2: developer_instructions는 JSON 문자열(TOML basic string과 호환)로 넣는다. reviewer·senior-reviewer·explorer는 sandbox_mode=read-only, codex_roles 지정 시 model을 넣는다
+- .codex/config.toml.j2: shell_environment_policy만 두고 무의미한 env는 제거했다
+- render: _macros/는 출력하지 않는다. codex on이면 .claude/skills를 .agents/skills로 미러하고 에이전트·skill 경로를 바꾼다
+- check의 toml 파싱·roster 일치 검사는 기존 구현(Task 2.11)을 그대로 쓴다
+- tests: test_templates.py 3건(toml 유효성·본문 동일 출처·read-only·model 오버라이드·skill 미러)
 
 ---
 

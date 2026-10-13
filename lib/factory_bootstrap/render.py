@@ -88,8 +88,8 @@ def render_tree(cfg: dict, staging: pathlib.Path, factory_path: str, run_id: str
     written = []
     for src in sorted(p for p in templates.rglob("*") if p.is_file()):
         rel = src.relative_to(templates).as_posix()
-        if rel.endswith((".DS_Store",)) or "/__pycache__/" in rel:
-            continue
+        if rel.endswith((".DS_Store",)) or "/__pycache__/" in rel or rel.startswith("_macros/"):
+            continue  # _macros/ 는 include·import 전용(출력하지 않음)
         is_tpl = rel.endswith(".j2")
         out_rel_base = rel[:-3] if is_tpl else rel
         for out_rel, extra in _expand(out_rel_base, base_ctx):
@@ -123,6 +123,25 @@ def render_tree(cfg: dict, staging: pathlib.Path, factory_path: str, run_id: str
                 dst.chmod(dst.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
             written.append(out_rel)
     return written
+
+
+SKILL_PATH_REWRITES = [(".claude/agents/", ".codex/agents/"), (".claude/skills/", ".agents/skills/")]
+
+
+def mirror_skills(staging: pathlib.Path) -> None:
+    """Codex 하네스용으로 .claude/skills 를 .agents/skills 에 복사한다(에이전트·skill 경로만 바꿈)."""
+    src, dst = staging / ".claude" / "skills", staging / ".agents" / "skills"
+    if not src.is_dir():
+        return
+    for f in sorted(src.rglob("*")):
+        if not f.is_file():
+            continue
+        out = dst / f.relative_to(src)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        text = f.read_text(encoding="utf-8")
+        for a, b in SKILL_PATH_REWRITES:
+            text = text.replace(a, b)
+        out.write_text(text, encoding="utf-8")
 
 
 def install_runtime(staging: pathlib.Path) -> None:
@@ -167,6 +186,8 @@ def stage(run_id: str, templates: pathlib.Path = TEMPLATES) -> pathlib.Path:
     staging = wd / "staging"
     analyses = {p.stem: read_json(p) for p in sorted((wd / "analysis").glob("*.json"))} if (wd / "analysis").is_dir() else {}
     written = render_tree(cfg, staging, intake["factory_path"], run_id, templates, analyses)
+    if cfg["harness"]["codex"]:
+        mirror_skills(staging)
     install_runtime(staging)
     copy_history(wd, staging)
     shutil.copy2(wd / "factory.yaml", staging / "factory.yaml")  # 주석 헤더 포함 원본

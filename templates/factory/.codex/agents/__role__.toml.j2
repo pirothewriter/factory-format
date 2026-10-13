@@ -1,0 +1,12 @@
+{# when: harness.codex #}
+{% import "_macros/agent.j2" as agent with context %}
+# Codex 서브에이전트 — .claude/agents/{{ role.role }}.md 와 같은 출처(factory.yaml)에서 생성
+name = {{ role.role | tojson }}
+description = {{ agent.description(role) | tojson }}
+{% if models.codex_roles.get(role.role) %}
+model = {{ models.codex_roles[role.role] | tojson }}
+{% endif %}
+{% if role.kind in ("reviewer", "senior-reviewer", "explorer") %}
+sandbox_mode = "read-only"
+{% endif %}
+developer_instructions = {{ agent.body(role) | tojson }}

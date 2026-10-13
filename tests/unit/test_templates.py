@@ -164,3 +164,68 @@ def test_all_skills_have_valid_frontmatter(rendered):
         assert fm["name"] == name and fm["description"]
         if name.startswith(("plan-", "spec-")) or name in ("doc-update", "execute"):
             assert "claudeflow" in body and "MIT" in body
+
+
+def test_codex_dual_harness_same_source(rendered):
+    # 목적: codex on이면 AGENTS.md·.codex/agents/*.toml·.agents/skills가 같은 출처로 생성되고 TOML이 유효(Task 3.2)
+    from factory_bootstrap.detectors import tomllib
+    out, cfg = rendered
+    agents_md = (out / "AGENTS.md").read_text()
+    assert "(Codex)" in agents_md and ".codex/agents/<역할>.toml" in agents_md and "`intake` skill" in agents_md
+    assert "## 역할 (roster)" in agents_md and "{{" not in agents_md
+    tomls = {p.stem: tomllib.loads(p.read_text()) for p in (out / ".codex/agents").glob("*.toml")}
+    assert set(tomls) == {r["role"] for r in cfg["roster"]}
+    for role, t in tomls.items():
+        _, md_text = frontmatter(out / f".claude/agents/{role}.md")
+        md_body = md_text.split("\n---\n", 1)[1]
+        assert t["name"] == role and t["developer_instructions"].strip() == md_body.strip()
+    assert tomls["reviewer"]["sandbox_mode"] == "read-only" and "sandbox_mode" not in tomls["api-engineer"]
+    assert "model" not in tomls["api-engineer"]  # codex_roles 비어 있으면 codex 기본 모델
+    cfgt = tomllib.loads((out / ".codex/config.toml").read_text())
+    assert cfgt["shell_environment_policy"]["inherit"] == "core"
+
+
+def test_codex_role_model_override(tmp_path, factory_sample):
+    # 목적: models.codex_roles 지정 시 해당 toml에만 model이 들어감
+    from factory_bootstrap.detectors import tomllib
+    factory_sample["models"]["codex_roles"] = {"reviewer": "gpt-5.5"}
+    out = tmp_path / "f"
+    render.render_tree(factory_sample, out, str(out), "r1", analyses={})
+    assert tomllib.loads((out / ".codex/agents/reviewer.toml").read_text())["model"] == "gpt-5.5"
+
+
+def test_stage_mirrors_skills_for_codex(tmp_path, factory_sample, monkeypatch):
+    # 목적: Codex용 .agents/skills가 .claude/skills를 미러하고 에이전트·skill 경로를 바꿈
+    import json as _json
+    wd = tmp_path / "work" / "r1"
+    wd.mkdir(parents=True)
+    (wd / "factory.yaml").write_text(yaml.safe_dump(factory_sample, allow_unicode=True))
+    (wd / "intake.json").write_text(_json.dumps({"factory_path": str(tmp_path / "f")}))
+    monkeypatch.setenv("FACTORY_WORK_ROOT", str(tmp_path / "work"))
+    st = render.stage("r1")
+    claude_skills = {p.relative_to(st / ".claude/skills") for p in (st / ".claude/skills").rglob("SKILL.md")}
+    agent_skills = {p.relative_to(st / ".agents/skills") for p in (st / ".agents/skills").rglob("SKILL.md")}
+    assert claude_skills == agent_skills and claude_skills
+    mirrored = "\n".join(p.read_text() for p in (st / ".agents/skills").rglob("SKILL.md"))
+    assert ".claude/agents/" not in mirrored and ".claude/skills/" not in mirrored
+    assert not (st / "_macros").exists()
+
+
+def test_p2_loop_skills_render(tmp_path, factory_sample):
+    # 목적: intake·pr·nightly-maintenance·ci-triage skill이 생성되고 모드·비활성 표시·draft 정책이 반영(Task 3.3)
+    out = tmp_path / "f"
+    render.render_tree(factory_sample, out, str(out), "r1", analyses={})
+    _, intake = frontmatter(out / ".claude/skills/intake/SKILL.md")
+    assert "**dark**" in intake and "bin/judge --role classify" in intake and "src/payments/**" in intake
+    _, pr = frontmatter(out / ".claude/skills/pr/SKILL.md")
+    assert "bin/wt push" in pr and "--draft" in pr and "꺼져 있다" not in pr
+    assert "gh pr merge" in pr  # '하지 않는 것'에 명시
+    for name in ("nightly-maintenance", "ci-triage"):
+        _, body = frontmatter(out / f".claude/skills/{name}/SKILL.md")
+        assert "⏸ **비활성**" in body
+    factory_sample["pr"]["auto_create"] = "off"
+    factory_sample["loops"]["ci-triage"]["enabled"] = True
+    out2 = tmp_path / "g"
+    render.render_tree(factory_sample, out2, str(out2), "r1", analyses={})
+    assert "꺼져 있다" in (out2 / ".claude/skills/pr/SKILL.md").read_text()
+    assert "⏸" not in (out2 / ".claude/skills/ci-triage/SKILL.md").read_text()
