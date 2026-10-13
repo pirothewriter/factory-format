@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 11:43
+**Last Updated:** 2026-10-13 11:45
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -21,9 +21,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 26 |
+| ⏳ Pending | 25 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 2 |
+| ✅ Completed | 3 |
 | **Total** | **28** |
 
 ---
@@ -119,7 +119,9 @@ factory-format/
 ---
 
 ### Task 1.3: bootstrap.sh 진입점 + preflight [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-13 11:45
+**Started:** 2026-10-13 11:43
 **Priority:** high
 **Depends On:** Task 1.1
 
@@ -160,6 +162,16 @@ claude-default-settings `init.sh`의 방어 로직을 이식한 진입점을 만
 
 **Files to Modify:**
 - `bootstrap.sh`, `lib/factory_bootstrap/preflight.py`, `tests/unit/test_preflight.py`
+
+**Completion Summary:**
+- bootstrap.sh: bash 재실행 가드, 시드 sentinel 확인, 옵션(--answers/--analysis-fixture/--decisions/--yes/--dry-run/--check), venv 자동 준비(uv 있으면 uv), [0]~[8] 단계 흐름, EXIT trap(staging 정리, .work 유지)
+- preflight.py: 필수 도구 확인(문제를 모아 한 번에 안내), **Claude CLI 기능 감지**(--help에서 필수 플래그 존재 확인, 최소 버전 2.1.251), 선택 도구 감지 → env.json(키 값은 기록하지 않음)
+- **실측 결과(2.1.293):**
+  - `--bare`는 구독(OAuth) 로그인을 쓰지 않아 "Not logged in"으로 실패한다 → 헤드리스 호출은 `--setting-sources ""`로 격리한다(사양서의 `--bare`를 대체)
+  - 결과는 `structured_output`/`total_cost_usd` 필드에 나온다
+  - 구조화 출력에 턴이 하나 더 들어서 `--max-turns`는 2 이상이어야 한다
+  - macOS에는 `timeout` 명령이 없다 → 타임아웃은 Python subprocess로 처리한다
+- tests: test_preflight.py 5건, integration/test_bootstrap_sh.py 4건
 
 ---
 
