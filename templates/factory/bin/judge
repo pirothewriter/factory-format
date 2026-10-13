@@ -210,7 +210,9 @@ def _typesafe_question(spec: dict) -> dict:
     """bin/judge 질문 → TypeSafe System One 질문(noul|choice|score). docs.typesafe.ai/api 기준(2026-10-13 실측 확인)."""
     q: dict = {"instructions": spec["instructions"]}
     if spec["type"] == "yesno":
-        q["type"] = "noul"
+        # noul(P(yes))은 이진이라 '판단 불가'를 표현할 수 없다 → yes/no/unclear choice로 보낸다(회귀 실측 근거)
+        q["type"] = "choice"
+        q["criteria"] = {"yes": None, "no": None, "unclear": "state만으로 판단할 수 없음"}
     elif spec["type"] == "choice":
         q["type"] = "choice"
         q["criteria"] = {o: None for o in spec["options"]}  # 설명은 instructions 본문에 있다
@@ -490,6 +492,10 @@ def main(argv: list[str] | None = None) -> int:
         if est_tokens > MAX_STATE_TOKENS:
             raise UsageError(f"state가 너무 큽니다(약 {est_tokens} 토큰 > {MAX_STATE_TOKENS}). diff 요약으로 줄여주세요")
         chain = resolve_providers(cfg, a.role, a.provider, a.model)
+        route = (cfg["judge"].get("routes") or {}).get(qid)
+        if route and not a.provider:  # 질문별 라우팅(판단 전용 모델이 약한 질문은 LLM으로)
+            pair = (route["provider"], route.get("model") or cfg["providers"][route["provider"]].get("model"))
+            chain = [pair] + [c for c in chain[1:] if c != pair]
     except UsageError as e:
         print(f"✗ {e}", file=sys.stderr)
         return EXIT_USAGE

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # fixture 레포로 bootstrap.sh 전체 흐름을 검증한다 (네트워크·API 키·LLM 호출 없음).
-#   tests/e2e/bootstrap_e2e.sh [시나리오...]   기본: ts-polyrepo py-uv-mono
+#   tests/e2e/bootstrap_e2e.sh [시나리오...]   기본: ts-polyrepo py-uv-mono jvm-gradle-multi mixed-polyrepo
 set -euo pipefail
 SEED="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PY="$SEED/.venv/bin/python"
 FX="$SEED/tests/fixtures"
-SCENARIOS=("$@"); [ ${#SCENARIOS[@]} -gt 0 ] || SCENARIOS=(ts-polyrepo py-uv-mono)
+SCENARIOS=("$@"); [ ${#SCENARIOS[@]} -gt 0 ] || SCENARIOS=(ts-polyrepo py-uv-mono jvm-gradle-multi mixed-polyrepo)
 FAILS=0
 fail() { printf '  ✗ %s\n' "$*"; FAILS=$((FAILS + 1)); }
 ok()   { printf '  ✓ %s\n' "$*"; }
@@ -14,6 +14,8 @@ repos_of() {
   case "$1" in
     ts-polyrepo) echo "ts-polyrepo-api ts-polyrepo-web" ;;
     py-uv-mono)  echo "py-uv-mono" ;;
+    jvm-gradle-multi) echo "jvm-gradle-multi" ;;
+    mixed-polyrepo)   echo "ts-polyrepo-api py-worker" ;;
     *) echo "알 수 없는 시나리오: $1" >&2; exit 2 ;;
   esac
 }
@@ -53,8 +55,24 @@ for sc in "${SCENARIOS[@]}"; do
   n_roster=$(grep -c '^  - role:\|^- role:' "$F/factory.yaml" || true)
   [ "$n_agents" = "$n_roster" ] && ok "agents ${n_agents}개 = roster" || fail "agents ${n_agents} ≠ roster ${n_roster}"
   if grep -q 'codex: true' "$F/factory.yaml"; then
-    [ -f "$F/AGENTS.md" ] && ok "codex on → AGENTS.md" || printf '  - codex on이지만 AGENTS.md 없음 (Task 3.2 전, 건너뜀)\n'
+    [ -f "$F/AGENTS.md" ] && ok "codex on → AGENTS.md" || fail "codex on인데 AGENTS.md 없음"
+    n_codex=$(ls "$F/.codex/agents/"*.toml 2>/dev/null | wc -l | tr -d ' ')
+    [ "$n_codex" = "$n_roster" ] && ok "codex agents ${n_codex}개 = roster" || fail "codex agents ${n_codex} ≠ roster ${n_roster}"
+    [ -d "$F/.agents/skills" ] && ok "codex on → .agents/skills" || fail "codex on인데 .agents/skills 없음"
   fi
+  # 시나리오별 단언
+  case "$sc" in
+    jvm-gradle-multi)
+      for u in core api; do
+        grep -q "\./gradlew :${u}:test" "$F/factory.yaml" && ok "JVM verify: ./gradlew :${u}:test" \
+          || fail "factory.yaml verify에 ./gradlew :${u}:test 없음"
+      done
+      ;;
+    mixed-polyrepo)
+      grep -q 'codex: true' "$F/factory.yaml" && ok "혼합 polyrepo: codex on" || fail "혼합 polyrepo인데 codex off"
+      grep -q 'python3 ' "$F/factory.yaml" && ok "Python verify는 python3" || fail "Python verify에 python3 없음"
+      ;;
+  esac
   # 같은 경로로 재실행하면 거부
   set +e
   PATH="$T/bin:$PATH" FACTORY_RUN_ID="e2e-$sc-2" FACTORY_WORK_ROOT="$T/work" FACTORY_NO_BROWSER=1 \

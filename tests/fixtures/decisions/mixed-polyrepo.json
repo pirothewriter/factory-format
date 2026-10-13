@@ -1,0 +1,55 @@
+{
+  "runId": "e2e-mixed-polyrepo",
+  "decided_at": "2026-10-13T12:00:00+09:00",
+  "decisions": {
+    "risk": {
+      "value": "medium"
+    },
+    "units": {
+      "value": [
+        "ts-polyrepo-api",
+        "py-worker"
+      ]
+    },
+    "roster": {
+      "value": [
+        "api-engineer",
+        "worker-engineer",
+        "explorer",
+        "qa-engineer",
+        "reviewer",
+        "senior-reviewer",
+        "doc-writer"
+      ]
+    },
+    "harness.codex": {
+      "value": true
+    },
+    "judge.provider": {
+      "value": {
+        "provider": "claude",
+        "model": "haiku"
+      }
+    },
+    "verify.ts-polyrepo-api": {
+      "value": {
+        "test": "pnpm run test",
+        "lint": "pnpm run lint",
+        "typecheck": "pnpm run typecheck"
+      }
+    },
+    "verify.py-worker": {
+      "value": {
+        "test": "PYTHONPATH=src python3 -m unittest discover -s tests"
+      }
+    },
+    "domain": {
+      "value": [
+        {
+          "type": "gate",
+          "id": "order-event-contract"
+        }
+      ]
+    }
+  }
+}

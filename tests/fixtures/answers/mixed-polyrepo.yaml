@@ -1,0 +1,7 @@
+name: Acme Orders
+slug: acme-orders
+purpose: 주문 API와 비동기 워커
+targets:
+- ts-polyrepo-api
+- py-worker
+factory_path: __OUT__/factory

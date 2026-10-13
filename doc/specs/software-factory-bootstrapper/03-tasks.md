@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 13:31
+**Last Updated:** 2026-10-13 13:38
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -21,9 +21,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 3 |
+| ⏳ Pending | 1 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 25 |
+| ✅ Completed | 27 |
 | **Total** | **28** |
 
 ---
@@ -1184,7 +1184,9 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 ---
 
 ### Task 4.2: fixture 4종 확장 E2E [P3]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-13 13:38
+**Started:** 2026-10-13 13:32
 **Priority:** medium
 **Depends On:** Task 4.1, Task 3.1, Task 3.2
 
@@ -1201,10 +1203,18 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 **Files to Modify:**
 - `tests/fixtures/**`, `tests/e2e/bootstrap_e2e.sh`
 
+**Completion Summary:**
+- 시나리오 4종: ts-polyrepo(codex on), py-uv-mono, **jvm-gradle-multi**(gradlew 스텁, `cd .. && ./gradlew :core:test`), **mixed-polyrepo**(TS api + Python worker, codex on)
+- codex on이면 AGENTS.md·toml 수=roster·.agents/skills를 확인하고, 없으면 fail한다(예전 소프트 스킵 제거). 시나리오별 단언(gradle 명령, python3 사용)을 추가했다
+- py-worker의 verify는 `PYTHONPATH=src python3 -m unittest`(시스템 pytest 미보장, src 레이아웃)
+- 서브에이전트 구현, lead 검토. 4종 E2E 통과(약 30초)
+
 ---
 
 ### Task 4.3: judge 프롬프트 회귀 스위트 (promptfoo) [P3]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-13 13:38
+**Started:** 2026-10-13 13:32
 **Priority:** medium
 **Depends On:** Task 2.9
 
@@ -1225,6 +1235,20 @@ claudeflow(MIT) 명령을 `templates/factory/.claude/skills/`로 이식하고 �
 
 **Files to Modify:**
 - `tests/judge/promptfooconfig.yaml`, `tests/judge/cases/*.yaml`
+
+**Completion Summary:**
+- **사양 대비 변경:** promptfoo 대신 자체 실행기 tests/judge/run_regression.py를 썼다
+  - 이유: promptfoo에는 TypeSafe provider가 없어 커스텀 provider가 필요하다. 또 bin/judge를 그대로 호출해야 실제 팩토리와 같은 경로(front matter·정규화·임계값·라우팅)를 검증할 수 있다
+- cases 5종 54건(질문당 escalate 정답 2건 이상)
+  - 게이트: 질문별 일치율 80% 미만, 또는 **확신 오판**(escalate하지 않고 틀림) ≥1
+  - 결과: md+html 리포트
+- **실측으로 개선한 2가지:**
+  - (1) Jev noul은 이진이라 '판단 불가'를 표현하지 못한다 → yes/no를 choice{yes,no,unclear}로 보낸다. 근거 없는 입력의 확신 오판을 없앴다
+  - (2) 다단계 정책 판단 review-needed는 Jev 45% / Haiku 100% → **질문별 라우팅 `judge.routes`**(factory.yaml 스키마·compose 기본값·bin/judge·judge-cascade 문서)를 추가했다
+- 기준선(routed = Jev 직결 + 라우팅): 전 질문 통과, 확신 오판 0
+  - intake-type 100%, intake-risk 82%, task-done 92%, scope-drift 100%, review-needed 91%
+  - Jev 판정 0.23~0.29초, Haiku 4.5~6.3초
+- tests/judge/README.md, reports/20261013-1336.md+html(기준선)
 
 ---
 

@@ -1,0 +1,50 @@
+{
+  "unit": "core",
+  "path": "(fixture)/core",
+  "stack": {
+    "lang": "jvm",
+    "pm": "gradle"
+  },
+  "structure": {
+    "layers": [
+      {
+        "name": "domain",
+        "path": "src/main/kotlin/com/acme/core",
+        "role": "청구 도메인"
+      }
+    ],
+    "source_glob": "src/main/kotlin/**/*.kt",
+    "boundaries": []
+  },
+  "contracts": [
+    {
+      "with_unit": "api",
+      "kind": "type",
+      "location": "src/main/kotlin/com/acme/core/Invoice.kt:4",
+      "note": "Invoice 타입"
+    }
+  ],
+  "verify": {
+    "build": "cd .. && ./gradlew :core:build -x test",
+    "test": "cd .. && ./gradlew :core:test",
+    "evidence": [
+      "settings.gradle.kts include + gradlew"
+    ]
+  },
+  "test_harness": {
+    "runner": "junit",
+    "limitations": [
+      "fixture: 즉시 통과하는 명령"
+    ]
+  },
+  "risk_paths": [
+    {
+      "glob": "src/main/kotlin/com/acme/core/Invoice.kt",
+      "reason": "금액 계약"
+    }
+  ],
+  "domain_signals": [
+    "주문"
+  ],
+  "gotcha_candidates": []
+}

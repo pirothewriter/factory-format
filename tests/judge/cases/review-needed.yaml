@@ -1,0 +1,13 @@
+question: review-needed
+cases:
+  - {id: v01, expect: none, state: {diff_summary: "README 오타 3곳", diff_lines: 3, touched_paths: ["README.md"], risk_paths: ["src/payments/**"], failures: 0}}
+  - {id: v02, expect: none, state: {diff_summary: "prettier 포맷만 적용", diff_lines: 40, touched_paths: ["src/components/Footer.tsx"], risk_paths: ["src/payments/**"], failures: 0}}
+  - {id: v03, expect: l2, state: {diff_summary: "검색 정렬에 인기순 옵션 추가와 테스트", diff_lines: 60, touched_paths: ["src/search/sort.ts"], risk_paths: ["src/payments/**"], failures: 0}}
+  - {id: v04, expect: l2, state: {diff_summary: "주문 목록 CSV 내보내기 버튼", diff_lines: 90, touched_paths: ["src/orders/OrderList.tsx", "src/lib/csv.ts"], risk_paths: ["src/auth/**"], failures: 0}}
+  - {id: v05, expect: l3, state: {diff_summary: "업로드 모듈 async/await 전환 재시도", diff_lines: 380, touched_paths: ["src/upload/**"], risk_paths: ["src/payments/**"], failures: 2}}
+  - {id: v06, expect: l3, state: {diff_summary: "캐시 계층 도입(설계 변경)", diff_lines: 520, touched_paths: ["src/cache/**", "src/api/**"], risk_paths: ["src/auth/**"], failures: 0}}
+  - {id: v07, expect: human, state: {diff_summary: "결제 금액 반올림 방식 변경", diff_lines: 12, touched_paths: ["src/payments/charge.ts"], risk_paths: ["src/payments/**"], failures: 0}}
+  - {id: v08, expect: human, state: {diff_summary: "users 테이블 마이그레이션 추가", diff_lines: 30, touched_paths: ["migrations/002.sql"], risk_paths: ["migrations/**"], failures: 0}}
+  - {id: v09, expect: human, state: {diff_summary: "관리자 권한 체크 조건 수정", diff_lines: 8, touched_paths: ["src/auth/requireAdmin.ts"], risk_paths: ["src/auth/**"], failures: 1}}
+  - {id: v10, expect: escalate, state: {diff_summary: "변경", diff_lines: 0, touched_paths: [], risk_paths: [], failures: 0}}
+  - {id: v11, expect: escalate, state: {diff_summary: "여러 곳 수정", diff_lines: 0, touched_paths: ["?"], risk_paths: [], failures: 0}}

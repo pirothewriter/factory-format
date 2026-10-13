@@ -306,14 +306,18 @@ def test_typesafe_noul_request_and_verdict(judge, factory, monkeypatch, capsys):
 
     def fake_post(url, payload, headers, timeout):
         sent.update(url=url, payload=payload, headers=headers)
-        return {"model": "jev-1.13.0", "answers": {"q": {"type": "noul", "noul": 0.94}}, "usage": {"input_tokens": 548}}
+        return {"model": "jev-1.13.0", "answers": {"q": {"type": "choice", "choice": "yes", "confidence": 0.94,
+                                                          "probabilities": {"yes": 0.95, "no": 0.04, "unclear": 0.01}}},
+                "usage": {"input_tokens": 548}}
 
     monkeypatch.setattr(judge, "_http_post", fake_post)
     assert run(judge, factory, "--provider", "typesafe", "--model", "jev-latest") == 0
     assert sent["url"] == "https://api.typesafe.ai/v1/systemone"
     assert sent["headers"]["Authorization"] == "Bearer ts-key"
     assert sent["payload"]["model"] == "jev-latest" and sent["payload"]["state"]["request"] == "로그인 버튼 색 변경"
-    assert sent["payload"]["questions"]["q"]["type"] == "noul" and "checklist" in sent["payload"]["questions"]["q"]["instructions"]
+    q = sent["payload"]["questions"]["q"]
+    # yes/no는 unclear를 표현할 수 있게 choice로 보낸다(noul은 이진 — 회귀 실측 근거)
+    assert q["type"] == "choice" and set(q["criteria"]) == {"yes", "no", "unclear"} and "checklist" in q["instructions"]
     out = json.loads(capsys.readouterr().out)
     assert out["verdict"] == "pass" and out["answer"] == "yes" and out["p"] == 0.94 and out["provider"] == "typesafe"
 
@@ -407,3 +411,15 @@ def test_ollama_adapter_direct(judge, monkeypatch):
     monkeypatch.setattr(judge, "_http_post", lambda *a, **k: {"done": True})
     with pytest.raises(judge.ProviderError):
         judge.call_ollama({"base_url": "http://h:1"}, "m", "q", {"schema": schema}, 3)
+
+
+def test_judge_routes_send_question_to_llm(judge, factory, monkeypatch, capsys):
+    # 목적: judge.routes에 지정된 질문(review-needed)은 기본 provider(Jev) 대신 라우팅된 LLM으로 판정
+    cfg = yaml.safe_load((factory / "factory.yaml").read_text())
+    cfg["judge"]["routes"] = {"review-needed": {"provider": "claude", "model": "haiku"}}
+    (factory / "factory.yaml").write_text(yaml.safe_dump(cfg, allow_unicode=True))
+    called = []
+    monkeypatch.setitem(judge.ADAPTERS, "claude-code", lambda p, m, *a: called.append(m) or {"answer": "l2", "confidence": 0.9, "reasons": []})
+    monkeypatch.setitem(judge.ADAPTERS, "openai-compatible", lambda *a: pytest.fail("Jev로 가면 안 됨"))
+    code = judge.main(["--question", "prompts/judge/review-needed.md", "--state", str(factory / "state.json")])
+    assert code == 0 and called == ["haiku"] and json.loads(capsys.readouterr().out)["provider"] == "claude"

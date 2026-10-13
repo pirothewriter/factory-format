@@ -28,6 +28,16 @@
 
 실패 카운트는 `doc/specs/<slug>/03-tasks.md` 의 해당 task에 `**Verify Failures:** n` 으로 기록합니다.
 
+{% if judge.routes is defined and judge.routes %}
+## 질문별 라우팅
+
+판단 전용 모델이 약한 질문은 LLM으로 보냅니다(`factory.yaml` `judge.routes`, `bin/judge` 가 자동 적용).
+
+{% for qid, r in judge.routes.items() %}
+- `{{ qid }}` → {{ r.provider }}/{{ r.model or "기본" }}{% if r.reason is defined %} — {{ r.reason }}{% endif %}
+
+{% endfor %}
+{% endif %}
 ## judge를 쓰는 곳 / 쓰지 않는 곳
 
 - 쓰는 곳: 텍스트에서 판정이 읽히는 질문 — 완료 체크리스트 충족, 요청 분류(`intake-type`), 위험 태깅(`intake-risk`), 범위 이탈(`scope-drift`), 리뷰 필요 수준(`review-needed`)

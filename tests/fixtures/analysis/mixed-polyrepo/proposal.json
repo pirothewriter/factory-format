@@ -1,0 +1,75 @@
+{
+  "risk_level": "medium",
+  "risk_evidence": [
+    "fixture: 녹화된 제안"
+  ],
+  "units": [
+    {
+      "id": "ts-polyrepo-api",
+      "path": "",
+      "include": true,
+      "rationale": "fixture"
+    },
+    {
+      "id": "py-worker",
+      "path": "",
+      "include": true,
+      "rationale": "fixture"
+    }
+  ],
+  "roster": [
+    {
+      "role": "api-engineer",
+      "kind": "engineer",
+      "units": [
+        "ts-polyrepo-api"
+      ],
+      "tools": [
+        "Read",
+        "Edit",
+        "Write",
+        "Grep",
+        "Glob",
+        "Bash"
+      ],
+      "model": "sonnet",
+      "effort": "medium",
+      "rationale": "fixture"
+    },
+    {
+      "role": "worker-engineer",
+      "kind": "engineer",
+      "units": [
+        "py-worker"
+      ],
+      "tools": [
+        "Read",
+        "Edit",
+        "Write",
+        "Grep",
+        "Glob",
+        "Bash"
+      ],
+      "model": "sonnet",
+      "effort": "medium",
+      "rationale": "fixture"
+    }
+  ],
+  "rules": [],
+  "gates": [
+    {
+      "id": "order-event-contract",
+      "title": "주문 이벤트 계약 변경",
+      "trigger": "src/routes/orders.ts 의 Order 변경",
+      "rationale": "worker가 소비"
+    }
+  ],
+  "skills": [],
+  "loops": {},
+  "dependency_patterns": [
+    "계약 측 unit 먼저"
+  ],
+  "cost_estimate": {
+    "per_role": []
+  }
+}

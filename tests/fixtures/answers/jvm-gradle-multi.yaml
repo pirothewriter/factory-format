@@ -1,0 +1,6 @@
+name: Acme Billing
+slug: acme-billing
+purpose: 청구 도메인 라이브러리와 API
+targets:
+- jvm-gradle-multi
+factory_path: __OUT__/factory

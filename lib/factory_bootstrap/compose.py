@@ -23,6 +23,10 @@ COMMON_GATES = [
     ("history-rewrite", "히스토리 파괴", "force push, reset --hard, clean -fd, 광범위 rm -rf"),
 ]
 VERIFY_KINDS = ("build", "test", "lint", "typecheck")
+# 판단 전용 모델(Jev)이 약한 질문은 LLM으로 보낸다 — tests/judge 회귀 실측(2026-10-13):
+# review-needed(다단계 정책 판단) Jev 45% vs Haiku 100%
+JUDGE_ROUTES = {"review-needed": {"provider": "claude", "model": "haiku",
+                                  "reason": "다단계 정책 판단 — 회귀 실측 Jev 45% / Haiku 100%"}}
 ROLE_ERR = ("subagent 역할은 Claude Code 안에서 실행되므로 Claude 모델만 지정할 수 있습니다. "
             "다른 provider는 models.wrappers로 옮겨주세요.")
 HEADER = """# factory.yaml — 이 팩토리의 단일 출처(single source of truth)
@@ -91,6 +95,9 @@ def validate_semantics(cfg: dict) -> list[str]:
     extra = [k for k in cfg["models"]["roles"] if k not in roles] if roster else []
     if extra:
         warnings.append(f"models.roles에 roster에 없는 역할이 있습니다(무시됨): {extra}")
+    for qid, route in (cfg["judge"].get("routes") or {}).items():
+        if route["provider"] not in providers:
+            errors.append(f"judge.routes.{qid}.provider={route['provider']!r}: providers에 정의되지 않았습니다")
     if cfg["judge"]["escalation"]["human_after_failures"] <= cfg["judge"]["escalation"]["l3_after_failures"]:
         errors.append("judge.escalation.human_after_failures는 l3_after_failures보다 커야 합니다")
     if errors:
@@ -196,7 +203,8 @@ def compose(intake: dict, proposal: dict, final: dict, env: dict, units: list[di
             "wrappers": {"judge": judge, "classify": copy.deepcopy(judge), "xreview": {"provider": "codex"}},
             "codex_roles": {},
         },
-        "judge": {"accept_threshold": 0.8, "escalation": {"l3_after_failures": 2, "human_after_failures": 3}},
+        "judge": {"accept_threshold": 0.8, "escalation": {"l3_after_failures": 2, "human_after_failures": 3},
+                  "routes": dict(JUDGE_ROUTES) if judge["provider"] != "claude" else {}},
         "loops": loops,
         "dark_policy": {"promote_to_lit_if": {"touches_risk_paths": True, "judge_unclear": True, "diff_lines_over": 400}},
         "execution": {"unit": "subagent", "parallel_max": None, "worktree_root": "{factory}/.worktrees"},

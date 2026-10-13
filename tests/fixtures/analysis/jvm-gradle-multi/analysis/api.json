@@ -1,0 +1,38 @@
+{
+  "unit": "api",
+  "path": "(fixture)/api",
+  "stack": {
+    "lang": "jvm",
+    "pm": "gradle"
+  },
+  "structure": {
+    "layers": [
+      {
+        "name": "app",
+        "path": "src/main/kotlin/com/acme/api",
+        "role": "진입점"
+      }
+    ],
+    "source_glob": "src/main/kotlin/**/*.kt",
+    "boundaries": []
+  },
+  "contracts": [],
+  "verify": {
+    "build": "cd .. && ./gradlew :api:build -x test",
+    "test": "cd .. && ./gradlew :api:test",
+    "evidence": [
+      "settings.gradle.kts include + gradlew"
+    ]
+  },
+  "test_harness": {
+    "runner": "junit",
+    "limitations": [
+      "fixture: 즉시 통과하는 명령"
+    ]
+  },
+  "risk_paths": [],
+  "domain_signals": [
+    "주문"
+  ],
+  "gotcha_candidates": []
+}

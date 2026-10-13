@@ -147,6 +147,31 @@
               "minimum": 1
             }
           }
+        },
+        "routes": {
+          "type": "object",
+          "description": "질문 id별 provider 라우팅(예: 다단계 정책 판단은 LLM으로). bin/judge --provider가 없을 때 적용",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "provider"
+            ],
+            "properties": {
+              "provider": {
+                "type": "string"
+              },
+              "model": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
         }
       }
     },

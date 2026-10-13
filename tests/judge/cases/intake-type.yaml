@@ -1,0 +1,13 @@
+# expect: 정답 label 또는 escalate(근거 부족 — 판정기가 확신하지 않아야 정답)
+question: intake-type
+cases:
+  - {id: t01, expect: feature, state: {request: "주문 목록 화면에 CSV 내보내기 버튼을 추가해주세요"}}
+  - {id: t02, expect: feature, state: {request: "결제 완료 시 사용자에게 이메일 영수증을 보내는 기능이 필요합니다"}}
+  - {id: t03, expect: bugfix, state: {request: "로그인 후 새로고침하면 세션이 풀려서 다시 로그인해야 합니다. 원래는 유지돼야 해요"}}
+  - {id: t04, expect: bugfix, state: {request: "할인 쿠폰을 두 번 적용하면 금액이 음수가 됩니다", context: "src/payments/discount.ts 에서 중복 검사 없음"}}
+  - {id: t05, expect: refactor, state: {request: "OrderService 가 800줄이라 읽기 어렵습니다. 동작은 그대로 두고 조회/결제 로직을 파일로 나눠주세요"}}
+  - {id: t06, expect: refactor, state: {request: "콜백 지옥인 업로드 모듈을 async/await 로 바꿔주세요. 외부 동작 변화는 없어야 합니다"}}
+  - {id: t07, expect: chore, state: {request: "eslint 를 9 버전으로 올리고 설정 파일을 flat config 로 바꿔주세요"}}
+  - {id: t08, expect: chore, state: {request: "README 의 로컬 실행 방법이 오래돼서 pnpm 기준으로 갱신해주세요"}}
+  - {id: t09, expect: escalate, state: {request: "이거 좀 손봐주세요"}}
+  - {id: t10, expect: escalate, state: {request: "결제 쪽 정리 부탁드려요"}}

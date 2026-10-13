@@ -1,0 +1,4 @@
+#!/bin/sh
+# fixture용 Gradle wrapper 스텁: 실제 Gradle을 받지 않고 즉시 통과한다.
+echo "gradlew stub: $*"
+exit 0

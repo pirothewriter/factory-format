@@ -1,0 +1,53 @@
+{
+  "runId": "e2e-jvm-gradle-multi",
+  "decided_at": "2026-10-13T12:00:00+09:00",
+  "decisions": {
+    "risk": {
+      "value": "medium"
+    },
+    "units": {
+      "value": [
+        "core",
+        "api"
+      ]
+    },
+    "roster": {
+      "value": [
+        "core-engineer",
+        "api-engineer",
+        "explorer",
+        "qa-engineer",
+        "reviewer",
+        "senior-reviewer",
+        "doc-writer"
+      ]
+    },
+    "harness.codex": {
+      "value": false
+    },
+    "judge.provider": {
+      "value": {
+        "provider": "claude",
+        "model": "haiku"
+      }
+    },
+    "verify.core": {
+      "value": {
+        "test": "cd .. && ./gradlew :core:test"
+      }
+    },
+    "verify.api": {
+      "value": {
+        "test": "cd .. && ./gradlew :api:test"
+      }
+    },
+    "domain": {
+      "value": [
+        {
+          "type": "rule",
+          "id": "money-int"
+        }
+      ]
+    }
+  }
+}
