@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 11:41
+**Last Updated:** 2026-10-13 11:43
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -21,9 +21,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 27 |
+| ⏳ Pending | 26 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 1 |
+| ✅ Completed | 2 |
 | **Total** | **28** |
 
 ---
@@ -75,7 +75,9 @@ factory-format/
 ---
 
 ### Task 1.2: 단계 간 계약 JSON Schema 6종 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-13 11:43
+**Started:** 2026-10-13 11:41
 **Priority:** high
 **Depends On:** Task 1.1
 
@@ -106,6 +108,13 @@ factory-format/
 
 **Files to Modify:**
 - `schemas/{manifest,analysis,proposal,decisions,factory,verdict}.schema.json`, `tests/unit/test_schemas.py`
+
+**Completion Summary:**
+- schemas/{manifest,analysis,proposal,decisions,factory,verdict}.schema.json (Draft 2020-12, additionalProperties:false)
+- analysis/proposal은 `claude -p --json-schema`로도 쓰므로 $ref 없이 자기완결 형태로 작성했다
+- decisions는 oneOf(console 입력 | result)로 두었다. verdict에는 $defs.verdict_llm(LLM 판정 출력) 서브스키마를 두었다
+- **사양 대비 추가:** render에 필요한 `roster`, `rules`, `skills`, `dependency_patterns`를 factory.yaml 최상위 필드로 추가했다. `worktree_root` 토큰은 Jinja·placeholder 검사와 충돌하지 않도록 `{{factory}}` 대신 `{factory}`로 바꿨다
+- tests/fixtures/samples/factory.yaml(사양 §5 예시), tests/conftest.py 샘플 빌더, tests/unit/test_schemas.py 19건
 
 ---
 

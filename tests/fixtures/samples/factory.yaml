@@ -1,0 +1,89 @@
+# 사양서 §5 예시를 그대로 옮긴 유효 샘플 (compose/render/check 테스트에서 재사용)
+version: 1
+project:
+  name: acme-shop
+  slug: acme-shop
+  purpose: "B2C 쇼핑몰 주문·결제 서비스"
+  risk_level: high
+  language: ko
+units:
+  - id: api
+    path: /abs/path/acme-api
+    repo: /abs/path/acme-api
+    stack: { lang: typescript, pm: pnpm }
+    source_glob: "src/**/*.ts"
+    verify: { build: "pnpm build", test: "pnpm test", lint: "pnpm lint", typecheck: "pnpm tsc --noEmit" }
+    risk_paths: ["src/payments/**", "src/auth/**", "migrations/**"]
+  - id: web
+    path: /abs/path/acme-web
+    repo: /abs/path/acme-web
+    stack: { lang: typescript, pm: pnpm }
+    source_glob: "src/**/*.tsx"
+    verify: { test: "pnpm test", typecheck: "pnpm typecheck" }
+    risk_paths: []
+providers:
+  claude:     { kind: claude-code }
+  openrouter: { kind: openai-compatible, base_url: "https://openrouter.ai/api/v1", key_env: OPENROUTER_API_KEY }
+  codex:      { kind: codex-cli, model: null }
+  ollama:     { kind: ollama, base_url: "http://localhost:11434", model: "qwen3:8b" }
+models:
+  pins:
+    opus: claude-opus-5-5
+    sonnet: claude-sonnet-5-5
+    haiku: claude-haiku-5-5
+  lead: { model: opusplan }
+  roles:
+    explorer:        { model: haiku,  effort: low }
+    api-engineer:    { model: sonnet, effort: medium }
+    web-engineer:    { model: sonnet, effort: medium }
+    qa-engineer:     { model: sonnet, effort: medium }
+    reviewer:        { model: sonnet, effort: high }
+    senior-reviewer: { model: opus,   effort: high }
+    doc-writer:      { model: haiku,  effort: low }
+  wrappers:
+    judge:    { provider: openrouter, model: typesafe/jev-latest, fallback: { provider: claude, model: haiku } }
+    classify: { provider: openrouter, model: typesafe/jev-latest, fallback: { provider: claude, model: haiku } }
+    xreview:  { provider: codex }
+  codex_roles: {}
+judge:
+  accept_threshold: 0.8
+  escalation: { l3_after_failures: 2, human_after_failures: 3 }
+loops:
+  intake:    { enabled: true,  mode: dark }
+  plan:      { enabled: true,  mode: lit }
+  execute:   { enabled: true,  mode: lit }
+  verify:    { enabled: true,  mode: dark }
+  pr:        { enabled: true,  mode: lit }
+  feedback:  { enabled: true,  mode: lit }
+  docs-sync: { enabled: true,  mode: dark }
+  nightly-maintenance: { enabled: false, mode: dark }
+  ci-triage:           { enabled: false, mode: dark }
+dark_policy:
+  promote_to_lit_if: { touches_risk_paths: true, judge_unclear: true, diff_lines_over: 400 }
+execution:
+  unit: subagent
+  parallel_max: null
+  worktree_root: "{factory}/.worktrees"
+pr:
+  auto_create: draft
+  merge: human
+gates:
+  - { id: prod-migration, title: "운영 DB 마이그레이션 적용", trigger: "migrations 적용 명령", source: common }
+  - { id: payment-change, title: "결제 로직 변경", trigger: "src/payments/** 수정", source: domain, rationale: "금전 손실 위험" }
+rules:
+  - { id: payments-safety, title: "결제 안전 규칙", body_md: "- 결제 금액 계산은 정수(최소 화폐 단위)로만 한다." }
+skills: []
+roster:
+  - { role: explorer,        kind: explorer,        units: [api, web], tools: [Read, Grep, Glob], description: "광범위 탐색. 결론과 file:line만 보고한다." }
+  - { role: api-engineer,    kind: engineer,        units: [api],      tools: [Read, Edit, Write, Grep, Glob, Bash], description: "api unit 구현 담당." }
+  - { role: web-engineer,    kind: engineer,        units: [web],      tools: [Read, Edit, Write, Grep, Glob, Bash], description: "web unit 구현 담당." }
+  - { role: qa-engineer,     kind: qa,              units: [api, web], tools: [Read, Edit, Write, Grep, Glob, Bash], description: "테스트 작성·실행 담당. 제품 코드는 수정하지 않는다." }
+  - { role: reviewer,        kind: reviewer,        units: [api, web], tools: [Read, Grep, Glob, Bash], description: "L2 리뷰어. 루브릭 기반 읽기 전용 리뷰." }
+  - { role: senior-reviewer, kind: senior-reviewer, units: [api, web], tools: [Read, Grep, Glob, Bash], description: "L3 리뷰어. 반복 실패·고위험 변경 리뷰." }
+  - { role: doc-writer,      kind: doc-writer,      units: [api, web], tools: [Read, Edit, Write, Grep, Glob], description: "문서 동기화 담당." }
+dependency_patterns:
+  - "api 계약(타입) 확정 후 api‖web 병렬"
+harness: { claude: true, codex: true }
+mcp: { optional: [] }
+logging: { usage: true, hooks: false, runs_dir: logs/runs }
+artifacts: { publish_option: false }

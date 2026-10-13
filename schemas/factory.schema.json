@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "factory.schema.json",
+  "title": "factory.yaml — 생성된 팩토리의 단일 출처",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "project", "units", "providers", "models", "judge", "loops", "dark_policy", "execution", "pr", "gates", "harness", "mcp", "logging", "artifacts"],
+  "properties": {
+    "version": {"const": 1},
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "slug", "purpose", "risk_level", "language"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "slug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+        "purpose": {"type": "string", "minLength": 1},
+        "risk_level": {"enum": ["low", "medium", "high"]},
+        "language": {"enum": ["ko", "en"]}
+      }
+    },
+    "units": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/unit"}},
+    "providers": {"type": "object", "minProperties": 1, "additionalProperties": {"$ref": "#/$defs/provider"}},
+    "models": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pins", "lead", "roles", "wrappers", "codex_roles"],
+      "properties": {
+        "pins": {"type": "object", "additionalProperties": {"type": "string"}},
+        "lead": {"$ref": "#/$defs/roleModel"},
+        "roles": {"type": "object", "additionalProperties": {"$ref": "#/$defs/roleModel"}},
+        "wrappers": {"type": "object", "additionalProperties": {"$ref": "#/$defs/wrapperModel"}},
+        "codex_roles": {"type": "object", "additionalProperties": {"type": "string"}}
+      }
+    },
+    "judge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["accept_threshold", "escalation"],
+      "properties": {
+        "accept_threshold": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+        "escalation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["l3_after_failures", "human_after_failures"],
+          "properties": {
+            "l3_after_failures": {"type": "integer", "minimum": 1},
+            "human_after_failures": {"type": "integer", "minimum": 1}
+          }
+        }
+      }
+    },
+    "loops": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["enabled", "mode"],
+        "properties": {"enabled": {"type": "boolean"}, "mode": {"enum": ["dark", "lit"]}}
+      }
+    },
+    "dark_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["promote_to_lit_if"],
+      "properties": {
+        "promote_to_lit_if": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "touches_risk_paths": {"type": "boolean"},
+            "judge_unclear": {"type": "boolean"},
+            "diff_lines_over": {"type": ["integer", "null"], "minimum": 1}
+          }
+        }
+      }
+    },
+    "execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unit", "parallel_max", "worktree_root"],
+      "properties": {
+        "unit": {"enum": ["subagent", "agent-teams"]},
+        "parallel_max": {"type": ["integer", "null"], "minimum": 1},
+        "worktree_root": {"type": "string"}
+      }
+    },
+    "pr": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["auto_create", "merge"],
+      "properties": {
+        "auto_create": {"enum": ["draft", "off"]},
+        "merge": {"const": "human"}
+      }
+    },
+    "gates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "trigger"],
+        "properties": {
+          "id": {"type": "string"},
+          "title": {"type": "string"},
+          "trigger": {"type": "string"},
+          "source": {"enum": ["common", "domain"]},
+          "rationale": {"type": "string"}
+        }
+      }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "body_md"],
+        "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "body_md": {"type": "string"}}
+      }
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "body_md"],
+        "properties": {"id": {"type": "string"}, "title": {"type": "string"}, "body_md": {"type": "string"}}
+      }
+    },
+    "roster": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["role", "kind", "units", "tools", "description"],
+        "properties": {
+          "role": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+          "kind": {"enum": ["engineer", "explorer", "qa", "reviewer", "senior-reviewer", "doc-writer", "other"]},
+          "units": {"type": "array", "items": {"type": "string"}},
+          "tools": {"type": "array", "items": {"type": "string"}},
+          "description": {"type": "string"}
+        }
+      }
+    },
+    "dependency_patterns": {"type": "array", "items": {"type": "string"}},
+    "harness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["claude", "codex"],
+      "properties": {"claude": {"const": true}, "codex": {"type": "boolean"}}
+    },
+    "mcp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["optional"],
+      "properties": {"optional": {"type": "array", "items": {"type": "string"}}}
+    },
+    "logging": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["usage", "hooks", "runs_dir"],
+      "properties": {"usage": {"type": "boolean"}, "hooks": {"type": "boolean"}, "runs_dir": {"type": "string"}}
+    },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["publish_option"],
+      "properties": {"publish_option": {"type": "boolean"}}
+    }
+  },
+  "$defs": {
+    "unit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "path", "repo", "stack", "verify"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+        "path": {"type": "string"},
+        "repo": {"type": "string"},
+        "stack": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["lang"],
+          "properties": {"lang": {"type": "string"}, "pm": {"type": ["string", "null"]}}
+        },
+        "source_glob": {"type": "string"},
+        "verify": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "build": {"type": "string"},
+            "test": {"type": "string"},
+            "lint": {"type": "string"},
+            "typecheck": {"type": "string"}
+          }
+        },
+        "risk_paths": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "provider": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {"enum": ["claude-code", "openai-compatible", "codex-cli", "ollama"]},
+        "base_url": {"type": "string"},
+        "key_env": {"type": "string"},
+        "model": {"type": ["string", "null"]}
+      }
+    },
+    "roleModel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model"],
+      "properties": {
+        "model": {"type": "string", "minLength": 1},
+        "effort": {"enum": ["low", "medium", "high", "xhigh", "max"]}
+      }
+    },
+    "wrapperModel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider"],
+      "properties": {
+        "provider": {"type": "string"},
+        "model": {"type": ["string", "null"]},
+        "fallback": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["provider"],
+          "properties": {"provider": {"type": "string"}, "model": {"type": ["string", "null"]}}
+        }
+      }
+    }
+  }
+}
