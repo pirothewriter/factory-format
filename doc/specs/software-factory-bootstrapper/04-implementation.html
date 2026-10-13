@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Implementation Summary: Software Factory</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#fff; --ink:#1b1f24; --muted:#5d6672; --line:#e2e5ea;
+  --accent:#3b5bdb; --accent-soft:#e7ecff; --ok:#2b8a3e; --ok-soft:#e6f4ea;
+  --warn:#c26a00; --warn-soft:#fff3e0; --core:#c92a2a; --core-soft:#ffe9e9;
+  --chip:#eef0f3; --code:#f1f3f5; --shadow:0 1px 2px rgba(0,0,0,.05),0 2px 8px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111418; --panel:#1a1e24; --ink:#e7eaee; --muted:#9aa3ae; --line:#2b313a;
+    --accent:#7c94ff; --accent-soft:#232b45; --ok:#5fcf7a; --ok-soft:#1c2e22;
+    --warn:#ffb454; --warn-soft:#33281a; --core:#ff7b7b; --core-soft:#3a2020;
+    --chip:#262b33; --code:#20252c; --shadow:none;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111418; --panel:#1a1e24; --ink:#e7eaee; --muted:#9aa3ae; --line:#2b313a;
+  --accent:#7c94ff; --accent-soft:#232b45; --ok:#5fcf7a; --ok-soft:#1c2e22;
+  --warn:#ffb454; --warn-soft:#33281a; --core:#ff7b7b; --core-soft:#3a2020;
+  --chip:#262b33; --code:#20252c; --shadow:none;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:28px;max-width:1240px;margin:0 auto;padding:24px 16px 120px}
+nav.toc{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto;font-size:13.5px;border-right:1px solid var(--line);padding-right:12px}
+nav.toc .ttl{font-weight:700;margin-bottom:8px}
+nav.toc a{display:block;color:var(--muted);text-decoration:none;padding:3px 8px;border-radius:6px;line-height:1.4}
+nav.toc a.h3{padding-left:20px;font-size:12.5px}
+nav.toc a:hover{background:var(--chip);color:var(--ink)}
+nav.toc a.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+nav.toc .jump{margin-top:10px;display:block;font-weight:600;color:var(--core)}
+main{min-width:0}
+.hero{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px;box-shadow:var(--shadow);margin-bottom:20px}
+.hero h1{margin:0 0 6px;font-size:24px}
+.hero p{margin:4px 0;color:var(--muted)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:14px}
+.kpi{background:var(--chip);border-radius:10px;padding:10px 12px}
+.kpi b{display:block;font-size:13px;color:var(--muted);font-weight:600}
+.kpi span{font-size:14px}
+.cascade{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:14px;font-size:13px}
+.cascade .s{padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel)}
+.cascade .s.l0{border-color:var(--ok);color:var(--ok)}
+.cascade .s.l1{border-color:var(--accent);color:var(--accent)}
+.cascade .s.h{border-color:var(--core);color:var(--core)}
+.cascade i{color:var(--muted);font-style:normal}
+article.doc{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 28px 24px;box-shadow:var(--shadow)}
+article.doc h1{display:none}
+article.doc h2{font-size:20px;margin:34px 0 10px;padding-top:12px;border-top:1px solid var(--line)}
+article.doc h2:first-of-type{border-top:0}
+article.doc h3{font-size:16.5px;margin:24px 0 8px}
+article.doc h4{font-size:15px;margin:20px 0 6px;color:var(--accent)}
+article.doc table{border-collapse:collapse;width:100%;display:block;overflow-x:auto;font-size:13.5px;margin:10px 0}
+article.doc th,article.doc td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+article.doc th{background:var(--chip)}
+article.doc code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:12.8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+article.doc pre{background:var(--code);border-radius:10px;padding:12px 14px;overflow-x:auto;font-size:12.6px;line-height:1.5}
+article.doc pre code{background:none;padding:0}
+article.doc blockquote{margin:10px 0;padding:6px 14px;border-left:4px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0}
+article.doc a{color:var(--accent)}
+article.doc hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+article.doc li{margin:2px 0}
+section.decide{margin-top:24px}
+section.decide h2{font-size:20px;margin:0 0 4px}
+section.decide>p{color:var(--muted);margin:0 0 12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:12px 0;box-shadow:var(--shadow)}
+.card.unresolved{border-left:4px solid var(--warn)}
+.card.done{border-left:4px solid var(--ok)}
+.card.info{border-left:4px solid var(--muted)}
+.card h3{font-size:16px;margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.num{color:var(--muted);font-weight:600}
+.tag{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--chip);color:var(--muted);font-weight:500}
+.tag.core{background:var(--core-soft);color:var(--core)}
+.q{margin:6px 0 8px}
+.ctx{font-size:13.5px;color:var(--muted);background:var(--chip);border-radius:8px;padding:8px 12px;margin:0 0 10px}
+.opts{display:grid;gap:8px}
+.opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer}
+.opt:hover{border-color:var(--accent)}
+.opt.sel{border-color:var(--accent);background:var(--accent-soft)}
+.opt input{margin-top:5px;accent-color:var(--accent)}
+.opt .l{font-weight:600}
+.opt .d{font-size:13.5px;color:var(--muted)}
+.rec{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--ok-soft);color:var(--ok);margin-left:6px;font-weight:600}
+.custom,.note,textarea.global{width:100%;margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:14px}
+.note{border-style:dashed;background:transparent;min-height:38px;resize:vertical}
+textarea.global{min-height:80px}
+.actionbar{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:10px 16px;z-index:10}
+.actionbar .in{max-width:1240px;margin:0 auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.actionbar button{border:0;padding:9px 14px;border-radius:8px;cursor:pointer;font-weight:600;font-size:14px}
+.primary{background:var(--accent);color:#fff}
+.secondary{background:var(--chip);color:var(--ink)}
+.msg{font-size:13px;color:var(--muted);flex:1;min-width:140px}
+.bar{width:120px;height:8px;background:var(--chip);border-radius:99px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--ok);width:0;transition:width .2s}
+@media (max-width:860px){
+  .layout{grid-template-columns:1fr}
+  nav.toc{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);padding:0 0 12px}
+  article.doc{padding:4px 16px 18px}
+}
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav class="toc" id="toc"><div class="ttl">목차</div></nav>
+  <main>
+    <section class="hero"><h1>Implementation Summary: Software Factory Bootstrapper</h1><p><code>doc/specs/software-factory-bootstrapper/04-implementation.md</code> · HTML 생성 2026-10-13 12:23</p></section>
+
+    <section class="decide" id="decide">
+      <h2>남은 결정 사항</h2>
+      <p>결정이 필요한 항목입니다. 고른 뒤 하단 버튼으로 복사해 Claude에 붙여넣어 주세요.</p>
+      <div id="cards"></div>
+      <div id="infos"></div>
+      <textarea class="global" id="globalNote" placeholder="문서 전반에 대한 의견 (선택)"></textarea>
+    </section>
+
+    <article class="doc" id="doc"><p>문서를 불러오는 중…</p></article>
+  </main>
+</div>
+
+<div class="actionbar" id="actionbar"><div class="in">
+  <div class="bar"><i id="bar"></i></div>
+  <span class="msg" id="msg"></span>
+  <button class="secondary" id="toDecide">결정 사항으로</button>
+  <button class="secondary" id="copyJson">JSON 복사</button>
+  <button class="primary" id="copyPrompt">프롬프트로 복사</button>
+</div></div>
+
+<script id="spec-md" type="text/markdown"># Implementation Summary: Software Factory Bootstrapper
+
+**Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
+**Tasks:** doc/specs/software-factory-bootstrapper/03-tasks.md
+**Created:** 2026-10-13
+**Last Updated:** 2026-10-13
+**Branch:** preflight/software-factory-bootstrapper
+
+## Progress
+
+| Status | Count |
+|--------|-------|
+| Completed | 17 (MVP 전부) |
+| In Progress | 0 |
+| Pending | 11 (P2 8 · P3 3) |
+
+| 마일스톤 | 진행 |
+|---|---|
+| MVP (사양서 Phase 1) | ✅ 17 / 17 |
+| P2 (전체 결정 범위) | ⏳ 0 / 8 |
+| P3 (품질 보증) | ⏳ 0 / 3 |
+
+## Session Log
+
+### Session 1 — 2026-10-13
+
+**완료한 Tasks (커밋 16개, 테스트 157개 통과)**
+
+| Task | 내용 | 검증 |
+|---|---|---|
+| 1.1 | 시드 골격, 하위 명령 디스패처, 공통 유틸 | 단위 |
+| 1.2 | 단계 간 계약 JSON Schema 6종 | 단위 19 |
+| 1.3 | `bootstrap.sh` + preflight (Claude CLI 기능 감지) | 단위·셸 통합 |
+| 1.4 | intake (경로 정규화·존재 시 거부·포함 관계 거부) | 단위 8 |
+| 2.1 | 결정론적 스캔 (TS/JS·Python·모노레포·CI) | 단위 18 + 실제 레포 3개 |
+| 2.2 | `claude -p` 헤드리스 분석 + 제안 보정 | 단위 11 + **실제 LLM 1회** |
+| 2.3 | 오프라인 결정 콘솔/문서 HTML 빌더 | 단위 13 + headless Chrome |
+| 2.4 | 부트스트랩 결정 생성·회수 (붙여넣기/다운로드 감시) | 단위 11 + **사용자 직접 사용** |
+| 2.5 | `factory.yaml` 생성·의미 검증 | 단위 10 |
+| 2.6 | Jinja2 렌더 엔진 + 팩토리 런타임 설치 | 단위 7 |
+| 2.7 | Claude 하네스 템플릿 (CLAUDE.md·settings·agents·rules·docs) | 렌더 검증 11 |
+| 2.8 | 핵심 loop skill (claudeflow 8개 이식 + plan/execute/verify/status) | 렌더 검증 |
+| 2.9 | `bin/judge` L1 판정 래퍼 | 단위 19 + **실제 호출** |
+| 2.10 | `bin/wt` · `bin/run-log` · `bin/console` | 통합 7 |
+| 2.11 | DoD 검사 (`check.py`, `bin/factory-check`) | 단위 11 |
+| 4.1 | fixture 2종 E2E (`tests/e2e/bootstrap_e2e.sh`) | **E2E 전체 통과** |
+| 5.1 | 시드 README | E2E와 같은 경로 |
+
+**실측 검증 (mock이 아닌 실제 실행)**
+
+- **헤드리스 분석** (haiku, 임시 mini-api 레포): 2회 호출, 약 1분, \$0.02 상당
+  - 위험 등급 high를 추론했고, `src/payments/**` 를 위험 경로로 감지했으며, 도메인 rule 2개와 gate 3개 초안을 만들었다
+  - `.env` 값은 읽지 않았다
+- **결정 콘솔**: 사용자가 직접 결정 21개를 골라 제출했고, 이를 그대로 factory.yaml → 팩토리 렌더까지 이었다
+- **`bin/judge`** (키 없는 환경): Jev 호출이 실패한 뒤 Haiku로 폴백했다. 통과 사례는 `pass`(p=0.85, exit 0), 실패 사례는 `fail`(p=0.97, exit 1)로 판정했고 근거가 구체적이었다
+- **bootstrap.sh 전체** (mini-api + 사용자 결정): 0~8단계를 완주했다(45개 파일, 런타임 venv, 첫 커밋). 실제 `pnpm` verify가 실패해 STATUS=incomplete가 되었고, 리포트에 원인이 정확히 기록되었다
+- **E2E** (fixture 2종): 종료 코드 0, STATUS=ready, factory-check 통과, LLM 호출 0회, 재실행 거부를 모두 확인했다
+
+**실측으로 찾아 고친 문제**
+
+| 문제 | 발견 경로 | 조치 |
+|---|---|---|
+| `claude --bare` 는 구독(OAuth) 로그인을 쓰지 않아 "Not logged in" | 실제 호출 | `--setting-sources ""` 로 격리 |
+| `--json-schema` 가 `$schema`(2020-12 URI)를 거부 | 실제 분석 | LLM용 스키마에서 메타 키 제거 + 회귀 테스트 |
+| 구조화 출력에 턴이 하나 더 필요 | 실제 호출 | `--max-turns` ≥ 2 |
+| macOS에 `timeout` 명령이 없음 | 셸 실행 | Python subprocess 타임아웃 사용 |
+| 목록 안에 들여쓴 표·코드 블록이 목록 문단에 흡수됨 | headless Chrome 렌더 | 내장 md 렌더러 수정 |
+| 본문의 `<script>` 글자를 문법 검사가 실행 스크립트로 오인 | 실제 03-tasks.md | 데이터 블록 제외 후 검사 |
+| 생성된 팩토리에 venv가 없어 `bin/*` 이 PyYAML 없이 실패 | 실제 judge 실행 | `.factory/venv` 생성 + 자동 재실행 |
+| macOS에 `python` 이 없는데 pip 프로젝트의 verify 후보가 `python -m pytest` | E2E | `python3 -m pytest` |
+| 부트스트랩 콘솔의 [프롬프트로 복사]가 터미널 회수 흐름과 혼동됨 | **사용자 테스트** | 콘솔 `actions` 필드로 숨김 |
+| Jev를 골랐는데 키가 없어도 경고가 없음 | 사용자 결정 검토 | compose 단계에서 경고 |
+
+**사양 대비 변경 (각 task Completion Summary에 기록)**
+
+- `bin/_factory_lib.py` 대신 시드 모듈(common·compose·console·models·check)을 `<factory>/.factory/lib` 에 복사해 재사용한다(코드 중복 제거)
+- factory.yaml에 `roster`·`rules`·`skills`·`dependency_patterns` 최상위 필드를 추가했다(render에 필요)
+- `worktree_root` 토큰은 `{{factory}}` 대신 `{factory}` 를 쓴다(placeholder 검사와 충돌 방지)
+- OQ6: "추천"(high면 claude 제한)과 "미응답 기본값"(Jev 유지)을 분리했다
+- 활성 loop의 skill 누락은 P2 skill(intake·pr·feedback)에 한해 Task 3.3 전까지 경고로 처리한다
+
+**병렬화**
+
+- 2.9·2.10(bin 도구)과 2.8의 claudeflow 이식은 서브에이전트가 병렬로 구현했다. lead가 검토·실측·커밋을 맡았다
+- 03-tasks.md 상태 갱신과 커밋은 lead만 했다(충돌 방지)
+
+## Known Issues
+
+- **Jev 요청/응답 형식 미확정 (사양 Open Question 1)**: `_jev_request` / `_jev_parse` 에 TODO가 있다. 이 머신에 `OPENROUTER_API_KEY` 가 없어 실제 Jev는 호출해 보지 못했다(폴백 경로만 실측)
+- **gh·codex 미설치 환경**이라 draft PR 자동화와 Codex 교차 리뷰는 검증하지 못했다(둘 다 P2)
+- DoD의 verify는 원본 레포에서 실행된다(실행 전 확인). 빌드 산출물이나 `node_modules` 가 생길 수 있다
+- 모노레포에서 한 unit으로 `bin/wt remove` 를 하면 같은 worktree를 쓰는 다른 unit 공간도 지워진다(merge 확인 후라 안전하고 stderr로 안내한다)
+- 생성된 팩토리 안에서 실제 `claude` 세션으로 loop(plan → execute → verify)를 끝까지 돌려 보는 검증은 아직 하지 않았다
+
+## Next Steps
+
+- [ ] 독립 코드 리뷰 결과 반영 (진행 중)
+- [ ] P2: 3.1 JVM 감지 → 3.2 Codex 듀얼 하네스 → 3.3 나머지 loop skill(intake·pr·feedback) → 3.4 xreview/어댑터 → 3.5 factory-sync → 3.6 리포트 HTML → 3.7 옵션 렌더 → 5.2 사양서 동기화
+- [ ] P3: 4.2 fixture 4종 E2E, 4.3 promptfoo judge 회귀, 4.4 CI
+- [ ] 생성된 팩토리에서 실제 `claude` 로 작은 기능 하나를 plan → verify까지 돌려 보는 수동 검증
+</script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script>
+const DECISIONS = [];
+const INFO = [];
+const META = {"key": "04-implementation", "path": "doc/specs/software-factory-bootstrapper/04-implementation.md"};
+const KEY = "factory-doc-" + (META.key || "default");
+const esc = t => String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch(e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e) {} };
+
+// --- spec 렌더 + 목차 ---
+const md = document.getElementById("spec-md").textContent.replace(/<\\\/script/gi, m => m.replace("\\", ""));
+const doc = document.getElementById("doc");
+if (window.marked) {
+  doc.innerHTML = marked.parse(md, { gfm: true });
+} else {
+  doc.innerHTML = '<p>마크다운 렌더러를 불러오지 못했습니다(오프라인). 원문을 표시합니다.</p><pre></pre>';
+  doc.querySelector("pre").textContent = md;
+}
+const toc = document.getElementById("toc");
+const slugs = {};
+doc.querySelectorAll("h2, h3").forEach(h => {
+  let s = h.textContent.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "sec";
+  slugs[s] = (slugs[s] || 0) + 1; if (slugs[s] > 1) s += "-" + slugs[s];
+  h.id = s;
+  const a = document.createElement("a");
+  a.href = "#" + s; a.textContent = h.textContent; a.className = h.tagName.toLowerCase();
+  toc.appendChild(a);
+});
+const jump = document.createElement("a"); jump.href = "#decide"; jump.className = "jump"; jump.textContent = "▶ 남은 결정 사항";
+toc.insertBefore(jump, toc.children[1]);
+const links = [...toc.querySelectorAll("a[href^='#']")];
+const io = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  links.forEach(l => l.classList.toggle("active", l.getAttribute("href") === "#" + e.target.id));
+}), { rootMargin: "0px 0px -70% 0px" });
+doc.querySelectorAll("h2, h3").forEach(h => io.observe(h));
+
+// --- 결정 카드 ---
+const resolved = d => !!(state[d.id] && ((state[d.id].sel) || (state[d.id].custom || "").trim()));
+const val = d => { const s = state[d.id] || {}; const v = []; if (s.sel) v.push(s.sel); if ((s.custom||"").trim()) v.push("기타: " + s.custom.trim()); return v.join(" / "); };
+function renderCards(){
+  const root = document.getElementById("cards"); root.innerHTML = "";
+  DECISIONS.forEach(d => {
+    const s = state[d.id] || {};
+    const c = document.createElement("article");
+    c.className = "card " + (resolved(d) ? "done" : "unresolved");
+    c.innerHTML = `<h3><span class="num">${esc(d.id)}</span> ${esc(d.title)} ${d.core ? '<span class="tag core">핵심</span>' : ""}<span class="tag">택1</span></h3>
+      <p class="q">${esc(d.q)}</p>${d.ctx ? `<div class="ctx">${esc(d.ctx)}</div>` : ""}
+      <div class="opts">${d.options.map(o => `<label class="opt ${s.sel === o.l ? "sel" : ""}"><input type="radio" name="${esc(d.id)}" value="${esc(o.l)}" ${s.sel === o.l ? "checked" : ""}>
+        <span><span class="l">${esc(o.l)}</span>${o.rec ? '<span class="rec">추천</span>' : ""}${o.d ? `<div class="d">${esc(o.d)}</div>` : ""}</span></label>`).join("")}</div>
+      <input class="custom" placeholder="직접 입력 (선택)" value="${esc(s.custom || "")}">
+      <textarea class="note" placeholder="메모 (선택)">${esc(s.note || "")}</textarea>`;
+    c.querySelectorAll("input[type=radio]").forEach(r => r.addEventListener("change", () => {
+      (state[d.id] = state[d.id] || {}).sel = r.value;
+      c.querySelectorAll(".opt").forEach(l => l.classList.toggle("sel", l.querySelector("input").checked));
+      upd(c, d);
+    }));
+    c.querySelector(".custom").addEventListener("input", e => { (state[d.id] = state[d.id] || {}).custom = e.target.value; upd(c, d); });
+    c.querySelector(".note").addEventListener("input", e => { (state[d.id] = state[d.id] || {}).note = e.target.value; save(); refresh(); });
+    root.appendChild(c);
+  });
+  document.getElementById("infos").innerHTML = INFO.map(i =>
+    `<article class="card info"><h3><span class="num">${esc(i.id)}</span> ${esc(i.title)} <span class="tag">구현 시 확인 · 결정 불필요</span></h3><p class="q">${esc(i.body)}</p></article>`).join("");
+  refresh();
+}
+function upd(c, d){ c.classList.toggle("done", resolved(d)); c.classList.toggle("unresolved", !resolved(d)); save(); refresh(); }
+function prompt(){
+  const L = [META.promptHeader || "[결정 확정]", META.promptIntro || "", ""];
+  DECISIONS.forEach(d => {
+    L.push(`${d.id} ${d.title}: ${val(d) || "(미결정 — 추천안으로 진행)"}`);
+    const n = ((state[d.id] || {}).note || "").trim(); if (n) L.push(`   메모: ${n}`);
+  });
+  const g = document.getElementById("globalNote").value.trim(); if (g) L.push("", "의견: " + g);
+  return L.join("\n");
+}
+function json(){
+  const o = { doc: META.path || "", decisions: {}, notes: document.getElementById("globalNote").value.trim() };
+  DECISIONS.forEach(d => { o.decisions[d.id] = { title: d.title, value: val(d) || null, note: ((state[d.id] || {}).note || "").trim() || undefined }; });
+  return JSON.stringify(o, null, 2);
+}
+function refresh(){
+  const done = DECISIONS.filter(resolved).length;
+  document.getElementById("bar").style.width = (done / DECISIONS.length * 100) + "%";
+  const coreLeft = DECISIONS.filter(d => d.core && !resolved(d));
+  const ok = !coreLeft.length;
+  ["copyPrompt", "copyJson"].forEach(id => { const b = document.getElementById(id); b.disabled = !ok; b.style.opacity = ok ? 1 : .5; });
+  document.getElementById("msg").textContent = ok
+    ? `${done}/${DECISIONS.length} 결정 · ${done === DECISIONS.length ? "복사해서 붙여넣어 주세요." : "나머지는 추천안으로 진행합니다."}`
+    : `${done}/${DECISIONS.length} 결정 · 핵심 남음: ${coreLeft.map(d => d.id).join(", ")}`;
+}
+async function copy(t, label){
+  try { await navigator.clipboard.writeText(t); }
+  catch(e){ const x = document.createElement("textarea"); x.value = t; document.body.appendChild(x); x.select(); document.execCommand("copy"); x.remove(); }
+  document.getElementById("msg").textContent = `${label} 복사 완료 — Claude Code 채팅에 붙여넣어 주세요.`;
+}
+document.getElementById("copyPrompt").onclick = () => copy(prompt(), "프롬프트");
+document.getElementById("copyJson").onclick = () => copy(json(), "JSON");
+document.getElementById("toDecide").onclick = () => document.getElementById("decide").scrollIntoView();
+const gn = document.getElementById("globalNote");
+try { gn.value = localStorage.getItem(KEY + "-note") || ""; } catch(e) {}
+gn.addEventListener("input", () => { try { localStorage.setItem(KEY + "-note", gn.value); } catch(e) {} });
+if (!DECISIONS.length && !INFO.length) {
+  document.getElementById("decide").style.display = "none";
+  document.getElementById("actionbar").style.display = "none";
+  const j = document.querySelector("nav.toc .jump"); if (j) j.remove();
+} else if (!DECISIONS.length) {
+  document.querySelector("#decide h2").textContent = "참고 사항";
+  document.querySelector("#decide > p").textContent = "결정이 필요한 항목은 없습니다. 구현 시 확인할 사항입니다.";
+  document.getElementById("globalNote").style.display = "none";
+  document.getElementById("actionbar").style.display = "none";
+  const j = document.querySelector("nav.toc .jump"); if (j) j.textContent = "▶ 참고 사항";
+}
+renderCards();
+</script>
+</body>
+</html>
