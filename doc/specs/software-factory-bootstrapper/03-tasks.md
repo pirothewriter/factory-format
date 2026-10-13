@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 11:48
+**Last Updated:** 2026-10-13 11:52
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -21,9 +21,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 23 |
+| ⏳ Pending | 22 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 5 |
+| ✅ Completed | 6 |
 | **Total** | **28** |
 
 ---
@@ -271,7 +271,9 @@ LLM 없이 대상 경로마다 정보를 감지하고 `manifest.json`을 씁니�
 ---
 
 ### Task 2.2: 헤드리스 분석 — unit별 + 종합 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-13 11:52
+**Started:** 2026-10-13 11:48
 **Priority:** high
 **Depends On:** Task 2.1
 
@@ -325,6 +327,16 @@ LLM 없이 대상 경로마다 정보를 감지하고 `manifest.json`을 씁니�
 
 **Files to Modify:**
 - `lib/factory_bootstrap/analyze.py`, `lib/factory_bootstrap/usage.py`, `prompts/analyze-unit.md`, `prompts/synthesize.md`, `tests/unit/test_analyze.py`
+
+**Completion Summary:**
+- analyze.py: 경계 단위 결정(모노레포는 패키지별, 고유 id), unit별 `claude -p` 병렬 분석(최대 4개, 1회 재시도, 실패 시 analysis_failed 기록), 종합 제안. 종합이 실패하면 휴리스틱 제안으로 대체한다
+- models.py: 권장 배정(#11), 공통 역할, loop 기본값, 단가표의 단일 정의
+- normalize_proposal(): LLM 제안을 보정한다. 대상은 모델·effort 권장 배정, 공통 역할 5개, 담당 없는 unit 보충, loop 기본값과 plan/pr lit, 결정론적 비용 계산이다
+- usage.py: 호출별 usage.jsonl 기록, prompts/analyze-unit.md·synthesize.md 작성
+- **실측으로 버그 수정:** claude CLI `--json-schema`가 `$schema`(2020-12 URI)를 거부한다 → llm_schema()로 메타 키를 제거한다(회귀 테스트 추가)
+- **실제 LLM 검증(haiku, mini-api 레포):** 분석과 종합 각 1회, 약 1분, $0.02. 결과: 위험 high, payments 위험 경로 감지, 도메인 rule 2개와 gate 3개 초안. .env 값은 읽지 않았다
+- 후속: 분석 결과의 빈 문자열 verify(예: lint "")는 compose에서 '없음'으로 처리한다
+- tests/unit/test_analyze.py 11건
 
 ---
 
