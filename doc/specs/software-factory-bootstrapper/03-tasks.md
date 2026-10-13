@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 11:46
+**Last Updated:** 2026-10-13 11:48
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -21,9 +21,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 24 |
+| ⏳ Pending | 23 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 4 |
+| ✅ Completed | 5 |
 | **Total** | **28** |
 
 ---
@@ -215,7 +215,9 @@ claude-default-settings `init.sh`의 방어 로직을 이식한 진입점을 만
 ## Phase 2: Core Implementation
 
 ### Task 2.1: 결정론적 스캔 — TS/JS·Python·모노레포·CI [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-13 11:48
+**Started:** 2026-10-13 11:46
 **Priority:** high
 **Depends On:** Task 1.2, Task 1.4
 
@@ -256,6 +258,15 @@ LLM 없이 대상 경로마다 정보를 감지하고 `manifest.json`을 씁니�
 
 **Files to Modify:**
 - `lib/factory_bootstrap/scan.py`, `lib/factory_bootstrap/detectors/{__init__,vcs,node,python,monorepo,ci}.py`, `tests/unit/test_detectors.py`
+
+**Completion Summary:**
+- detectors/{__init__,node,python,monorepo,ci,vcs}.py + scan.py
+- 감지 범위: lockfile·packageManager 기반 패키지 매니저, npm init 기본 test 무시, TS 관례 typecheck, uv/poetry/pip 실행 접두, ruff/mypy/pyright, pnpm/npm workspaces·turbo·nx·uv workspace(제외 패턴 반영), GitHub Actions/GitLab CI 명령 추출·분류
+- verify 후보는 kind별로 ci > scripts > convention 순으로 정렬하고 중복을 제거한다
+- 규모는 git ls-files 기반으로 센다(1만 파일 초과 시 표본 추출). 감지 대상이 아니면 unknown으로 표시한다
+- Python 3.10용 tomli 폴백을 requirements에 추가했다
+- 실제 레포 3개(kbo-manager/auto-stocker/viders-fe)를 읽기 전용으로 스캔해 정상 감지를 확인했다
+- tests/unit/test_detectors.py 18건
 
 ---
 
