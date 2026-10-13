@@ -93,3 +93,14 @@ def test_literal_script_tag_in_body_does_not_break_syntax_check(tmp_path):
     # 목적: 본문에 '<script>' 글자가 있어도 데이터 블록을 실행 스크립트로 오인하지 않음(실제 03-tasks.md 회귀)
     body = "설명: `<script id=\"x\">` 블록과 <script> 태그, `npm test` 형태"
     console.build(mode="doc", out=tmp_path / "x.html", title="t", body_md=body)
+
+
+def test_actions_hide_buttons(tmp_path):
+    # 목적: 부트스트랩 콘솔(터미널 회수)에서는 '프롬프트로 복사'를 숨길 수 있어야 함(사용자 혼동 방지)
+    d = sample_console()
+    d["actions"] = ["json", "download"]
+    page = console.build(mode="decide", out=tmp_path / "x.html", title="t", data=d).read_text()
+    assert json.loads(data_block(page, "console-data"))["actions"] == ["json", "download"]
+    d["actions"] = ["bogus"]
+    with pytest.raises(BootstrapError):
+        console.build(mode="decide", out=tmp_path / "y.html", title="t", data=d)

@@ -2,80 +2,192 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "decisions.schema.json",
   "title": "결정 콘솔 입력 데이터(console) 또는 결정 결과(result)",
-  "oneOf": [{"$ref": "#/$defs/console"}, {"$ref": "#/$defs/result"}],
+  "oneOf": [
+    {
+      "$ref": "#/$defs/console"
+    },
+    {
+      "$ref": "#/$defs/result"
+    }
+  ],
   "$defs": {
     "option": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["label"],
+      "required": [
+        "label"
+      ],
       "properties": {
-        "label": {"type": "string", "minLength": 1},
-        "desc": {"type": "string"},
-        "recommended": {"type": "boolean"},
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "desc": {
+          "type": "string"
+        },
+        "recommended": {
+          "type": "boolean"
+        },
         "value": {}
       }
     },
     "item": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "title", "type", "options"],
+      "required": [
+        "id",
+        "title",
+        "type",
+        "options"
+      ],
       "properties": {
-        "id": {"type": "string", "pattern": "^[A-Za-z0-9_.:-]+$"},
-        "title": {"type": "string"},
-        "type": {"enum": ["single", "multi"]},
-        "core": {"type": "boolean"},
-        "q": {"type": "string"},
-        "context_md": {"type": "string"},
-        "options": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/option"}},
-        "custom": {"type": "boolean"},
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "title": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "single",
+            "multi"
+          ]
+        },
+        "core": {
+          "type": "boolean"
+        },
+        "q": {
+          "type": "string"
+        },
+        "context_md": {
+          "type": "string"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/option"
+          }
+        },
+        "custom": {
+          "type": "boolean"
+        },
         "decided": {}
       }
     },
     "group": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "title", "items"],
+      "required": [
+        "id",
+        "title",
+        "items"
+      ],
       "properties": {
-        "id": {"type": "string"},
-        "title": {"type": "string"},
-        "desc": {"type": "string"},
-        "items": {"type": "array", "items": {"$ref": "#/$defs/item"}}
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "desc": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/item"
+          }
+        }
       }
     },
     "console": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["runId", "title", "mode", "groups"],
+      "required": [
+        "runId",
+        "title",
+        "mode",
+        "groups"
+      ],
       "properties": {
-        "runId": {"type": "string"},
-        "title": {"type": "string"},
-        "mode": {"enum": ["decide", "doc"]},
-        "promptHeader": {"type": "string"},
-        "promptIntro": {"type": "string"},
-        "groups": {"type": "array", "items": {"$ref": "#/$defs/group"}}
+        "runId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "decide",
+            "doc"
+          ]
+        },
+        "promptHeader": {
+          "type": "string"
+        },
+        "promptIntro": {
+          "type": "string"
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/group"
+          }
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "prompt",
+              "json",
+              "download"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "하단 버튼. 기본 전부. 부트스트랩(터미널 회수)은 json·download만"
+        }
       }
     },
     "result": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["runId", "decided_at", "decisions"],
+      "required": [
+        "runId",
+        "decided_at",
+        "decisions"
+      ],
       "properties": {
-        "runId": {"type": "string"},
-        "decided_at": {"type": "string"},
+        "runId": {
+          "type": "string"
+        },
+        "decided_at": {
+          "type": "string"
+        },
         "decisions": {
           "type": "object",
           "additionalProperties": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["value"],
+            "required": [
+              "value"
+            ],
             "properties": {
               "value": {},
-              "custom": {"type": "string"},
-              "note": {"type": "string"}
+              "custom": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              }
             }
           }
         },
-        "notes": {"type": "string"}
+        "notes": {
+          "type": "string"
+        }
       }
     }
   }

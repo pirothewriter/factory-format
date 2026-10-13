@@ -220,6 +220,9 @@ def main(argv: list[str]) -> int:
     cfg = compose(read_json(wd / "intake.json"), read_json(wd / "proposal.json"), read_json(wd / "decisions.json"),
                   env, read_json(wd / "units.json"), analyses)
     warnings = validate_semantics(cfg)
+    if cfg["models"]["wrappers"]["judge"]["provider"] == "openrouter" and not env.get("tools", {}).get("openrouter_key"):
+        warnings.append("judge provider가 Jev(OpenRouter)인데 OPENROUTER_API_KEY가 없습니다 — 키를 설정하기 전까지 "
+                        "bin/judge는 fallback(claude/haiku)으로 동작합니다")
     for w in warnings:
         print(f"  ⚠ {w}", file=sys.stderr)
     path = write_yaml(wd / "factory.yaml", cfg)

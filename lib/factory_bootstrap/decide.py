@@ -189,7 +189,8 @@ def build_console_data(run_id: str, proposal: dict, units: list[dict], analyses:
     groups.append({"id": "F", "title": "F. 판정·하네스·옵션", "items": f_items})
 
     data = {"runId": run_id, "title": "부트스트랩 결정", "mode": "decide", "promptHeader": PROMPT_HEADER,
-            "promptIntro": "부트스트랩 결정입니다. 터미널에는 [JSON 복사] 결과를 붙여넣어 주세요.", "groups": groups}
+            "promptIntro": "부트스트랩 결정입니다.", "groups": groups,
+            "actions": ["json", "download"]}  # 터미널(bootstrap.sh)이 회수하므로 프롬프트 복사는 숨김
     return data, defaults
 
 

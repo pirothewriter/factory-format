@@ -435,6 +435,11 @@ details.preview pre{white-space:pre-wrap;background:var(--panel);border:1px soli
     $("msg").textContent = "다운로드했습니다: " + a.download + " — 터미널이 자동으로 감지합니다.";
   });
   $("globalNote").addEventListener("input", refresh);
+  const ACTIONS = DATA.actions || ["prompt", "json", "download"];
+  [["prompt", "copyPrompt"], ["json", "copyJson"], ["download", "downloadJson"]].forEach(([k, id]) => {
+    if (!ACTIONS.includes(k)) $(id).classList.add("hidden");
+  });
+  if (!ACTIONS.includes("prompt")) document.querySelector("details.preview").classList.add("hidden");
   if (!allDecided) $("actionbar").classList.remove("hidden");
   renderGroups();
 })();
