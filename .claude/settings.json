@@ -12,7 +12,11 @@
       "Bash(ls:*)",
       "Bash(cat:*)",
       "Bash(grep:*)",
-      "Bash(find:*)"
+      "Bash(find:*)",
+      "Bash(python3:*)",
+      "Bash(./bootstrap.sh:*)",
+      "Bash(pytest:*)",
+      "Bash(.venv/bin/*:*)"
     ],
     "deny": [
       ".env",

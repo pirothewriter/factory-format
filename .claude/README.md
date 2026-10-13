@@ -1,5 +1,7 @@
 # .claude/ Directory
 
+> **시드 개발용 설정입니다.** 이 디렉토리는 factory-format 시드 저장소를 개발할 때 쓰는 설정(claudeflow 워크플로)이며, `bootstrap.sh`로 생성되는 팩토리에는 복사되지 않습니다. 생성물 템플릿은 `templates/factory/`에 있습니다.
+
 This directory contains custom commands and settings distributed via the **claudeflow** npm package. These commands provide workflow orchestration for AI-assisted feature development.
 
 ## Structure

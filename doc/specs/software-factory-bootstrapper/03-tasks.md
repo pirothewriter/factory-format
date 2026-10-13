@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/software-factory-bootstrapper/02-specification.md
 **Created:** 2026-10-13 11:27
-**Last Updated:** 2026-10-13 11:27
+**Last Updated:** 2026-10-13 11:41
 **Last Decompose:** 2026-10-13 11:27
 
 > 마일스톤 태그
@@ -21,9 +21,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 28 |
+| ⏳ Pending | 27 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 0 |
+| ✅ Completed | 1 |
 | **Total** | **28** |
 
 ---
@@ -31,7 +31,9 @@
 ## Phase 1: Foundation
 
 ### Task 1.1: 시드 저장소 골격 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-13 11:41
+**Started:** 2026-10-13 11:40
 **Priority:** high
 **Depends On:** none
 
@@ -63,6 +65,12 @@ factory-format/
 **Files to Modify:**
 - `.gitignore`, `requirements.txt`, `lib/factory_bootstrap/__init__.py`, `lib/factory_bootstrap/__main__.py` (신규)
 - `.claude/README.md`, `.claude/settings.json` (수정)
+
+**Completion Summary:**
+- lib/factory_bootstrap/{__init__,__main__,common}.py: 9개 하위 명령 디스패처(console 포함), 공통 유틸(runId·work dir·JSON/YAML·스키마 검증). `FACTORY_RUN_ID`/`FACTORY_WORK_ROOT` env 지원
+- requirements(-dev).txt, pyproject.toml(pytest 설정), .gitignore, 디렉토리 골격
+- .claude/README.md 시드 개발용 안내, settings.json 권한 추가
+- tests/unit/test_main.py 2건 통과
 
 ---
 
