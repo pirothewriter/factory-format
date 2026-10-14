@@ -4,6 +4,9 @@
   bin/evidence init <slug> <task>                  03-tasks.md의 Check·수용 기준으로 증거 파일 초기화(attempts 보존)
   bin/evidence add-judgment <slug> <task> '<json>' 판정 기록 추가 ({"level":"L1","question":"…","answer":"yes","p":0.9})
   bin/evidence check <slug> <task> [--json]        결정적 task-done 판정(L0') — 모델을 호출하지 않는다
+  bin/evidence render <slug>                       doc/specs/<slug>/05-evidence.md + .html
+  bin/evidence render <slug> --task X.Y --brief    리뷰 dispatch용 증거 요약(stdout, 작성자 서술 없음)
+  bin/evidence render <slug> --pr-body             PR 본문용 요약 표(stdout)
 
 종료 코드: 0 성공·통과 후보 · 1 실패 · 3 escalate(다음 단계는 출력의 next) · 5 flaky
            · 2 사용 오류(잘못된 slug/task, 스키마 위반, 파일 없음)
@@ -88,6 +91,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("slug")
     p.add_argument("task")
     p.add_argument("--json", action="store_true")
+    p = sub.add_parser("render")
+    p.add_argument("slug")
+    p.add_argument("--task")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--brief", action="store_true")
+    g.add_argument("--pr-body", action="store_true")
     p = sub.add_parser("add-judgment")
     p.add_argument("slug")
     p.add_argument("task")
@@ -102,6 +111,16 @@ def main(argv: list[str] | None = None) -> int:
                   f"(check={d['check']['kind']}, 기준 {len(d['criteria'])}개, 시도 {len(d['attempts'])}건 보존)")
         elif a.cmd == "check":
             return cmd_check(root, evidence, a)
+        elif a.cmd == "render":
+            if a.brief:
+                if not a.task:
+                    raise BootstrapError("--brief에는 --task가 필요합니다")
+                print(evidence.brief(root, a.slug, a.task), end="")
+            elif a.pr_body:
+                print(evidence.pr_body(root, a.slug), end="")
+            else:
+                md, html = evidence.render(root, a.slug)
+                print(f"✓ {md.relative_to(root)} · {html.relative_to(root)}")
         elif a.cmd == "add-judgment":
             try:
                 j = json.loads(a.json)

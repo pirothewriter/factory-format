@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 08:14
+**Last Updated:** 2026-10-15 08:17
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 16 |
+| ⏳ Pending | 15 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 7 |
+| ✅ Completed | 8 |
 | **Total** | **23** |
 
 ---
@@ -268,7 +268,8 @@ evidence.decide(): 마지막 fast green 기준 판정 표 — 기록 없음·fai
 ---
 
 ### Task 2.4: bin/evidence render — 05-evidence.md·HTML과 PR 요약 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 08:17
 **Priority:** medium
 **Depends On:** 2.3
 
@@ -291,6 +292,9 @@ evidence.decide(): 마지막 fast green 기준 판정 표 — 기록 없음·fai
 
 **Files to Modify:**
 - `templates/factory/bin/evidence`, `lib/factory_bootstrap/evidence.py`, `lib/factory_bootstrap/reports.py`, `tests/unit/test_evidence_render.py`
+
+**Completion Summary:**
+evidence.render_md/render/brief/pr_body + bin/evidence render [--task --brief | --pr-body]. 05-evidence: task별 요약(Check·red→green·red-check·fast 시간·최고 판정 단계·flaky), unit gate 표, 격리 open, 고정된 교훈(run-log lesson — 3.3 전엔 없음), 실패 발췌(코드 펜스). 데이터 텍스트는 _cell로 {{·|·줄바꿈 무력화하고 인라인 코드로 감싸 placeholder 검사 통과. HTML은 console doc 모드(오프라인, </script guard). brief는 기준→check·증거·변경 파일·L0'/L1 판정만. red 확인: 4건 구현 전 실패
 
 ---
 

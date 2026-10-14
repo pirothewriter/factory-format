@@ -260,3 +260,176 @@ def decide(data: dict, vcfg: dict) -> dict:
         if rc != "ok":
             return out(1, f"fail — red-check {rc}: {(green.get('red_check') or {}).get('note', '')}".rstrip(": "), notes)
     return out(0, "pass 후보 — red → green, red-check ok", notes, [L1_DEFAULT])
+
+
+# ------------------------------------------------------------------ 렌더 (05-evidence, 리뷰 brief, PR 본문)
+
+LEVEL_RANK = {"L0'": 0, "L1": 1, "L2": 2, "L3": 3, "human": 4}
+
+
+def _cell(text) -> str:
+    """표 셀에 넣을 데이터 텍스트 — 줄바꿈·파이프·템플릿 구분자를 무력화한다."""
+    s = str(text if text is not None else "-").replace("\n", " ").replace("|", "\\|")
+    return s.replace("{{", "{ {").replace("{%", "{ %").replace("}}", "} }") or "-"
+
+
+def _task_sort(key: str):
+    return [int(x) for x in key.split(".")] if re.match(r"^\d+(\.\d+)*$", key) else [10 ** 6]
+
+
+def collect(root: pathlib.Path, slug: str) -> tuple[list[dict], list[dict]]:
+    """(task 증거 목록, unit tier 증거 목록)."""
+    d = evidence_path(root, slug, "1").parent
+    tasks, tiers = [], []
+    for p in sorted(d.glob("*.json")) if d.is_dir() else []:
+        data = load(p)
+        if not data:
+            continue
+        (tiers if re.search(r"-(fast|gate)$", data["task"]) else tasks).append(data)
+    tasks.sort(key=lambda x: _task_sort(x["task"]))
+    return tasks, tiers
+
+
+def summary(data: dict) -> dict:
+    attempts = data.get("attempts") or []
+    kind = data["check"]["kind"]
+    green = _last(attempts, tier="fast", expect="green")
+    red_ok = any(a.get("expect") == "red" and a.get("red") == "ok" for a in attempts)
+    if not green:
+        rg = "기록 없음"
+    else:
+        bad = [c["name"] for c in green["commands"] if c["status"] in ("fail", "timeout")]
+        flaky = [c["name"] for c in green["commands"] if c["status"] == "flaky"]
+        if bad:
+            rg = f"✗ 실패({', '.join(bad)})"
+        elif flaky:
+            rg = "≈ flaky"
+        elif kind in ("n/a", "refactor"):
+            rg = f"✓ green ({kind})"
+        else:
+            rg = "✓ red → green" if red_ok else "△ green (red 기록 없음)"
+    rc = (green or {}).get("red_check") or {}
+    rc_txt = (rc.get("result", "-") + (f" ({rc['failure_kind']})" if rc.get("failure_kind") else "")) if rc else "-"
+    js = sorted(data.get("judgments") or [], key=lambda j: (LEVEL_RANK.get(j["level"], -1), j.get("at", "")))
+    if js:
+        j = js[-1]
+        judge = f"{j['level']} {j['answer']}" + (f" ({j['p']:.2f})" if isinstance(j.get("p"), (int, float)) else "")
+    else:
+        judge = "-"
+    return {"task": data["task"], "title": data.get("title", ""), "check": kind + (f": {data['check']['ref']}" if data["check"].get("ref") else ""),
+            "red_green": rg, "red_check": rc_txt, "fast_s": f"{green['duration_s']}s" if green and "duration_s" in green else "-",
+            "judge": judge, "flaky": ", ".join((green or {}).get("flaky") or []) or "-", "green": green}
+
+
+def _lessons(root: pathlib.Path, slug: str) -> list[dict]:
+    out = []
+    for f in sorted((root / "logs" / "runs").glob("*.jsonl")):
+        for ln in f.read_text(encoding="utf-8").splitlines():
+            try:
+                e = json.loads(ln)
+            except json.JSONDecodeError:
+                continue
+            if e.get("event") == "lesson" and e.get("slug") == slug:
+                out.append(e)
+    return out
+
+
+def _gate_rows(tiers: list[dict]) -> list[str]:
+    rows = []
+    for t in tiers:
+        a = t["attempts"][-1] if t["attempts"] else None
+        if not a:
+            continue
+        bad = [c["name"] for c in a["commands"] if c["status"] in ("fail", "timeout", "flaky")]
+        res = "✓ 통과" if not bad else f"✗ {', '.join(bad)}"
+        rows.append(f"| {_cell(t['unit'])} | {a['tier']} | {res} | {a.get('duration_s', '-')}s | `{_cell(a.get('head_sha') or '-')}` |")
+    return rows
+
+
+def render_md(root: pathlib.Path, slug: str) -> str:
+    tasks, tiers = collect(root, slug)
+    sums = [summary(t) for t in tasks]
+    lines = [f"# 검증 증거 — {slug}", "", f"- 생성: {dt.datetime.now():%Y-%m-%d %H:%M}",
+             f"- task {len(sums)}개 · 원본: `{EVIDENCE_DIR}/{slug}/`", "",
+             "사람은 diff 대신 이 표를 검토합니다. 각 행은 실행 기록(증거 JSON)에서 만들어졌습니다.", "",
+             "## task별 요약", "",
+             "| task | 제목 | Check | red → green | red-check | fast 시간 | 판정 단계 | flaky |",
+             "|---|---|---|---|---|---|---|---|"]
+    for s in sums:
+        lines.append(f"| {s['task']} | {_cell(s['title'])} | `{_cell(s['check'])}` | {s['red_green']} | {s['red_check']} | "
+                     f"{s['fast_s']} | {_cell(s['judge'])} | {_cell(s['flaky'])} |")
+    lines += ["", "## unit별 gate", ""]
+    gate = _gate_rows(tiers)
+    lines += (["| unit | tier | 결과 | 시간 | 커밋 |", "|---|---|---|---|---|"] + gate) if gate else ["gate 기록이 없습니다."]
+    q = [r for r in read_quarantine(root) if r["status"] == "open"]
+    lines += ["", "## 격리 목록 (open)", ""]
+    lines += (["| id | 테스트 | unit | 발견 | task |", "|---|---|---|---|---|"]
+              + [f"| {r['id']} | `{_cell(r['test'])}` | {r['unit']} | {r['found']} | {_cell(r['task'])} |" for r in q]) if q else ["없음"]
+    les = _lessons(root, slug)
+    lines += ["", "## 고정된 교훈", ""]
+    lines += [f"- {_cell(e.get('kind'))}: `{_cell(e.get('ref'))}` — {_cell(e.get('condition', ''))}" for e in les] if les else ["없음"]
+    fails = [(s, c) for s in sums if s["green"] for c in s["green"]["commands"] if c["status"] in ("fail", "timeout", "flaky")]
+    if fails:
+        lines += ["", "## 실패 요약 발췌", ""]
+        for s, c in fails:
+            lines += [f"### {s['task']} · {c['name']} ({c['status']})", ""]
+            lines += [f"- `{_cell(f['test'])}`" + (f": {_cell(f.get('msg'))}" if f.get("msg") else "") for f in c.get("failures", [])[:10]]
+            if c.get("excerpt"):
+                lines += ["", "```", c["excerpt"].replace("```", "ˋˋˋ"), "```"]
+            lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def render(root: pathlib.Path, slug: str) -> tuple[pathlib.Path, pathlib.Path]:
+    from . import console
+
+    md = render_md(root, slug)
+    out = root / "doc" / "specs" / slug / "05-evidence.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(md, encoding="utf-8")
+    html = console.build(mode="doc", out=out.with_suffix(".html"), title=f"검증 증거 {slug}"[:40], body_md=md,
+                         meta={"path": f"doc/specs/{slug}/05-evidence.md", "key": f"evidence-{slug}"})
+    return out, html
+
+
+def brief(root: pathlib.Path, slug: str, task: str) -> str:
+    """리뷰 dispatch용 요약 — 수용 기준·check·실행 증거만(작성자 서술 없음, 사양 §12)."""
+    data = load(evidence_path(root, slug, task))
+    if not data:
+        raise BootstrapError(f"증거 파일이 없습니다: {slug}/{task}")
+    s = summary(data)
+    g = s["green"] or {}
+    lines = [f"task {task}: {data.get('title', '')} (unit {data.get('unit')})", "",
+             f"Check: {s['check']}" + (f" — 사유: {data['check']['reason']}" if data["check"].get("reason") else ""), "",
+             "수용 기준 → check:"]
+    lines += [f"  - {c['id']} {c['text']} → {c['check_ref'] or '(지정 없음)'}" for c in data["criteria"]] or ["  (없음)"]
+    lines += ["", f"red → green: {s['red_green']}", f"red-check: {s['red_check']}", "fast 명령:"]
+    lines += [f"  - {c['name']}: {c['status']} ({c.get('duration_s', '-')}s)" for c in g.get("commands", [])]
+    tests = [f["test"] for c in g.get("commands", []) for f in c.get("failures", [])]
+    if tests:
+        lines += ["실패 테스트:"] + [f"  - {t}" for t in tests[:20]]
+    lines += ["", "변경 파일:"] + [f"  - {f}" for f in g.get("changed_files", [])[:50]] or ["  (없음)"]
+    js = [j for j in data.get("judgments") or [] if j["level"] in ("L0'", "L1")]
+    if js:
+        lines += ["", "판정:"] + [f"  - {j['level']} {j.get('question', '')}: {j['answer']}" for j in js]
+    return "\n".join(lines) + "\n"
+
+
+def pr_body(root: pathlib.Path, slug: str) -> str:
+    tasks, tiers = collect(root, slug)
+    sums = [summary(t) for t in tasks]
+    lines = ["## 검증 증거", "", "| task | Check | red → green | red-check | 판정 | flaky |", "|---|---|---|---|---|---|"]
+    lines += [f"| {s['task']} | `{_cell(s['check'])}` | {s['red_green']} | {s['red_check']} | {_cell(s['judge'])} | {_cell(s['flaky'])} |"
+              for s in sums]
+    gate = []
+    for t in tiers:
+        if t["attempts"] and t["attempts"][-1]["tier"] == "gate":
+            bad = [c["name"] for c in t["attempts"][-1]["commands"] if c["status"] != "pass"]
+            gate.append(f"{t['unit']} {'✓' if not bad else '✗ ' + ', '.join(bad)}")
+    lines += ["", f"- **gate:** {' · '.join(gate) if gate else '기록 없음'}"]
+    flaky = [s["flaky"] for s in sums if s["flaky"] != "-"]
+    lines.append(f"- **flaky:** {', '.join(flaky) if flaky else '없음'}")
+    les = _lessons(root, slug)
+    lines.append(f"- **고정된 교훈:** {len(les)}건" if les else "- **고정된 교훈:** 없음")
+    lines += ["", f"증거 전문(팩토리): `{root}/doc/specs/{slug}/05-evidence.html`"]
+    return "\n".join(lines) + "\n"
