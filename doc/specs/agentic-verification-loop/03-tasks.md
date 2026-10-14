@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 08:47
+**Last Updated:** 2026-10-15 08:49
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 7 |
+| ⏳ Pending | 6 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 16 |
+| ✅ Completed | 17 |
 | **Total** | **23** |
 
 ---
@@ -507,7 +507,8 @@ skills/differential/SKILL.md.j2(when: differential != off): oracle·입력 원�
 ---
 
 ### Task 3.3: 교훈 고정 — feedback-resolve·doc/lessons.md·run-log lesson [P2]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 08:49
 **Priority:** medium
 **Depends On:** 2.4, 2.7
 
@@ -531,6 +532,9 @@ skills/differential/SKILL.md.j2(when: differential != off): oracle·입력 원�
 
 **Files to Modify:**
 - `templates/factory/.claude/skills/{feedback-resolve,verify}/…`, `templates/factory/bin/run-log`, `templates/factory/doc/lessons.md` (신규), `lib/factory_bootstrap/evidence.py`, `tests/unit/test_lessons.py`
+
+**Completion Summary:**
+feedback-resolve를 SKILL.md.j2로 전환해 Step 7b '교훈 고정' 추가: 트리거(fixed 지적·사람 escalation 해결·flaky 수정), 재발 조건 한 문장, 회귀 테스트 > rule > hook(제안 diff만, 🚧 승인 후 적용), 불가 시 doc/lessons.md, bin/run-log lesson 기록. lessons=required면 '반드시', optional이면 '권장'. 요약 표에 교훈 행. run-log EVENTS에 lesson. doc/lessons.md 템플릿. 05-evidence·PR 요약 표시는 2.4에서 구현한 _lessons가 lesson 이벤트를 읽음(이번에 실제 이벤트로 검증). red 확인: 3건 구현 전 실패
 
 ---
 

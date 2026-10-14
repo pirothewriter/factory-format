@@ -283,6 +283,34 @@ bin/console --mode doc --body doc/specs/{slug}/04-implementation.md --out doc/sp
 
 4. 종료를 기록한다: `bin/run-log loop_end '{"loop":"feedback","slug":"{slug}","step":"resolve","fixed":N,"spec_updated":N,"deferred":N,"out_of_scope":N,"blocked":N}'`. feedback을 단독 loop로 돌렸다면 런 요약 규칙(`.claude/rules/loops.md` §런 요약)을 따른다.
 
+### Step 7b: 교훈 고정 (taste를 쌓는다)
+
+{% if verification.lessons == "required" %}
+에이전트의 실수는 한 번으로 끝나야 한다. 다음 중 하나에 해당하면 이 단계를 **반드시** 거친다(`verification.lessons: required`).
+{% else %}
+다음 중 하나에 해당하면 이 단계를 권장한다(`verification.lessons: optional`). 건너뛰면 요약에 이유를 적는다.
+{% endif %}
+
+- 이번에 `fixed` 로 해결한 리뷰 지적·피드백
+- verify에서 사람에게 넘어갔던(escalation to human) task를 사용자와 해결한 경우
+- flaky가 수정되어 `bin/evidence quarantine resolve … --fixed` 한 경우
+
+항목마다:
+
+1. **재발 조건**을 한 문장으로 적는다 — "어떤 상황에서 같은 실수가 다시 나는가"(예: "금액 계산에 음수 할인이 들어오면 합계가 음수가 된다")
+2. 고정 수단을 우선순위대로 고른다
+   1. **회귀 테스트** — 대상 레포 worktree에 그 재발 조건을 검사하는 테스트를 추가한다. 같은 PR에 포함되고 red-check를 거친다(구현을 되돌리면 실패해야 한다)
+   2. **rule** — 테스트로 잡을 수 없는 판단 규칙이면 `.claude/rules/domain-<id>.md` 에 한 줄을 추가하거나 `.claude/rules/domain-lessons.md` 를 만든다
+   3. **hook** — 특정 명령·파일 접근을 기계적으로 막아야 하면 `.claude/settings.json` hook을 **제안 diff로만** 만든다. 실행 동작을 바꾸므로 🚧 사용자 승인을 받은 뒤에만 적용한다
+3. 셋 다 맞지 않으면 `doc/lessons.md` 에 기록한다: 날짜, slug, 재발 조건, 고정하지 못한 사유, 다시 검토할 시점
+4. 기록한다:
+   ```
+   bin/run-log lesson '{"slug":"{slug}","kind":"test|rule|hook|note","ref":"<테스트 이름·rule 파일·hook 제안 경로·lessons 행>","condition":"<재발 조건>"}'
+   ```
+   `05-evidence` 의 "고정된 교훈" 절과 PR 본문 요약에 자동으로 들어간다(`bin/evidence render`)
+
+rule이 늘어날수록 지시문이 무거워진다. 같은 재발 조건을 테스트로 잡을 수 있으면 rule을 쓰지 않는다.
+
 ### Step 8: 요약 제시
 
 ```
@@ -298,6 +326,7 @@ bin/console --mode doc --body doc/specs/{slug}/04-implementation.md --out doc/sp
 | 보류 | {X} |
 | 범위 밖 | {X} |
 | 미해결 (blocked·미착수) | {X} |
+| 고정된 교훈 (테스트·rule·hook·note) | {X} |
 
 **피드백 파일:** doc/specs/{slug}/05-feedback.md (HTML: doc/specs/{slug}/05-feedback.html)
 
