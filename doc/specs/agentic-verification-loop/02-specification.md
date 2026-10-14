@@ -1,6 +1,6 @@
 # 에이전트 검증 루프 개선 (Agentic Verification)
 
-**Status:** Draft — Open Questions 결정 대기
+**Status:** Approved — Open Questions 결정 반영 (2026-10-15)
 **Author:** Claude Code
 **Date:** 2026-10-15
 **Branch:** preflight/agentic-verification-loop
@@ -162,6 +162,7 @@ verification:
     reruns: 1                  # 실패 명령 재실행 횟수
     action: quarantine         # quarantine | block | record     (D5=quarantine)
   fast_budget_sec: 60          # D12
+  fast_budget_alert_after: 2   # OQ6: unit별 연속 초과 횟수 → 사람 알림
   output:
     max_lines_per_failure: 40
     max_bytes_per_command: 4096
@@ -215,7 +216,7 @@ bin/verify <unit> <slug> --tier fast|gate [--task X.Y] [--expect red|green] [--r
    - 실패하면 `red: ok`로 기록합니다. 통과하면 `red: unexpected-pass`로 기록하고 종료 코드 1로 끝냅니다. 통과했다면 check가 아직 아무것도 검증하지 못한다는 뜻입니다.
 7. **`--red-check`** (verify L0에서 사용, D4)
    1. `CHANGED_FILES`를 테스트 파일(`tests.globs`와 일치)과 구현 파일로 나눕니다.
-   2. 테스트 파일 변경이 없으면 `red_check: no-tests`입니다. check_first=required이고 Check가 n/a가 아니면 실패로 처리합니다.
+   2. **대상은 이번 task에서 변경·추가된 테스트 파일만입니다(OQ7).** 테스트 파일 변경이 없으면 `red_check: no-tests`입니다. check_first=required이고 Check가 n/a가 아니면 실패로 처리합니다.
    3. `git worktree add --detach <scratch> HEAD`로 임시 사본을 만듭니다. 사본에서 구현 파일만 원래 상태로 되돌립니다.
       - 수정된 파일은 `git checkout <base_sha> -- <files>`로 되돌립니다.
       - 새로 추가된 파일은 삭제합니다.
@@ -224,7 +225,8 @@ bin/verify <unit> <slug> --tier fast|gate [--task X.Y] [--expect red|green] [--r
       - **실패하면** `red_check: ok`입니다. 실패 종류(`assertion` | `compile` | `other`)를 함께 기록합니다. compile 실패도 red로 인정합니다.
       - **통과하면** `red_check: non-discriminating`입니다. 테스트가 구현 유무를 구별하지 못한다는 뜻이며, 실패로 처리합니다.
    5. 임시 worktree를 제거합니다(`git worktree remove --force`, trap으로 보장).
-   6. **면제:** task의 `**Check:**`가 `refactor`(green→green 기대)나 `n/a`이면 `red_check: exempt`입니다. 면제 사유는 L1과 L2에서 검토합니다.
+   6. **불가:** 테스트와 구현이 같은 파일에 있는 경우(변경 파일이 tests.globs와 구현 양쪽에 걸치거나 스택이 inline 테스트 — Rust `#[cfg(test)]`, doctest)는 `red_check: unsupported`로 기록합니다(OQ1). 판정은 §5 참고
+   7. **면제:** task의 `**Check:**`가 `refactor`(green→green 기대)나 `n/a`이면 `red_check: exempt`입니다. 면제 사유는 L1과 L2에서 검토합니다.
 8. **예산 확인**: fast 총 소요 시간이 `fast_budget_sec`를 넘으면 `budget_exceeded: true`로 표시합니다. 판정에는 영향이 없고, 지표와 개선 task 제안에 씁니다.
 9. **증거 기록**: `logs/evidence/<slug>/<task>.json`(task가 없으면 `<unit>-<tier>.json`)에 실행 시도를 **append**합니다. 마지막 결과만 덮어쓰지 않고 전체 이력을 보존합니다.
 10. **출력**: 사람과 에이전트용으로 짧은 표를 stdout에 출력합니다. 통과한 명령은 한 줄, 실패는 요약입니다.
@@ -233,7 +235,7 @@ bin/verify <unit> <slug> --tier fast|gate [--task X.Y] [--expect red|green] [--r
 
 | 코드 | 의미 |
 |---|---|
-| `0` | 모두 pass(그리고 요청한 red-check가 ok 또는 exempt) |
+| `0` | 모두 pass(그리고 요청한 red-check가 ok 또는 exempt). `unsupported`는 0으로 끝나되 L0'에서 escalate |
 | `1` | fail, non-discriminating, unexpected-pass |
 | `5` | flaky(다른 실패 없음) |
 | `2` | 사용 오류 |
@@ -283,6 +285,7 @@ bin/evidence health [--slug s] [--since 7d]   # 루프 건강도 (§11)
 | flaky만 있고 fail은 없음 | flaky → 격리 절차(§7) | 5 |
 | check.kind ∉ {n/a, refactor}이고 `expect=red`의 `red: ok` 기록이 없음 | fail(check-first 위반) | 1 |
 | check.kind ∉ {n/a, refactor}이고 red_check ≠ ok | fail(non-discriminating·no-tests) | 1 |
+| red_check = unsupported | escalate → L1 생략, **L2 리뷰어 질문 1 필수**(OQ1) | 3 |
 | check.kind = refactor이고 base에서도 fast.test가 통과하는 기록이 없음 | escalate | 3 |
 | check.kind = n/a | escalate → L1 `task-done`(기존 텍스트 판정) | 3 |
 | 그 밖 | pass 후보 → L1 `criteria-coverage`·`scope-drift` | 0 |
@@ -312,7 +315,11 @@ bin/evidence health [--slug s] [--since 7d]   # 루프 건강도 (§11)
 3. 해당 task는 **`⛔ blocked (flaky)`** 상태가 되고, 실패 카운트는 올리지 않습니다. 코드 결함이 아니기 때문입니다.
 4. 🛑 **사람 알림:** lead가 즉시 사용자에게 보고합니다. 사용자의 선택지는 셋입니다.
    - (a) flaky 수정 task를 추가합니다.
-   - (b) 대상 레포 러너에서 skip하고 통과를 인정합니다. 사람이 결정하며, `quarantine resolve --accepted`로 기록합니다.
+   - (b) 대상 레포 러너에서 skip하고 통과를 인정합니다. `bin/evidence quarantine propose-skip <id>`가 **스택별 skip 패치를 제안 diff로 생성**합니다(OQ3, `logs/evidence/<slug>/quarantine-<id>.patch`). 사람이 diff를 확인·승인한 뒤에만 worktree에 적용하고 `quarantine resolve --accepted`로 기록합니다.
+     - vitest·jest: `it(`/`test(` → `it.skip(` + `// quarantined: doc/quarantine.md#<id>`
+     - pytest: `@pytest.mark.skip(reason="quarantined: doc/quarantine.md#<id>")`
+     - JUnit 5: `@Disabled("quarantined: …")`, Kotest: `xtest`/`config(enabled = false)`
+     - 테스트 위치를 특정할 수 없으면 패치 대신 수동 안내 문구를 생성합니다
    - (c) 재조사합니다.
 5. 나머지 독립 task는 계속 진행합니다.
 6. **rule(`judge-cascade.md`):** "재실행으로 통과시키지 않는다. 같은 코드에서 결과가 달라지면 그것은 결함이다."
@@ -386,7 +393,7 @@ PR 본문 증거 요약에 "고정된 교훈" 행을 넣습니다.
 
 | 지표 | 정의 | 경고 기준 |
 |---|---|---|
-| fast p50 / p95 | unit별 fast tier 총 소요 시간 | p95가 `fast_budget_sec` 초과 |
+| fast p50 / p95 | unit별 fast tier 총 소요 시간 | p95가 `fast_budget_sec` 초과. **같은 unit에서 연속 `fast_budget_alert_after`(2)회 초과하면 🛑 사람에게 알림**(OQ6, 차단하지 않음) |
 | flaky open | `doc/quarantine.md`의 open 수 | ≥ 1 |
 | red-check 실패율 | non-discriminating·no-tests ÷ red-check 시도 | > 20% |
 | 재dispatch 수 | task당 verify fail 후 재dispatch 평균 | > 1.5 |
@@ -508,7 +515,7 @@ reviewer·senior-reviewer 에이전트 정의(`_macros/agent.j2`)에 같은 질�
   - JVM은 Gradle 데몬과 빌드 캐시로 완화합니다.
 - **flaky 재실행:** 실패한 명령만 재실행하므로 정상 경로에는 비용이 없습니다.
 - **L1 비용 감소:** task-done 판정이 대부분 L0'(모델 없음)로 옮겨갑니다. Jev 호출은 task당 2회(coverage·scope-drift)로 이전과 같은 수준이고, Haiku로 escalate되는 경로는 줄어듭니다.
-- **fast 예산 60초:** 넘어도 차단하지 않고 경고와 개선 task 제안만 합니다.
+- **fast 예산 60초:** 넘어도 차단하지 않습니다. 경고와 개선 task를 제안하고, 같은 unit에서 2회 연속 넘으면 사람에게 알립니다(OQ6). 연속 횟수는 `bin/verify`가 `logs/evidence/_budget.json`에 unit별로 관리합니다.
 
 ## Security Considerations
 
@@ -558,27 +565,17 @@ reviewer·senior-reviewer 에이전트 정의(`_macros/agent.j2`)에 같은 질�
 
 ## Open Questions
 
-결정 콘솔(`02-specification.html`)에서 확정합니다. 결정하지 않은 항목은 추천안으로 진행합니다.
+### Resolved (2026-10-15, `02-specification.html` 결정 콘솔)
 
-1. **OQ1 — 같은 파일에 테스트와 구현이 있는 스택**(Rust inline 테스트, Python doctest): red-check를 어떻게 할까요?
-   - 추천: `red_check: unsupported`로 기록합니다. L0'는 escalate(종료 코드 3)하고, L2 리뷰어 질문 1을 필수로 합니다.
-2. **OQ2 — gate 실행 시점:**
-   - 추천: execute 종료 시 unit별로 실행하고, pr loop가 증거를 확인합니다.
-   - 대안: 배치마다 실행합니다.
-3. **OQ3 — 격리 목록과 러너 skip 연동:**
-   - 추천: 목록과 알림만 둡니다. skip 적용은 사람이 합니다.
-   - 대안: 스택별 skip 패치를 제안 diff로 생성합니다.
-4. **OQ4 — 교훈 고정 hook:**
-   - 추천: 제안만 하고, 승인 후 적용합니다(🚧).
-   - 대안: rule까지만 허용하고 hook은 제외합니다.
-5. **OQ5 — criteria-coverage 라우팅 기준:**
-   - 추천: Jev 일치율 85% 미만이거나 확신 오판이 1건 이상이면 Haiku로 바꿉니다.
-6. **OQ6 — fast tier 예산 초과 처리:**
-   - 추천: 경고와 개선 task 제안만 합니다.
-   - 대안: 2회 연속 초과 시 사람에게 알립니다.
-7. **OQ7 — red-check 대상 테스트 범위:**
-   - 추천: 이번 task에서 변경·추가된 테스트 파일만 대상으로 합니다.
-   - 대안: 관련 테스트 전체를 대상으로 합니다. 더 엄격하지만 기존 테스트가 base에서 통과해 noise가 생깁니다.
+| # | 결정 | 반영 위치 |
+|---|---|---|
+| OQ1 | 같은 파일 스택은 `red_check: unsupported` → L0' escalate + L2 리뷰어 질문 1 필수 | §3-7, §5 |
+| OQ2 | gate는 execute 종료 시 unit별, pr이 증거 확인 | §1, §13 |
+| OQ3 | 격리 테스트의 스택별 skip 패치를 **제안 diff로 생성**(사람 승인 후 적용) | §7 |
+| OQ4 | 교훈 고정 hook은 제안만, 🚧 승인 후 적용 | §10 |
+| OQ5 | criteria-coverage는 Jev 일치율 85% 미만 또는 확신 오판 ≥1이면 Haiku | §6 |
+| OQ6 | fast 예산 2회 연속 초과 시 사람 알림(차단 없음) | §2.2, §11 |
+| OQ7 | red-check는 이번 task에서 변경·추가된 테스트 파일만 | §3-7 |
 
 ## References
 
@@ -594,3 +591,8 @@ reviewer·senior-reviewer 에이전트 정의(`_macros/agent.j2`)에 같은 질�
 
 - D1: 개선안 1~11을 전부 이 사양에 포함합니다. D8과 충돌하지 않도록 bootstrap 분석 제안만 Phase 3으로 분리했습니다.
 - D2~D12: 각 절에 반영했습니다(§2 스키마, §3 bin/verify, §5 판정, §7 flaky, §9 property·differential, §10 교훈).
+
+### 2026-10-15 — Open Questions 결정 반영
+
+- OQ3·OQ6은 추천안과 다르게 결정되었습니다: 격리 skip 패치 제안 diff 생성(`quarantine propose-skip`), fast 예산 2회 연속 초과 시 사람 알림(`fast_budget_alert_after`).
+- 나머지(OQ1·2·4·5·7)는 추천안대로 확정했습니다.
