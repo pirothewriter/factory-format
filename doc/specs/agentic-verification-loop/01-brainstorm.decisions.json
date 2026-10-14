@@ -1,0 +1,64 @@
+{
+ "meta": {"promptHeader": "[결정 확정] agentic-verification-loop", "promptIntro": "01-brainstorm.md 6절 결정입니다. 이대로 02-specification을 작성해 주세요."},
+ "decisions": [
+  {"id": "D1", "title": "1차 범위", "core": true, "q": "1차 구현에 넣을 개선안 묶음을 고릅니다.", "ctx": "번호는 01-brainstorm.md 5절 개선안 번호입니다.",
+   "options": [
+    {"l": "verify 핵심(1·2·3·4·7·10·11) + run·feature map 스키마 자리", "rec": true, "d": "verify 루프부터 바꿉니다. E2E·property·교훈·지표는 2차"},
+    {"l": "전부(1~11) 한 번에", "d": "범위가 커서 fixture·회귀 재작업이 큽니다"},
+    {"l": "최소(1·4·7)", "d": "단계화, flaky, 증거 묶음만. check-first 없음"}]},
+  {"id": "D2", "title": "verify 단계 구조", "core": true, "q": "units[].verify를 어떻게 나눌까요?",
+   "options": [
+    {"l": "fast / gate 2단계", "rec": true, "d": "fast=매 사이클(관련 테스트·린트·타입), gate=통합 전(전체·E2E·differential). 기존 4키는 fast/gate로 자동 매핑"},
+    {"l": "fast / full / e2e 3단계", "d": "세분화되지만 설정·결정 항목이 늘어납니다"},
+    {"l": "현행 유지(단계 없음)"}]},
+  {"id": "D3", "title": "check-first 강제 수준", "core": true, "q": "task 구현 전에 실행 가능한 check를 만들고 red를 확인하는 절차를 얼마나 강제할까요?", "ctx": "문서·설정 task는 'Check: n/a(사유)' 허용",
+   "options": [
+    {"l": "전체 task 강제(n/a 사유 허용)", "rec": true, "d": "red→green 증거 없으면 verify가 통과시키지 않습니다"},
+    {"l": "risk_paths 접촉 task만 강제", "d": "나머지는 권고"},
+    {"l": "권고만"}]},
+  {"id": "D4", "title": "테스트 유효성 확인", "core": true, "q": "생성된 테스트가 정말 실패할 수 있는지 어떻게 확인할까요?",
+   "options": [
+    {"l": "red-check: 구현만 base로 되돌려 실행", "rec": true, "d": "도구 추가 없음, 임시 복사본에서 실행. 리팩터 task는 제외"},
+    {"l": "red-check + gate에서 mutation 도구(선택)", "d": "Stryker·mutmut·PIT가 있으면 gate에서 변경 파일만 대상"},
+    {"l": "생략"}]},
+  {"id": "D5", "title": "flaky 처리", "core": true, "q": "코드 변경 없이 재실행 결과가 달라진 테스트를 어떻게 할까요?",
+   "options": [
+    {"l": "flaky 판정 → 통과로 치지 않음 + doc/quarantine.md 등록 + 사람 알림", "rec": true},
+    {"l": "즉시 차단(사람이 고칠 때까지 해당 unit task 중단)"},
+    {"l": "기록만"}]},
+  {"id": "D6", "title": "L1 task-done 판정", "core": false, "q": "task-done 판정을 바꿀까요?", "ctx": "현재는 체크리스트·테스트 텍스트 요약을 Jev가 판정합니다",
+   "options": [
+    {"l": "증거 JSON 결정적 판정 + Jev는 criteria-coverage·scope-drift", "rec": true, "d": "judge 회귀 케이스를 coverage 질문으로 재구성"},
+    {"l": "현행 유지 + 증거 JSON을 입력으로만 추가"}]},
+  {"id": "D7", "title": "증거 묶음", "core": false, "q": "사람이 검토할 증거를 어디에 남길까요?",
+   "options": [
+    {"l": "doc/specs/<slug>/05-evidence.md+html, PR 본문에 요약·링크", "rec": true},
+    {"l": "PR 본문에만"}]},
+  {"id": "D8", "title": "E2E·실행 하네스 도입 시점", "core": false, "q": "units[].run · feature map · app-drive skill을 언제 만들까요?",
+   "options": [
+    {"l": "1차는 스키마 자리만, 2차에 bootstrap 분석이 제안", "rec": true},
+    {"l": "1차에 bootstrap 분석이 바로 제안", "d": "분석 비용·시간 증가"},
+    {"l": "팩토리 첫 plan loop에서 생성"},
+    {"l": "보류"}]},
+  {"id": "D9", "title": "property 테스트", "core": false, "q": "property 테스트를 어떻게 다룰까요?",
+   "options": [
+    {"l": "decompose가 순수 함수·risk_paths 계산 로직에 평문 property 제안", "rec": true, "d": "도구 감지(fast-check·hypothesis·jqwik), 최소 실패 사례는 회귀 테스트로 저장"},
+    {"l": "risk_paths 순수 함수엔 필수"},
+    {"l": "생략"}]},
+  {"id": "D10", "title": "differential 테스트", "core": false, "q": "마이그레이션·재작성 작업을 어떻게 다룰까요?",
+   "options": [
+    {"l": "intake가 migration으로 분류하면 differential skill 활성", "rec": true, "d": "정규화 규칙, 승인 차이 목록(사유 필수), 옛 시스템 제거 task 포함"},
+    {"l": "비활성 템플릿으로만 제공"},
+    {"l": "생략"}]},
+  {"id": "D11", "title": "교훈 고정", "core": false, "q": "사람 escalate·리뷰 지적이 나온 실수를 어떻게 남길까요?",
+   "options": [
+    {"l": "feedback-resolve 마지막에 테스트>rule>hook 중 하나로 고정 의무, 불가 시 doc/lessons.md", "rec": true},
+    {"l": "선택(제안만)"}]},
+  {"id": "D12", "title": "fast tier 시간 예산", "core": false, "q": "fast tier가 이 시간을 넘으면 개선 task를 제안합니다.",
+   "options": [{"l": "30초"}, {"l": "60초", "rec": true}, {"l": "120초"}, {"l": "없음"}]}
+ ],
+ "info": [
+  {"id": "I1", "title": "형식 검증은 범위 밖", "body": "Lean·TLA+ 모델링은 동시성·상태머신 위험 경로에 유용하지만 이번 범위에서 제외하고 메모로만 남깁니다."},
+  {"id": "I2", "title": "하위 호환", "body": "기존 factory.yaml의 build/test/lint/typecheck 키는 유지하고 fast/gate로 자동 매핑합니다. 이미 생성된 팩토리에는 전파하지 않습니다."}
+ ]
+}
