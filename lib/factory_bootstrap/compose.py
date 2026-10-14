@@ -72,6 +72,13 @@ def parse_verify_text(text: str) -> dict:
         part = part.strip()
         if not part:
             continue
+        block = re.match(r"^(fast|gate)\s*:\s*([a-z][a-z0-9_-]*\s*=.+)$", part, re.I)
+        if block:  # 'fast: lint=…, test=…' — 쉼표는 다음 '이름=' 앞에서만 끊는다(명령 안의 쉼표 보존)
+            for pair in re.split(r",\s*(?=[a-z][a-z0-9_-]*\s*=)", block.group(2)):
+                name, _, cmd = pair.partition("=")
+                if cmd.strip():
+                    out[f"{block.group(1).lower()}.{name.strip().lower()}"] = cmd.strip()
+            continue
         m = (re.match(r"^((?:fast|gate)\.[a-z][a-z0-9_-]*)\s*[:=]\s*(.+)$", part, re.I)
              or re.match(r"^(build|test|lint|typecheck|e2e)\s*[:=]\s*(.+)$", part, re.I))
         if m:
@@ -117,6 +124,26 @@ def tier_verify(v: dict, fast_test: str | None = None) -> dict:
         tiers["fast"]["test"] = fast_test
         tiers["fast"].setdefault(FALLBACK_KEY, plain["test"])
     return {t: _ordered(m) for t, m in tiers.items()}
+
+
+def merge_verify(tiers: dict, overrides: dict) -> dict:
+    """2단계 verify 위에 직접 입력(parse_verify_text 결과)을 덮어쓴다.
+
+    점 표기(fast.x/gate.x)는 그 tier만, 평면 키는 평면→tier 매핑대로 덮어쓴다. 평면 test를 바꾸면
+    fast의 관련 테스트 명령과 test_all 대체도 그 명령으로 대신한다(사람이 고른 명령이 우선).
+    """
+    out = {t: dict((tiers or {}).get(t) or {}) for t in TIERS}
+    for k, cmd in overrides.items():
+        t, _, name = k.partition(".")
+        if name and t in out:
+            out[t][name] = cmd
+            continue
+        if k == "test":
+            out["fast"].pop(FALLBACK_KEY, None)
+        for tier, keys in (("fast", FAST_FROM_FLAT), ("gate", GATE_FROM_FLAT)):
+            if k in keys:
+                out[tier][k] = cmd
+    return {t: _ordered(m) for t, m in out.items()}
 
 
 def commands_for(tier: dict, changed: bool | dict) -> list[tuple[str, str]]:
@@ -231,14 +258,14 @@ def compose(intake: dict, proposal: dict, final: dict, env: dict, units: list[di
             raise BootstrapError(f"알 수 없는 unit: {uid}")
         u, a = by_id[uid], analyses.get(uid, {})
         v = _value(dec, f"verify.{uid}")
-        if isinstance(v, dict) and any(t in v for t in TIERS):
-            flat = dict(v)
-        else:
-            flat = clean_verify(v if isinstance(v, dict) else {})
-            custom = _custom(dec, f"verify.{uid}") or (v if isinstance(v, str) else "")
-            flat.update(parse_verify_text(custom))
         st = u["stacks"][0] if u["stacks"] else {"lang": "unknown", "pm": None}
         hints = st.get("tests") or {}
+        if isinstance(v, dict) and any(t in v for t in TIERS):
+            base = tier_verify(v)
+        else:
+            base = tier_verify(clean_verify(v if isinstance(v, dict) else {}), fast_test=hints.get("fast_test"))
+        custom = _custom(dec, f"verify.{uid}") or (v if isinstance(v, str) else "")
+        verify = merge_verify(base, parse_verify_text(custom))
         lang = (a.get("stack") or {}).get("lang") or st["lang"]
         tests = {"globs": hints.get("globs") or default_test_globs(lang)}
         for k in ("junit", "property_tool", "e2e_tool"):
@@ -246,7 +273,7 @@ def compose(intake: dict, proposal: dict, final: dict, env: dict, units: list[di
                 tests[k] = hints[k]
         entry = {"id": uid, "path": u["path"], "repo": u["repo"],
                  "stack": {"lang": lang, "pm": st.get("pm")},
-                 "verify": tier_verify(flat, fast_test=hints.get("fast_test")),
+                 "verify": verify,
                  "tests": tests, "run": None,
                  "risk_paths": [r["glob"] for r in a.get("risk_paths", []) if r.get("glob")]}
         if (a.get("structure") or {}).get("source_glob"):

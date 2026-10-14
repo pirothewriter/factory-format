@@ -48,18 +48,30 @@ def _opt(label, desc="", recommended=False, value=None):
     return o
 
 
+def _tier_desc(t: dict) -> str:
+    return " / ".join(f"{tier}: " + " · ".join(f"{k} `{c}`" for k, c in t[tier].items()) for tier in ("fast", "gate") if t[tier])
+
+
 def _verify_sets(unit: dict, analysis: dict) -> list[tuple[str, dict, str]]:
-    """(label, verify dict, desc) 후보 세트 — 분석 확정값 / 스캔 최상위 후보."""
+    """(label, 2단계 verify dict, desc) 후보 세트 — 분석 확정값 / 스캔 최상위 후보.
+
+    평면 명령을 fast(매 사이클)·gate(PR 전)로 나누고, 감지된 관련 테스트 명령(stack.tests.fast_test)을 fast.test로 쓴다.
+    """
+    from .compose import tier_verify
+
+    fast_test = next((s.get("tests", {}).get("fast_test") for s in unit.get("stacks", []) if s.get("tests", {}).get("fast_test")), None)
     sets = []
     av = {k: v for k, v in (analysis.get("verify") or {}).items() if k in ("build", "test", "lint", "typecheck") and v}
     if av and not analysis.get("analysis_failed"):
-        sets.append(("분석 확정값", av, "; ".join(f"{k}: `{v}`" for k, v in av.items())))
+        t = tier_verify(av, fast_test=fast_test)
+        sets.append(("분석 확정값", t, _tier_desc(t)))
     top: dict[str, str] = {}
     for s in unit.get("stacks", []):
         for c in s.get("verify_candidates", []):
             top.setdefault(c["kind"], c["cmd"])
     if top and top != av:
-        sets.append(("스캔 최상위 후보", top, "; ".join(f"{k}: `{v}`" for k, v in top.items())))
+        t = tier_verify(top, fast_test=fast_test)
+        sets.append(("스캔 최상위 후보", t, _tier_desc(t)))
     return sets
 
 
@@ -94,15 +106,17 @@ def build_console_data(run_id: str, proposal: dict, units: list[dict], analyses:
         failed = an.get("analysis_failed")
         opts = [_opt(lbl, desc, i == 0, v) for i, (lbl, v, desc) in enumerate(sets)]
         if not opts:
-            opts = [_opt("직접 입력 필요", "감지된 명령이 없습니다. 아래 입력칸에 `test: 명령; lint: 명령` 형식으로 입력해주세요.")]
+            opts = [_opt("직접 입력 필요", "감지된 명령이 없습니다. 아래 입력칸에 `fast: lint=명령, test=명령; gate: build=명령` 형식으로 입력해주세요.")]
         b_items.append({
             "id": f"verify.{u['id']}", "title": f"{u['id']} verify 명령", "type": "single", "core": True,
-            "q": "부트스트랩 DoD에서 실제로 실행해 통과해야 하는 명령입니다.",
+            "q": "부트스트랩 DoD에서 실제로 실행해 통과해야 하는 명령입니다. fast는 매 검증 사이클(예산 60초), gate는 PR 전에 돕니다.",
             "context_md": ("⚠ **분석 실패 unit** — 직접 확인해주세요.\n\n" if failed else "")
-            + "직접 입력 형식: `build: 명령; test: 명령; lint: 명령; typecheck: 명령` (필요한 것만)",
+            + "직접 입력 형식: `fast: lint=명령, test=명령; gate: build=명령, e2e=명령` 또는 평면 `test: 명령; lint: 명령` "
+              "(평면이면 lint·typecheck·test는 fast, build·test는 gate로 갑니다). "
+              "`$CHANGED_FILES`·`$CHANGED_TESTS` 를 쓰면 변경 파일 관련 테스트만 돌고, 비면 `fast: test_all=…` 로 대체합니다.",
             "options": opts, "custom": True,
         })
-    groups.append({"id": "B", "title": "B. verify 명령", "desc": "unit마다 L0 결정적 gate로 쓰입니다.", "items": b_items})
+    groups.append({"id": "B", "title": "B. verify 명령", "desc": "unit마다 L0 결정적 gate로 쓰입니다(fast = 매 사이클, gate = PR 전).", "items": b_items})
 
     # C. 역할·모델
     roster = proposal["roster"]

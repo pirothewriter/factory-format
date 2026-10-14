@@ -28,6 +28,9 @@ LOOP_SKILLS = {"intake": "intake", "plan": "plan", "execute": "execute", "verify
 # 누락을 경고로만 처리하는 loop (Task 3.3으로 모든 활성 loop skill이 생겼으므로 비어 있다)
 PENDING_LOOP_SKILLS: set[str] = set()
 TAIL_LINES = 50
+# 증거 기반 검증 루프(agentic-verification-loop)에 필요한 생성물
+VERIFICATION_FILES = ("bin/verify", "bin/evidence", "doc/quarantine.md", "doc/standards/testing.md",
+                      ".factory/schemas/evidence.schema.json")
 
 
 def _strip_code(text: str, suffix: str) -> str:
@@ -178,6 +181,9 @@ def check_structure(root: pathlib.Path) -> tuple[list[str], list[str]]:
                     errors.append(f"{t.relative_to(root)}: TOML 파싱 실패: {e}")
             if codex != set(agents):
                 errors.append(f"roster 불일치: .codex/agents {sorted(codex)} ↔ .claude/agents {sorted(agents)}")
+        for rel in VERIFICATION_FILES:
+            if not (root / rel).exists():
+                errors.append(f"검증 루프 파일 없음: {rel}")
         skills = root / ".claude" / "skills"
         for loop, lp in cfg["loops"].items():
             name = LOOP_SKILLS.get(loop)

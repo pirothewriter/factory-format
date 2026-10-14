@@ -65,10 +65,11 @@ def test_no_key_defaults_to_haiku():
 
 
 def test_verify_options_from_analysis_and_scan():
-    # 목적: verify 후보가 분석 확정값과 스캔 후보 두 세트로 제시되고 value가 dict인지
+    # 목적: verify 후보가 분석 확정값과 스캔 후보 두 세트로 제시되고 value가 2단계(fast/gate) dict인지
     data, _ = build()
     v = item(data, "verify.api")
-    assert v["options"][0]["label"] == "분석 확정값" and v["options"][0]["value"] == {"test": "pnpm test"}
+    assert v["options"][0]["label"] == "분석 확정값"
+    assert v["options"][0]["value"] == {"fast": {"test": "pnpm test"}, "gate": {"test": "pnpm test"}}
     assert v["options"][0]["recommended"] and v["custom"]
 
 

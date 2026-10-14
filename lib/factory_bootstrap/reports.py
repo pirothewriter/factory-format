@@ -60,6 +60,13 @@ def overview_md(cfg: dict, proposal: dict | None = None) -> str:
         v = "<br>".join(f"{t}.{k}: `{c}`" for t in ("fast", "gate") for k, c in (u["verify"].get(t) or {}).items())
         rp = ", ".join(f"`{x}`" for x in u.get("risk_paths", [])) or "-"
         lines.append(f"| {u['id']} | `{u['path']}` | {u['stack']['lang']} ({u['stack'].get('pm') or '-'}) | {v} | {rp} |")
+    vf = cfg.get("verification") or {}
+    if vf:
+        lines += ["", "## 검증 루프", "",
+                  f"- check-first: {vf.get('check_first')} · red-check: {'on' if vf.get('red_check') else 'off'}"
+                  f" · flaky: 재실행 {vf.get('flaky', {}).get('reruns')}회 후 {vf.get('flaky', {}).get('action')}",
+                  f"- fast 예산: {vf.get('fast_budget_sec') or '없음'}초 (연속 {vf.get('fast_budget_alert_after')}회 초과 시 알림)",
+                  "- 판정: L0 `bin/verify` → L0' `bin/evidence check` → L1 judge → L2 → L3 → 사람"]
     lines += ["", "## 역할과 모델", "", "| 역할 | 종류 | 담당 | 모델 / effort |", "|---|---|---|---|",
               f"| lead (메인 세션) | lead | 전체 | {cfg['models']['lead']['model']} |"]
     for r in cfg.get("roster", []):

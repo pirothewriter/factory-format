@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 08:25
+**Last Updated:** 2026-10-15 08:29
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 13 |
+| ⏳ Pending | 12 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 10 |
+| ✅ Completed | 11 |
 | **Total** | **23** |
 
 ---
@@ -415,7 +415,8 @@ plan-decompose(check-first 원칙, **Check:**·**Criteria→Check:** 형식, n/a
 ---
 
 ### Task 2.8: 시드 측 — 결정 콘솔 verify 카드, DoD fast+gate, 런타임 설치, 개요 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 08:29
 **Priority:** high
 **Depends On:** 1.2, 2.1, 2.7
 
@@ -439,6 +440,9 @@ plan-decompose(check-first 원칙, **Check:**·**Criteria→Check:** 형식, n/a
 
 **Files to Modify:**
 - `lib/factory_bootstrap/{decide,compose,check,render,reports}.py`, `console/console-template.html` (필요 시), `tests/unit/test_decide*.py`, `tests/unit/test_check*.py`
+
+**Completion Summary:**
+decide: verify 카드 선택지 값=2단계(감지 힌트 fast_test 반영), 설명·입력 안내를 fast/gate로. compose: parse_verify_text가 'fast: lint=…, test=…; gate: …' 블록 형식 지원(쉼표는 다음 이름= 앞에서만 분리), merge_verify(선택지 위 직접 입력 덮어쓰기 — 점 표기는 해당 tier, 평면 test는 fast·gate 모두 대체하고 test_all 제거). check: VERIFICATION_FILES 5종 누락 시 구조 오류. reports.overview_md에 검증 루프 절(check-first·red-check·flaky·fast 예산·판정 순서). 런타임 설치는 1.3·2.1·2.2에서 이미 반영 — bin/verify·bin/evidence --help 동작 확인. DoD fast→gate·예산 경고는 1.1에서 구현. red 확인: 신규 8건 중 6건 구현 전 실패(평면 파싱·--help는 기존 동작). 전체 339 passed
 
 ---
 
