@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 08:09
+**Last Updated:** 2026-10-15 08:12
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 18 |
+| ⏳ Pending | 17 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 5 |
+| ✅ Completed | 6 |
 | **Total** | **23** |
 
 ---
@@ -188,7 +188,8 @@ lib/factory_bootstrap/verify_runtime.py + bin/verify. worktree는 .worktrees/ind
 ---
 
 ### Task 2.2: red-check — 구현만 되돌린 임시 사본에서 새 테스트 실행 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 08:12
 **Priority:** high
 **Depends On:** 2.1
 
@@ -223,6 +224,9 @@ lib/factory_bootstrap/verify_runtime.py + bin/verify. worktree는 .worktrees/ind
 
 **Files to Modify:**
 - `lib/factory_bootstrap/verify_runtime.py`, `templates/factory/bin/verify`, `tests/integration/test_red_check.py`
+
+**Completion Summary:**
+lib/factory_bootstrap/red_check.py. 사본 = <factory>/.worktrees/.redcheck-<rand>에 base 커밋으로 detach worktree를 만들고 이번 task의 테스트 파일만 현재 상태로 복사(구현은 base 그대로, 새 구현 파일은 없음 — 커밋 안 된 변경도 정확히 반영). 의존성 디렉토리 symlink(모노레포는 루트도). CHANGED_TESTS=이번 task 테스트만(OQ7). 결과: ok(assertion|compile|other)/non-discriminating/no-tests/unsupported(doctest·Rust inline, OQ1)/exempt(refactor·n/a)/error(base 없음·타임아웃). finally로 worktree remove+prune, 팩토리 밖 경로 거부. bin/verify --red-check가 증거의 check 종류를 읽어 실행. red 확인: 신규 11건 구현 전 전부 실패
 
 ---
 
