@@ -12,6 +12,8 @@
   bin/evidence quarantine list [--open]
   bin/evidence quarantine resolve <id> --fixed|--accepted [--note N]
   bin/evidence quarantine propose-skip <id> [--workdir DIR]   스택별 skip 패치를 **제안 diff로만** 생성(적용하지 않음)
+  bin/evidence differential approve <slug> --input ID --reason R [--old O --new N]   의도한 차이 승인(사유 필수)
+  bin/evidence differential record <slug> --unit U --report FILE   하네스 결과를 승인 목록과 대조해 gate 증거에 기록
 
 종료 코드: 0 성공·통과 후보 · 1 실패 · 3 escalate(다음 단계는 출력의 next)·skip 위치 특정 불가 · 5 flaky
            · 2 사용 오류(잘못된 slug/task, 스키마 위반, 파일 없음)
@@ -181,6 +183,17 @@ def main(argv: list[str] | None = None) -> int:
     p = q.add_parser("propose-skip")
     p.add_argument("id")
     p.add_argument("--workdir", type=pathlib.Path)
+    dsub = sub.add_parser("differential").add_subparsers(dest="dcmd", required=True)
+    p = dsub.add_parser("approve")
+    p.add_argument("slug")
+    p.add_argument("--input", required=True)
+    p.add_argument("--reason", required=True)
+    p.add_argument("--old", default="")
+    p.add_argument("--new", default="")
+    p = dsub.add_parser("record")
+    p.add_argument("slug")
+    p.add_argument("--unit", required=True)
+    p.add_argument("--report", required=True, type=pathlib.Path)
     p = sub.add_parser("add-judgment")
     p.add_argument("slug")
     p.add_argument("task")
@@ -207,6 +220,20 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"✓ {md.relative_to(root)} · {html.relative_to(root)}")
         elif a.cmd == "quarantine":
             return cmd_quarantine(root, evidence, a)
+        elif a.cmd == "differential":
+            if a.dcmd == "approve":
+                r = evidence.differential_approve(root, a.slug, input_id=a.input, reason=a.reason, old=a.old, new=a.new)
+                print(f"✓ 승인: {r['input']} — {r['reason']} (doc/specs/{a.slug}/differential.md)")
+            else:
+                try:
+                    rep = json.loads(a.report.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as e:
+                    raise BootstrapError(f"하네스 결과를 읽을 수 없습니다: {e}") from None
+                r = evidence.differential_record(root, a.slug, a.unit, rep)
+                print(f"[{a.unit}] differential: 입력 {r['total']} · 불일치 {r['mismatches']} · 승인 {r['approved']} · 미승인 {r['unapproved']}")
+                for m in r["unapproved_items"][:30]:
+                    print(f"  ✗ {m.get('input')}: old={str(m.get('old'))[:80]} new={str(m.get('new'))[:80]}")
+                return 1 if r["unapproved"] else 0
         elif a.cmd == "add-judgment":
             try:
                 j = json.loads(a.json)

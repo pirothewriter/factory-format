@@ -346,15 +346,29 @@ def _lessons(root: pathlib.Path, slug: str) -> list[dict]:
     return out
 
 
+def gate_status(t: dict) -> tuple[bool, str]:
+    """(통과 여부, 표시 문자열) — 마지막 gate 시도의 명령 + differential 미승인."""
+    a = t["attempts"][-1] if t.get("attempts") else None
+    bad = [c["name"] for c in a["commands"] if c["status"] != "pass"] if a else []
+    d = t.get("differential") or {}
+    if d.get("unapproved"):
+        bad.append(f"differential 미승인 {d['unapproved']}")
+    if not a and not d:
+        return False, "기록 없음"
+    return (not bad), ("✓ 통과" if not bad else f"✗ {', '.join(bad)}")
+
+
 def _gate_rows(tiers: list[dict]) -> list[str]:
     rows = []
     for t in tiers:
-        a = t["attempts"][-1] if t["attempts"] else None
-        if not a:
+        if not t["task"].endswith("-gate") and not t.get("attempts"):
             continue
-        bad = [c["name"] for c in a["commands"] if c["status"] in ("fail", "timeout", "flaky")]
-        res = "✓ 통과" if not bad else f"✗ {', '.join(bad)}"
-        rows.append(f"| {_cell(t['unit'])} | {a['tier']} | {res} | {a.get('duration_s', '-')}s | `{_cell(a.get('head_sha') or '-')}` |")
+        a = t["attempts"][-1] if t["attempts"] else {}
+        _, res = gate_status(t)
+        d = t.get("differential")
+        extra = f" · differential {d['mismatches']}건 중 승인 {d['approved']}" if d else ""
+        rows.append(f"| {_cell(t['unit'])} | {a.get('tier', 'gate')} | {res}{extra} | {a.get('duration_s', '-')}s | "
+                    f"`{_cell(a.get('head_sha') or '-')}` |")
     return rows
 
 
@@ -435,9 +449,9 @@ def pr_body(root: pathlib.Path, slug: str) -> str:
               for s in sums]
     gate = []
     for t in tiers:
-        if t["attempts"] and t["attempts"][-1]["tier"] == "gate":
-            bad = [c["name"] for c in t["attempts"][-1]["commands"] if c["status"] != "pass"]
-            gate.append(f"{t['unit']} {'✓' if not bad else '✗ ' + ', '.join(bad)}")
+        if t["task"].endswith("-gate"):
+            ok, res = gate_status(t)
+            gate.append(f"{t['unit']} {'✓' if ok else res}")
     lines += ["", f"- **gate:** {' · '.join(gate) if gate else '기록 없음'}"]
     flaky = [s["flaky"] for s in sums if s["flaky"] != "-"]
     lines.append(f"- **flaky:** {', '.join(flaky) if flaky else '없음'}")
@@ -620,3 +634,60 @@ def propose_skip(root: pathlib.Path, qid: str, workdir: pathlib.Path) -> pathlib
             out.write_text(diff, encoding="utf-8")
             return out
     return None
+
+
+# ------------------------------------------------------------------ differential (사양 §9, D10)
+
+DIFF_DOC = "differential.md"
+
+
+def _diff_doc(root: pathlib.Path, slug: str) -> pathlib.Path:
+    evidence_path(root, slug, "1")  # slug 검증
+    return root / "doc" / "specs" / slug / DIFF_DOC
+
+
+def read_differential(root: pathlib.Path, slug: str) -> list[dict]:
+    path = _diff_doc(root, slug)
+    rows = []
+    if path.is_file():
+        for ln in path.read_text(encoding="utf-8").splitlines():
+            if not ln.startswith("| `"):
+                continue
+            cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+            if len(cells) >= 4:
+                rows.append({"input": cells[0].strip("`"), "old": cells[1].strip("`"), "new": cells[2].strip("`"),
+                             "reason": cells[3]})
+    return rows
+
+
+def differential_approve(root: pathlib.Path, slug: str, *, input_id: str, reason: str, old: str = "", new: str = "") -> dict:
+    if not (reason or "").strip():
+        raise BootstrapError("승인 차이에는 사유가 필요합니다(--reason) — 사유 없는 차이는 승인으로 치지 않습니다")
+    if not (input_id or "").strip():
+        raise BootstrapError("--input(입력 식별자)이 필요합니다")
+    path = _diff_doc(root, slug)
+    if not path.is_file():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"# 승인된 차이 — {slug}\n\n옛 시스템과 새 시스템의 **의도한** 차이입니다. 행마다 사유가 있어야 하며, "
+                        "여기 없는 불일치는 gate 실패입니다(`bin/evidence differential record`).\n\n"
+                        "| 입력 | 옛 결과 | 새 결과 | 사유 | 승인일 |\n|---|---|---|---|---|\n", encoding="utf-8")
+    row = {"input": input_id.strip(), "old": old, "new": new, "reason": reason.strip()}
+    with path.open("a", encoding="utf-8") as f:
+        f.write(f"| `{_cell(row['input'])}` | `{_cell(old or '-')}` | `{_cell(new or '-')}` | {_cell(row['reason'])} | "
+                f"{dt.datetime.now():%Y-%m-%d} |\n")
+    return row
+
+
+def differential_record(root: pathlib.Path, slug: str, unit: str, report: dict) -> dict:
+    """하네스 결과를 승인 목록과 대조해 <unit>-gate 증거에 기록한다."""
+    approved = {r["input"] for r in read_differential(root, slug) if r["reason"].strip()}
+    mism = report.get("mismatches") or []
+    unapproved = [m for m in mism if str(m.get("input")) not in approved]
+    summary_ = {"total": int(report.get("total") or len(mism)), "mismatches": len(mism),
+                "approved": len(mism) - len(unapproved), "unapproved": len(unapproved),
+                "ref": f"doc/specs/{slug}/{DIFF_DOC}"}
+    path = evidence_path(root, slug, f"{unit}-gate")
+    data = load(path) or empty(slug, f"{unit}-gate", unit)
+    data["differential"] = summary_
+    save(path, data)
+    return {**summary_, "unapproved_items": unapproved}

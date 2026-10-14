@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 08:44
+**Last Updated:** 2026-10-15 08:47
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 8 |
+| ⏳ Pending | 7 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 15 |
+| ✅ Completed | 16 |
 | **Total** | **23** |
 
 ---
@@ -477,7 +477,8 @@ plan-decompose를 SKILL.md.j2로 전환: verification.property != off일 때 '##
 ---
 
 ### Task 3.2: differential — migration intake → spec 절·skill·gate 단계 [P2]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 08:47
 **Priority:** medium
 **Depends On:** 2.6, 2.7
 
@@ -499,6 +500,9 @@ plan-decompose를 SKILL.md.j2로 전환: verification.property != off일 때 '##
 
 **Files to Modify:**
 - `templates/factory/.claude/skills/{plan-spec,execute,differential(신규)}/…`, `templates/factory/bin/evidence`, `lib/factory_bootstrap/{evidence,render,check}.py`, `tests/unit/test_differential.py`
+
+**Completion Summary:**
+skills/differential/SKILL.md.j2(when: differential != off): oracle·입력 원천·정규화·하네스 JSON 형식·record·불일치 처리(버그=check-first 수정 / 의도=사용자 확인 후 approve)·옛 시스템 제거 task. evidence: differential_approve(사유·입력 필수, doc/specs/<slug>/differential.md), differential_record(승인 대조 → <unit>-gate.json differential{total,mismatches,approved,unapproved,ref}), gate_status가 미승인 불일치를 gate 실패로 반영(05-evidence 표·PR 요약). CLI는 사양의 add-differential 대신 'differential approve|record' 두 하위 명령으로 구현(승인과 기록을 분리). execute gate·pr 전제에 differential 반영. plan-spec ## Differential은 2.7에서 반영. red 확인: 5건 중 4건 구현 전 실패(off 미렌더는 기존과 같음)
 
 ---
 

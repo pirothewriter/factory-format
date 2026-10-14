@@ -1,0 +1,71 @@
+{# when: verification.differential != "off" #}
+---
+name: differential
+description: "migration·재작성 작업에서 옛 시스템을 oracle로 삼아 같은 입력에 대한 옛/새 결과를 비교할 때 사용. 정규화 규칙으로 의미 없는 차이를 걷어내고, 남은 불일치는 버그로 고치거나 사유와 함께 승인 목록에 올린다. 승인되지 않은 불일치가 있으면 gate는 실패다."
+argument-hint: "<slug> <unit>"
+---
+
+# differential
+
+**입력:** $ARGUMENTS
+{% if verification.differential == "auto" %}
+
+intake가 요청을 `migration` 으로 분류한 slug에서 쓴다. plan-spec이 만든 `## Differential` 절이 설계의 단일 출처다.
+{% else %}
+
+(템플릿 모드) 사용자가 지시한 slug에서만 쓴다.
+{% endif %}
+
+재작성의 가장 큰 위험은 새 테스트는 통과하면서 옛 시스템과 수많은 작은, 문서화되지 않은 방식으로 달라지는 것이다. 사용자는 명세가 아니라 **실제 동작**에 기대고 있다. 옛 시스템이 oracle이므로 모든 경계 사례를 사람이 설명할 필요가 없다.
+
+## 1. 준비
+
+`doc/specs/<slug>/02-specification.md` 의 `## Differential` 절에서 읽는다:
+
+- **oracle** — 옛 시스템을 실행하는 방법(명령·엔드포인트·함수)
+- **입력 원천** — 생성기(무작위·property 생성기) 또는 저장된 샘플 경로. 사람이 손으로 고른 사례만으로는 드문 경계 사례를 놓친다
+- **정규화 규칙** — 의미 없는 차이(순서·타임스탬프·ID·공백·부동소수 표기)를 걷어내는 규칙. 정규화가 없으면 끝없는 거짓 차이가 나온다
+- **승인 차이 목록** — `doc/specs/<slug>/differential.md`
+
+## 2. 비교 하네스
+
+worktree(`bin/wt path <unit> <slug>`)에 하네스를 둔다(예: `differential/run.py`). 하네스는:
+
+1. 입력마다 옛 시스템과 새 시스템을 같은 입력으로 실행한다
+2. 두 결과에 정규화 규칙을 적용한다
+3. 다른 것만 모아 JSON으로 쓴다:
+
+```json
+{"total": 500, "mismatches": [{"input": "<입력 식별자>", "old": "<정규화된 옛 결과>", "new": "<정규화된 새 결과>"}]}
+```
+
+결과 파일은 `logs/evidence/<slug>/differential-<unit>.json` 에 둔다. 무작위 입력은 시드를 고정한다(`$FACTORY_SEED`).
+
+## 3. 기록과 판정
+
+```
+bin/evidence differential record <slug> --unit <unit> --report logs/evidence/<slug>/differential-<unit>.json
+```
+
+- 종료 코드 0: 모든 불일치가 승인 목록에 있다
+- 종료 코드 1: 승인되지 않은 불일치가 있다(출력에 목록) → 4
+
+결과는 `logs/evidence/<slug>/<unit>-gate.json` 의 `differential` 에 남고 `05-evidence` 의 gate 표에 보인다.
+
+## 4. 불일치 처리
+
+불일치마다 둘 중 하나다.
+
+- **버그** — 새 시스템이 틀렸다 → 회귀 테스트(그 입력)를 먼저 추가하고(check-first) 고친 뒤 3을 다시 돈다
+- **의도한 차이** — 사용자가 보게 될 동작 변경이다. 🔆 사용자에게 보여주고 확인을 받은 뒤에만 승인한다:
+
+```
+bin/evidence differential approve <slug> --input "<입력 식별자>" --old "<옛 결과>" --new "<새 결과>" --reason "<왜 달라도 되는가>"
+```
+
+사유 없는 승인은 거부된다. "다르다"가 정상으로 굳지 않게, 모든 의도한 차이에는 기록된 이유가 있어야 한다.
+
+## 5. gate와 마무리
+
+- execute의 gate 단계에서 3을 실행한다. 승인되지 않은 불일치가 있으면 gate 실패이고 pr loop는 PR을 만들지 않는다
+- 마이그레이션의 **마지막 task는 옛 시스템 제거**다. 둘을 계속 함께 돌리면 일은 두 배, 깨질 길도 두 갈래가 된다. 제거 task의 Check는 "옛 시스템 진입점이 없다 + gate 통과"다

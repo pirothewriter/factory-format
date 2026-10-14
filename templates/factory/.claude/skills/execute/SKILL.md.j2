@@ -78,6 +78,9 @@ unit별 gate tier:
 
 {% endfor %}
 
+{% if verification.differential != "off" %}
+- spec에 `## Differential` 절이 있으면(migration) `differential` skill 3단계(`bin/evidence differential record`)도 gate에 포함한다. 승인되지 않은 불일치가 있으면 gate 실패다
+{% endif %}
 - 종료 코드 1이면 실패한 명령과 요약을 보고 원인 task를 찾아 수정 dispatch → verify → gate를 다시 돈다
 - 종료 코드 5(flaky)면 verify skill 6(격리 → 사람)과 같이 처리한다
 - 통과하면 `bin/evidence render <slug>` 로 `05-evidence.md`·`.html` 을 갱신한다. pr loop는 이 gate 증거가 없으면 PR을 만들지 않는다

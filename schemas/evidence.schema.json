@@ -118,12 +118,21 @@
     },
     "differential": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
         "mismatches": {
           "type": "integer",
           "minimum": 0
         },
         "approved": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unapproved": {
           "type": "integer",
           "minimum": 0
         },
