@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 07:56
+**Last Updated:** 2026-10-15 07:57
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 22 |
+| ⏳ Pending | 21 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 1 |
+| ✅ Completed | 2 |
 | **Total** | **23** |
 
 ---
@@ -304,7 +304,8 @@ schemas/factory.schema.json: cmdMap·verify{fast,gate}·tests·run(nullable)·ve
 ---
 
 ### Task 2.6: 판정 질문 — criteria-coverage 신설, intake-type migration, task-done 범위 축소 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 07:57
 **Priority:** high
 **Depends On:** none
 
@@ -325,6 +326,9 @@ schemas/factory.schema.json: cmdMap·verify{fast,gate}·tests·run(nullable)·ve
 
 **Files to Modify:**
 - `templates/factory/prompts/judge/{criteria-coverage(신규),intake-type,task-done}.md`, `lib/factory_bootstrap/compose.py`, `tests/unit/test_judge*.py`
+
+**Completion Summary:**
+prompts/judge/criteria-coverage.md 신설(yesno, pass_on yes, state: criteria·checks·test_names·diff_summary, unclear 기준). intake-type에 migration(+refactor와 경계 문구), intake skill 유형 목록 갱신. task-done은 n/a check 전용 명시. bin/judge는 front matter 기반이라 하드코딩 수정 불필요. routes 기본값 확정은 4.2로(기본=Jev). red 확인: 새 테스트 3건이 구현 전 실패
 
 ---
 

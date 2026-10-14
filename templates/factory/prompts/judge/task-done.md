@@ -4,6 +4,8 @@ pass_on: yes
 ---
 # 작업 완료 판정 (task-done)
 
+> 이 질문은 **Check가 `n/a`인 task에서만** 씁니다(문서·설정처럼 실행 가능한 check가 없는 task). 그 밖의 task는 `bin/evidence check`가 증거 JSON으로 결정적으로 판정합니다.
+
 state의 `checklist`(task 완료 조건 목록), `test_results`(verify 명령 실행 결과), `diff_summary`(변경 요약)를 읽고 답하세요.
 
 질문: **`checklist`의 모든 항목이 `diff_summary`로 충족되었고, `test_results`의 모든 verify 명령이 통과했습니까?**

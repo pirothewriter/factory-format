@@ -115,9 +115,10 @@ def test_front_matter_parsing(judge):
 
 
 def test_all_templates_have_valid_meta(judge):
-    # 목적: 판정 질문 템플릿 5종이 표의 타입·선택지와 일치하는지
-    expected = {"intake-type": ("choice", "feature,bugfix,refactor,chore"), "intake-risk": ("choice", "low,medium,high"),
-                "task-done": ("yesno", None), "scope-drift": ("yesno", None), "review-needed": ("choice", "none,l2,l3,human")}
+    # 목적: 판정 질문 템플릿 6종이 표의 타입·선택지와 일치하는지
+    expected = {"intake-type": ("choice", "feature,bugfix,refactor,migration,chore"), "intake-risk": ("choice", "low,medium,high"),
+                "task-done": ("yesno", None), "scope-drift": ("yesno", None), "review-needed": ("choice", "none,l2,l3,human"),
+                "criteria-coverage": ("yesno", None)}
     for name, (typ, opts) in expected.items():
         meta, body = judge.parse_front_matter((PROMPTS / f"{name}.md").read_text(encoding="utf-8"))
         assert meta["type"] == typ and meta.get("options") == opts and "`" in body
@@ -143,7 +144,7 @@ def test_jev_probability_normalized(judge, factory, monkeypatch, capsys):
     assert seen["url"] == "https://openrouter.ai/api/v1/chat/completions"
     assert seen["headers"]["Authorization"] == "Bearer test-key"
     enum = seen["payload"]["response_format"]["json_schema"]["schema"]["properties"]["answer"]["enum"]
-    assert enum == ["feature", "bugfix", "refactor", "chore", "unclear"]
+    assert enum == ["feature", "bugfix", "refactor", "migration", "chore", "unclear"]
     validate(out, "verdict")
 
 
@@ -423,3 +424,21 @@ def test_judge_routes_send_question_to_llm(judge, factory, monkeypatch, capsys):
     monkeypatch.setitem(judge.ADAPTERS, "openai-compatible", lambda *a: pytest.fail("Jev로 가면 안 됨"))
     code = judge.main(["--question", "prompts/judge/review-needed.md", "--state", str(factory / "state.json")])
     assert code == 0 and called == ["haiku"] and json.loads(capsys.readouterr().out)["provider"] == "claude"
+
+
+def test_criteria_coverage_template_and_typesafe_shape(judge):
+    # 목적: criteria-coverage(Task 2.6)는 yes가 pass인 yesno이고, state 키 4종과 unclear 기준을 본문에 명시하며
+    #       TypeSafe로는 yes/no/unclear choice로 보낸다(noul은 '판단 불가'를 표현 못 함)
+    meta, body = judge.parse_front_matter((PROMPTS / "criteria-coverage.md").read_text(encoding="utf-8"))
+    assert meta == {"type": "yesno", "pass_on": "yes"}
+    for key in ("`criteria`", "`checks`", "`test_names`", "`diff_summary`", "`unclear`"):
+        assert key in body
+    q = judge._typesafe_question({"type": "yesno", "instructions": body, "options": []})
+    assert q["type"] == "choice" and set(q["criteria"]) == {"yes", "no", "unclear"}
+
+
+def test_task_done_limited_to_na_checks(judge):
+    # 목적: task-done은 Check가 n/a인 task 전용임을 본문이 명시(D6 — 일반 task는 bin/evidence check가 결정적으로 판정)
+    _, body = judge.parse_front_matter((PROMPTS / "task-done.md").read_text(encoding="utf-8"))
+    assert "n/a" in body and "bin/evidence check" in body
+
