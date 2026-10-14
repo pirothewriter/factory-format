@@ -137,6 +137,7 @@ brainstorm과 해결된 clarification을 바탕으로:
    - 기술 요구사항
    - 회귀 방지 요구사항 (해당 unit의 verify 명령 통과 포함)
    - 기준마다 **실행 가능한 check 종류**(unit·integration·e2e·property·differential) — 실행할 수 없는 기준은 다시 쓴다
+   - 사용자에게 보이는 기능을 바꾸면 `doc/feature-map.md` 에 그 흐름 행(도달 경로·selector/API·기대 결과·주의점)을 추가하거나 고친다 — e2e check와 `app-drive` 가 이 지도를 따른다
    - intake 유형이 `migration` 이면 `## Differential` 절이 필수다(옛 시스템 = oracle, 입력 원천, 정규화 규칙, 승인 차이 목록 `doc/specs/{slug}/differential.md`, 마지막 task로 옛 시스템 제거)
 
 ### Step 6: spec-create skill로 명세 작성

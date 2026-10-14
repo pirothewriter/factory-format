@@ -387,6 +387,14 @@ def render_md(root: pathlib.Path, slug: str) -> str:
     lines += ["", "## unit별 gate", ""]
     gate = _gate_rows(tiers)
     lines += (["| unit | tier | 결과 | 시간 | 커밋 |", "|---|---|---|---|---|"] + gate) if gate else ["gate 기록이 없습니다."]
+    flows = [(t["task"], e) for t in tasks for e in t.get("e2e") or []]
+    if flows:
+        lines += ["", "## E2E 흐름", "", "| task | 흐름 | 결과 | API | 스크린샷·trace |", "|---|---|---|---|---|"]
+        for task, e in flows:
+            api = ", ".join(f"{a.get('req', '?')} → {a.get('status', '?')}" for a in e.get("api") or []) or "⚠ 기록 없음"
+            shots = len(e.get("screenshots") or []) + (1 if e.get("trace") else 0)
+            lines.append(f"| {task} | {_cell(e['flow'])} | {'✓' if e['status'] == 'pass' else '✗'} {e['status']} | "
+                         f"`{_cell(api)}` | {shots}개 |")
     q = [r for r in read_quarantine(root) if r["status"] == "open"]
     lines += ["", "## 격리 목록 (open)", ""]
     lines += (["| id | 테스트 | unit | 발견 | task |", "|---|---|---|---|---|"]
@@ -795,3 +803,23 @@ def health_md(h: dict) -> str:
     if h["suggestions"]:
         lines += ["", "**개선 task 제안**", ""] + [f"- {x}" for x in h["suggestions"]]
     return "\n".join(lines) + "\n"
+
+
+# ------------------------------------------------------------------ E2E 기록 (사양 §8)
+
+def add_e2e(root: pathlib.Path, slug: str, key: str, item: dict) -> list[str]:
+    """E2E 흐름 결과를 증거에 추가하고 경고 목록을 돌려준다(스키마 위반은 BootstrapError)."""
+    if not isinstance(item, dict):
+        raise BootstrapError("E2E 기록은 JSON 객체여야 합니다")
+    path = evidence_path(root, slug, key)
+    data = load(path)
+    if data is None:
+        raise BootstrapError(f"증거 파일이 없습니다(먼저 bin/evidence init {slug} {key})")
+    data.setdefault("e2e", []).append({**item, "at": item.get("at") or now_iso()})
+    save(path, data)
+    warn = []
+    if not item.get("api"):
+        warn.append("API 요청·응답 기록이 없습니다 — UI가 성공처럼 보여도 백엔드가 실패했을 수 있습니다")
+    if not item.get("screenshots") and not item.get("trace"):
+        warn.append("스크린샷·trace가 없습니다")
+    return warn

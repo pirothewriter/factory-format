@@ -1,0 +1,43 @@
+{# when: units | selectattr("run") | list | length > 0 #}
+---
+name: app-drive
+description: "실행 중인 앱을 직접 띄우고 조작해 사용자 흐름을 확인할 때 사용(E2E check, 버그 재현, verify 증거). run 명령으로 앱을 기동하고 doc/feature-map.md의 흐름을 Playwright 또는 API 하네스로 따라가며 스크린샷·trace·API 응답을 증거로 남긴다."
+argument-hint: "<slug> <task> <flow>"
+---
+
+# app-drive — 손과 눈
+
+**입력:** $ARGUMENTS
+
+E2E는 에이전트가 속이기 가장 어려운 oracle이다. 사용자가 보는 것만 보고, 흐름 전체가 되거나 안 되거나 둘 중 하나다. 단, **UI가 성공처럼 보여도 백엔드 API가 실패했을 수 있다** — 화면과 함께 흐름 중 발생한 API 요청·응답을 반드시 기록한다.
+
+## 실행 가능한 unit
+
+{% for u in units if u.run %}
+- **{{ u.id }}** — 기동 `{{ u.run.start }}` · 준비 확인 `{{ u.run.health }}`{% if u.run.ready_timeout_s is defined %} (최대 {{ u.run.ready_timeout_s }}초){% endif %}{% if u.run.stop is defined %} · 종료 `{{ u.run.stop }}`{% endif %}{% if (u.get("tests") or {}).get("e2e_tool") %} · E2E 도구 `{{ u.tests.e2e_tool }}`{% endif %}
+
+{% endfor %}
+
+## 절차
+
+1. **흐름 확인** — `doc/feature-map.md` 에서 대상 흐름의 도달 경로·selector/API·기대 결과·주의점을 읽는다. 흐름이 없으면 먼저 지도에 행을 추가하고 사용자에게 확인받는다
+2. **기동** — worktree(`bin/wt path <unit> <slug>`)에서 `run.start` 를 백그라운드로 실행하고, `run.health` 가 성공할 때까지 기다린다. 시간 안에 준비되지 않으면 기동 로그 마지막 부분을 보고하고 멈춘다
+3. **조작** — 우선순위:
+   - Playwright MCP가 설정돼 있으면(`.mcp.json`) 그것으로 페이지를 열고 조작한다
+   - 아니면 E2E 도구 CLI(예: `npx playwright test <spec> --trace on`)
+   - UI가 없는 unit은 API 하네스(`curl -sS -w '%{http_code}'`)로 같은 흐름을 따라간다
+4. **증거** — `logs/evidence/<slug>/e2e/` 에 저장한다:
+   - 단계별 스크린샷, trace(가능하면)
+   - 흐름 중 **API 요청과 응답 상태 코드**(브라우저 네트워크 기록 또는 하네스 출력)
+   - 실패하면 실패한 단계, 기대값과 실제값. "Timeout after 30s" 같은 메시지만 남기지 않는다
+5. **기록**:
+   ```
+   bin/evidence add-e2e <slug> <task> '{"flow":"<흐름>","status":"pass|fail","screenshots":["…"],"trace":"…","api":[{"req":"POST /orders","status":201}]}'
+   ```
+6. **종료** — `run.stop` 이 있으면 실행하고, 없으면 2에서 띄운 프로세스 그룹을 종료한다. 포트를 점유한 채로 끝내지 않는다
+
+## 금지
+
+- 🚧 운영·스테이징 URL에 대한 조작. 로컬에서 띄운 앱만 대상으로 한다
+- 실제 결제·메일 발송 등 외부 부작용이 있는 흐름은 테스트 모드·mock 설정이 확인될 때만
+- E2E를 늘려 fast tier를 무겁게 만들기 — E2E는 소수의 고가치 흐름만, gate tier(`verify.gate.e2e`)에서 돈다

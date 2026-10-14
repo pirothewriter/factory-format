@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 08:53
+**Last Updated:** 2026-10-15 08:56
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 5 |
+| ⏳ Pending | 4 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 18 |
+| ✅ Completed | 19 |
 | **Total** | **23** |
 
 ---
@@ -571,7 +571,8 @@ evidence.health(): unit별 fast p50·p95(green 시도), flaky open, red-check �
 ---
 
 ### Task 3.5: 실행 하네스 — app-drive skill·feature-map 템플릿 [P2]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 08:56
 **Priority:** medium
 **Depends On:** 1.1, 2.7
 
@@ -598,6 +599,9 @@ evidence.health(): unit별 fast p50·p95(green 시도), flaky open, red-check �
 
 **Files to Modify:**
 - `templates/factory/doc/feature-map.md` (신규), `templates/factory/.claude/skills/{app-drive(신규),plan-spec,plan-decompose}/…`, `templates/factory/bin/evidence`, `lib/factory_bootstrap/{evidence,render,check}.py`, `tests/unit/test_app_drive.py`
+
+**Completion Summary:**
+doc/feature-map.md 템플릿(기능·unit·도달 경로·selector/API·기대 결과·주의점, 빈 상태 문장). skills/app-drive/SKILL.md.j2(when: run이 있는 unit이 하나라도): unit별 기동·health·종료·E2E 도구, 절차(지도 → 기동 → Playwright MCP/CLI/API 하네스 → 스크린샷·trace·API 요청·응답 → add-e2e → 종료), 운영 URL 🚧. bin/evidence add-e2e(스키마 검증, API·스크린샷 누락 경고), 05-evidence에 E2E 흐름 표. plan-spec이 사용자 기능 변경 시 feature map 갱신. decompose의 e2e Check는 2.7에서, gate.e2e 실행은 bin/verify gate 경로 그대로. red 확인: 3건 구현 전 실패
 
 ---
 

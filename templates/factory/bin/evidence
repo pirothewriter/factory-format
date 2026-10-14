@@ -12,6 +12,7 @@
   bin/evidence quarantine list [--open]
   bin/evidence quarantine resolve <id> --fixed|--accepted [--note N]
   bin/evidence quarantine propose-skip <id> [--workdir DIR]   스택별 skip 패치를 **제안 diff로만** 생성(적용하지 않음)
+  bin/evidence add-e2e <slug> <task> '<json>'      E2E 흐름 결과 기록({"flow","status","screenshots","trace","api":[…]})
   bin/evidence health [--slug S] [--since DAYS] [--json]   루프 건강도(fast 시간·flaky·red-check 실패율·재dispatch·판정 단계)
   bin/evidence differential approve <slug> --input ID --reason R [--old O --new N]   의도한 차이 승인(사유 필수)
   bin/evidence differential record <slug> --unit U --report FILE   하네스 결과를 승인 목록과 대조해 gate 증거에 기록
@@ -184,6 +185,10 @@ def main(argv: list[str] | None = None) -> int:
     p = q.add_parser("propose-skip")
     p.add_argument("id")
     p.add_argument("--workdir", type=pathlib.Path)
+    p = sub.add_parser("add-e2e")
+    p.add_argument("slug")
+    p.add_argument("task")
+    p.add_argument("json")
     p = sub.add_parser("health")
     p.add_argument("--slug")
     p.add_argument("--since", type=float, help="최근 N일")
@@ -225,6 +230,15 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"✓ {md.relative_to(root)} · {html.relative_to(root)}")
         elif a.cmd == "quarantine":
             return cmd_quarantine(root, evidence, a)
+        elif a.cmd == "add-e2e":
+            try:
+                item = json.loads(a.json)
+            except json.JSONDecodeError as e:
+                raise BootstrapError(f"JSON이 아닙니다: {e}") from None
+            warn = evidence.add_e2e(root, a.slug, a.task, item)
+            print(f"✓ E2E 기록: {item.get('flow')} → {item.get('status')}")
+            for w in warn:
+                print(f"  ⚠ 경고: {w}")
         elif a.cmd == "health":
             h = evidence.health(root, load_vcfg(root), a.slug, a.since)
             print(evidence.health_md(h), end="")
