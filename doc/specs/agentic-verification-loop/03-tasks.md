@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 08:40
+**Last Updated:** 2026-10-15 08:41
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 10 |
+| ⏳ Pending | 9 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 13 |
+| ✅ Completed | 14 |
 | **Total** | **23** |
 
 ---
@@ -730,7 +730,8 @@ cases/criteria-coverage.yaml 16건(yes 6·no 6·escalate 4), intake-type에 migr
 ## Phase 5: Documentation & Polish
 
 ### Task 5.1: README·생성물 문서·구현 요약 (MVP 반영) [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 08:41
 **Priority:** medium
 **Depends On:** 4.1, 4.2
 
@@ -750,6 +751,9 @@ cases/criteria-coverage.yaml 16건(yes 6·no 6·escalate 4), intake-type에 migr
 
 **Files to Modify:**
 - `README.md`, `doc/README.html`, `doc/specs/agentic-verification-loop/{02-specification,04-implementation}.md`(+HTML)
+
+**Completion Summary:**
+README(개념에 검증 루프·L0'·라우팅 표·구조도·verification 설정·loop-sim·설계 문서), doc/README.html, 04-implementation.md(+HTML), 02-specification Changelog(task_base·refactor 기준선·라우팅·스키마 위치·예산 경고·직접 입력)
 
 ---
 

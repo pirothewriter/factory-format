@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>factory-format README</title>
+<title>factory-format — 소프트웨어 팩토리 부트스트래퍼</title>
 <style>
 :root{
   --bg:#f6f7f9; --panel:#fff; --ink:#1b1f24; --muted:#5d6672; --line:#e2e5ea;
@@ -146,7 +146,7 @@ details.preview pre{white-space:pre-wrap;background:var(--panel);border:1px soli
   <button class="primary" id="copyPrompt">프롬프트로 복사</button>
 </div></div>
 
-<script id="console-meta" type="application/json">{"title": "factory-format README", "generated": "2026-10-13 13:40", "path": "README.md"}</script>
+<script id="console-meta" type="application/json">{"title": "factory-format — 소프트웨어 팩토리 부트스트래퍼", "generated": "2026-10-15 08:41", "path": "README.md", "subtitle": "", "key": "README"}</script>
 <script id="console-data" type="application/json">null</script>
 <script id="body-md" type="text/markdown"># factory-format — 소프트웨어 팩토리 부트스트래퍼
 
@@ -161,17 +161,24 @@ cd <생성한-팩토리-경로> && claude
 
 ## 1. 개념
 
-[Addy Osmani, *Loop Engineering*](https://addyo.substack.com/p/loop-engineering) · [*Software Factories, Light and Dark*](https://addyo.substack.com/p/software-factories-light-and-dark)를 바탕으로 합니다.
+[Addy Osmani, *Loop Engineering*](https://addyo.substack.com/p/loop-engineering) · [*Software Factories, Light and Dark*](https://addyo.substack.com/p/software-factories-light-and-dark) · [*Agentic Verification*](https://addyo.substack.com/p/agentic-verification)을 바탕으로 합니다.
 
 - **loop** — 프롬프트를 직접 치는 대신, 에이전트를 반복 구동하는 루프를 설계합니다: intake → plan → execute → verify → pr → feedback / docs-sync
 - **harness** — 루프가 도는 환경: 역할별 에이전트, 규칙, 🚧 gate, 상태 파일(`doc/specs/<slug>/`)
 - **factory** — 여러 대상 레포를 아우르는 harness + loop 묶음
 - **dark / lit** — loop마다 사람이 볼지(lit) 자동으로 넘길지(dark)를 정합니다. 계획 승인(plan)과 merge(pr)는 항상 lit입니다
-- **판정 cascade** — "완료"는 주장일 뿐 증거가 아닙니다. 싼 판정부터 쓰고 불확실할 때만 비싼 판정으로 올립니다
+- **검증 루프** — 판정 대상은 에이전트의 "완료" 서술이 아니라 **실행 기록(증거)** 입니다
+  - **check-first:** task마다 실행 가능한 check를 먼저 정하고, 구현 전 실패(red) → 구현 후 통과(green)를 기록합니다
+  - **red-check:** 구현만 되돌린 임시 사본에서 새 테스트가 실패하는지 확인합니다. 통과하면 그 테스트는 아무것도 검사하지 않는 것입니다
+  - **fast / gate:** 매 사이클은 관련 테스트만(예산 60초), PR 전에는 전체·E2E를 돌립니다. 출력은 실패만 짧게, 실행 환경은 고정합니다
+  - **flaky 격리:** 재실행으로 결과가 바뀌면 통과로 치지 않고 `doc/quarantine.md` 에 등록해 사람이 결정합니다
+  - **증거 문서:** 사람은 diff 대신 `05-evidence.html`(PR 본문 요약)을 검토합니다
+- **판정 cascade** — 싼 판정부터 쓰고 불확실할 때만 비싼 판정으로 올립니다
 
   | 단계 | 판정자 | 언제 |
   |---|---|---|
-  | L0 | verify 명령(테스트·린트·타입) | 항상 먼저 |
+  | L0 | `bin/verify` — fast tier(테스트·린트·타입) + red-check | 항상 먼저 |
+  | L0' | `bin/evidence check` — 증거 JSON의 결정적 판정(모델 없음) | L0 직후 |
   | L1 | `bin/judge` — 판단 전용 모델 [Jev](https://openrouter.ai/typesafe/jev-1.13) (없으면 Claude Haiku) | P ≥ 0.8이면 수용 |
   | L2 | reviewer (Sonnet) | L1이 확신 못 할 때 |
   | L3 | senior-reviewer (Opus) + Codex 교차 리뷰 | 같은 실패 2회 |
@@ -182,8 +189,8 @@ cd <생성한-팩토리-경로> && claude
 
   | 질문 | 판정자 | 일치율 | 시간 |
   |---|---|---|---|
-  | 분류·완료·범위 이탈 | Jev | 82~100% | 약 0.25초 |
-  | 리뷰 수준 | Haiku | 91% | 약 5초 |
+  | 요청 분류·위험·범위 이탈 | Jev | 82~100% | 약 0.22초 |
+  | 기준↔check 대응·n/a task 완료·리뷰 수준 | Haiku | 88~92% | 약 5~7초 |
   | (공통) | | 확신 오판 0 | |
 
 ## 2. 요구사항
@@ -235,13 +242,15 @@ Python 의존성(PyYAML·Jinja2·jsonschema)은 첫 실행 때 `.venv` 에 자�
 │  ├─ agents/<role>.md       # 역할별 subagent (model·effort frontmatter)
 │  ├─ rules/                 # 언어·작업 순서·git gate·dispatch·판정 cascade·loop·도메인 규칙
 │  └─ skills/                # plan·plan-*·spec-*·execute·verify·status·doc-update
-├─ bin/                      # judge · wt · run-log · console · factory-check
+├─ bin/                      # verify · evidence · judge · wt · run-log · console · factory-check
 ├─ prompts/judge/            # 판정 질문 템플릿
-├─ doc/                      # architecture · dispatch-contract · rubrics · standards
+├─ doc/                      # architecture · dispatch-contract · rubrics · standards(code·testing) · quarantine
 │  ├─ bootstrap/             # 부트스트랩 이력(분석·결정·사용량·verify 리포트·STATUS)
 │  ├─ reports/               # 사람용 HTML
-│  └─ specs/<slug>/          # 작업 산출물 00~05 (md + HTML)
-└─ logs/runs/                # 판정·dispatch·loop 런 로그 (jsonl)
+│  └─ specs/<slug>/          # 작업 산출물 00~05 (md + HTML), 05-evidence = 검증 증거
+└─ logs/
+   ├─ runs/                  # 판정·dispatch·loop 런 로그 (jsonl)
+   └─ evidence/<slug>/       # task별 증거 JSON(red·green·red-check·판정)
 ```
 
 대상 레포는 직접 수정하지 않고, `bin/wt create <unit> <slug>` 로 만든 worktree(`<factory>/.worktrees/`)에서만 작업합니다.
@@ -254,6 +263,12 @@ Python 의존성(PyYAML·Jinja2·jsonschema)은 첫 실행 때 `.venv` 에 자�
 - `models.wrappers.<role>` — `bin/judge`·`bin/xreview` 처럼 래퍼로 실행되는 역할. `providers` 에 정의한 **어떤 provider든** 씁니다(OpenRouter/Jev, Claude, Codex, Ollama)
 
 고친 뒤 `bin/factory-sync` 로 에이전트 정의와 settings에 반영합니다(Phase 2).
+
+검증 설정도 `factory.yaml` 에 있습니다.
+
+- `units[].verify.fast` / `.gate` — fast는 매 검증 사이클, gate는 PR 전. `$CHANGED_FILES`·`$CHANGED_TESTS` 를 쓰면 변경 파일 관련 테스트만 돌고, 비면 `fast.test_all` 로 대체합니다
+- `units[].tests.globs` — 테스트 파일 판별(red-check가 테스트와 구현을 나누는 기준), `tests.junit` — JUnit XML 경로(실패 요약 정밀화)
+- `verification` — `check_first`(required·risk_only·advisory), `red_check`, `flaky.reruns`·`action`, `fast_budget_sec`(기본 60)·`fast_budget_alert_after`(기본 2회), `lessons`, `differential`, `property`
 
 ## 7. 비용·보안 주의
 
@@ -273,16 +288,17 @@ Python 의존성(PyYAML·Jinja2·jsonschema)은 첫 실행 때 `.venv` 에 자�
 ## 9. 시드 개발
 
 - 루트 `.claude/` 는 **이 시드 저장소를 개발하기 위한 설정**(claudeflow 워크플로)입니다. 생성물 템플릿은 `templates/factory/` 에 있습니다
-- 설계 문서: `doc/specs/software-factory-bootstrapper/` (brainstorm · spec · tasks, 각 HTML 포함)
+- 설계 문서: `doc/specs/software-factory-bootstrapper/`(부트스트래퍼), `doc/specs/agentic-verification-loop/`(증거 기반 검증 루프) — brainstorm · spec · tasks · implementation, 각 HTML 포함
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest -q                 # 단위·통합 + E2E (FACTORY_SKIP_E2E=1 로 E2E 생략)
 tests/e2e/bootstrap_e2e.sh                    # fixture 4종으로 bootstrap 전체 흐름 (LLM·네트워크 없음)
+tests/e2e/loop_sim.sh                         # 생성된 팩토리 안에서 검증 루프 한 바퀴(정상 1·부정 3)
 .venv/bin/python tests/judge/run_regression.py  # judge 판정 회귀 (API 키 필요)
 ```
 
-CI: `.github/workflows/ci.yml` — ubuntu·macOS에서 pytest와 E2E, 수동 실행(workflow_dispatch)으로 judge 회귀를 돌립니다.
+CI: `.github/workflows/ci.yml` — ubuntu·macOS에서 pytest와 E2E(bootstrap·loop-sim), 수동 실행(workflow_dispatch)으로 judge 회귀를 돌립니다.
 
 ```
 ```
