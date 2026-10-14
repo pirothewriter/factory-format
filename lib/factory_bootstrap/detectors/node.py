@@ -16,6 +16,29 @@ SCRIPT_NAMES = {
 TSC = {"npm": "npx tsc --noEmit", "pnpm": "pnpm exec tsc --noEmit", "yarn": "yarn tsc --noEmit",
        "bun": "bunx tsc --noEmit"}
 _PLACEHOLDER_TEST = "no test specified"
+PMX = {"npm": "npx", "pnpm": "pnpm exec", "yarn": "yarn", "bun": "bunx"}
+TEST_GLOBS = ["**/*.test.*", "**/*.spec.*", "**/__tests__/**"]
+# 변경 파일과 관련된 테스트만 실행(fast tier). $CHANGED_FILES는 bin/verify가 주입한다
+FAST_TEST = {"vitest": "{x} vitest related $CHANGED_FILES --run",
+             "jest": "{x} jest --findRelatedTests $CHANGED_FILES --passWithNoTests"}
+
+
+def tests_hint(path: pathlib.Path, pm: str, pkg: dict, scripts: dict) -> dict:
+    """테스트 위치·도구 힌트(stack.tests). 러너를 확신할 수 없으면 fast_test를 넣지 않는다."""
+    deps = {**(pkg.get("devDependencies") or {}), **(pkg.get("dependencies") or {})}
+    test_script = scripts.get("test", "") + " " + scripts.get("test:unit", "")
+    out: dict = {"globs": list(TEST_GLOBS)}
+    for runner in ("vitest", "jest"):
+        if runner in deps or runner in test_script.split() or f"{runner} " in test_script:
+            out["fast_test"] = FAST_TEST[runner].format(x=PMX[pm])
+            break
+    if "fast-check" in deps or "@fast-check/vitest" in deps:
+        out["property_tool"] = "fast-check"
+    if "@playwright/test" in deps or any(path.glob("playwright.config.*")):
+        out["e2e_tool"] = "playwright"
+    elif "cypress" in deps or any(path.glob("cypress.config.*")):
+        out["e2e_tool"] = "cypress"
+    return out
 
 
 def package_manager(path: pathlib.Path, pkg: dict) -> str:
@@ -60,4 +83,5 @@ def detect(path: pathlib.Path) -> dict | None:
         "manifest_file": "package.json",
         "scripts": scripts,
         "verify_candidates": cands,
+        "tests": tests_hint(path, pm, pkg, scripts),
     }

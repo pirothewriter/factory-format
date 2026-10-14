@@ -141,8 +141,8 @@ def test_maven_multi_module(tmp_path):
     assert m["tool"] == "maven-modules"
     assert [p["name"] for p in m["packages"]] == ["core", "web"]
     core = m["packages"][0]["stacks"][0]
-    assert cmds(core) == {"build": "cd .. && ./mvnw -q -DskipTests -pl core package",
-                          "test": "cd .. && ./mvnw -q -pl core test"}
+    assert cmds(core) == {"build": "cd .. && ./mvnw -q -DskipTests -pl core -am package",
+                          "test": "cd .. && ./mvnw -q -pl core -am -Dsurefire.failIfNoSpecifiedTests=false test"}
     assert m["packages"][1]["stacks"][0]["detail"] == "kotlin"
 
 

@@ -38,11 +38,18 @@ def detect(path: pathlib.Path) -> dict | None:
     pre = RUN_PREFIX[tool]
     tools_cfg = py.get("tool", {})
     deps = _deps_text(path, py)
-    cands = []
+    cands, tests = [], {"globs": ["tests/**", "**/test_*.py", "**/*_test.py"]}
     has_pytest = ("pytest" in tools_cfg or (path / "pytest.ini").exists() or (path / "tests").is_dir()
                   or "pytest" in deps)
     if has_pytest:
-        cands.append(candidate("test", f"{pre}pytest" if pre else "python3 -m pytest", "convention"))
+        runner = f"{pre}pytest" if pre else "python3 -m pytest"
+        cands.append(candidate("test", runner, "convention"))
+        # 변경된 테스트 파일만(fast tier). 비면 bin/verify가 전체 test(test_all)로 대체한다
+        tests["fast_test"] = f"{runner} -q -x $CHANGED_TESTS"
+    if "hypothesis" in deps:
+        tests["property_tool"] = "hypothesis"
+    if "pytest-playwright" in deps or "playwright" in deps:
+        tests["e2e_tool"] = "playwright"
     if "ruff" in tools_cfg or (path / "ruff.toml").exists() or (path / ".ruff.toml").exists() or "ruff" in deps:
         cands.append(candidate("lint", f"{pre}ruff check .", "convention"))
     if "mypy" in tools_cfg or (path / "mypy.ini").exists():
@@ -56,4 +63,5 @@ def detect(path: pathlib.Path) -> dict | None:
             "setup.py" if (path / "setup.py").exists() else "requirements.txt"),
         "scripts": {},
         "verify_candidates": cands,
+        "tests": tests,
     }

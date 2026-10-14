@@ -69,6 +69,18 @@ def _gradle_root(path: pathlib.Path) -> pathlib.Path | None:
     return None
 
 
+PROPERTY_MARKERS = (("jqwik", "jqwik"), ("kotest-property", "kotest-property"))
+
+
+def _tests_hint(text: str) -> dict:
+    out: dict = {"globs": ["src/test/**"]}
+    for marker, tool in PROPERTY_MARKERS:
+        if marker in text:
+            out["property_tool"] = tool
+            break
+    return out
+
+
 def _gradle(path: pathlib.Path) -> dict | None:
     build = _first(path, GRADLE_BUILD)
     settings = _first(path, GRADLE_SETTINGS)
@@ -101,6 +113,7 @@ def _gradle(path: pathlib.Path) -> dict | None:
         "manifest_file": (build or settings).name,
         "scripts": {},
         "verify_candidates": cands,
+        "tests": _tests_hint(joined),
     }
 
 
@@ -121,8 +134,9 @@ def _maven(path: pathlib.Path) -> dict | None:
     elif (root := _maven_root(path)) is not None:
         rel = _rel_up(path, root)
         module = path.relative_to(root).as_posix()
-        build = f"cd {rel} && ./mvnw -q -DskipTests -pl {module} package"
-        test = f"cd {rel} && ./mvnw -q -pl {module} test"
+        # -am: 이 모듈이 의존하는 형제 모듈도 함께 빌드한다(없으면 로컬 저장소에 없는 형제 artifact로 실패)
+        build = f"cd {rel} && ./mvnw -q -DskipTests -pl {module} -am package"
+        test = f"cd {rel} && ./mvnw -q -pl {module} -am -Dsurefire.failIfNoSpecifiedTests=false test"
     else:
         build, test = "mvn -q -DskipTests package", "mvn test"
     return {
@@ -132,6 +146,7 @@ def _maven(path: pathlib.Path) -> dict | None:
         "manifest_file": "pom.xml",
         "scripts": {},
         "verify_candidates": [candidate("build", build, "convention"), candidate("test", test, "convention")],
+        "tests": _tests_hint(_read(pom)),
     }
 
 

@@ -4,65 +4,225 @@
   "title": "scan 단계 출력 (결정론적 감지 결과)",
   "type": "object",
   "additionalProperties": false,
-  "required": ["runId", "purpose", "targets"],
+  "required": [
+    "runId",
+    "purpose",
+    "targets"
+  ],
   "properties": {
-    "runId": {"type": "string"},
-    "purpose": {"type": "string"},
-    "targets": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/target"}}
+    "runId": {
+      "type": "string"
+    },
+    "purpose": {
+      "type": "string"
+    },
+    "targets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/target"
+      }
+    }
   },
   "$defs": {
     "verifyCandidate": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "cmd", "source", "priority"],
+      "required": [
+        "kind",
+        "cmd",
+        "source",
+        "priority"
+      ],
       "properties": {
-        "kind": {"enum": ["build", "test", "lint", "typecheck"]},
-        "cmd": {"type": "string", "minLength": 1},
-        "source": {"enum": ["ci", "scripts", "convention"]},
-        "priority": {"type": "integer", "minimum": 1, "maximum": 3}
+        "kind": {
+          "enum": [
+            "build",
+            "test",
+            "lint",
+            "typecheck"
+          ]
+        },
+        "cmd": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "enum": [
+            "ci",
+            "scripts",
+            "convention"
+          ]
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        }
       }
     },
     "stack": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["lang", "pm", "manifest_file", "scripts", "verify_candidates"],
+      "required": [
+        "lang",
+        "pm",
+        "manifest_file",
+        "scripts",
+        "verify_candidates"
+      ],
       "properties": {
-        "lang": {"enum": ["typescript", "javascript", "python", "jvm", "unknown"]},
-        "detail": {"type": "string"},
-        "pm": {"type": ["string", "null"]},
-        "manifest_file": {"type": ["string", "null"]},
-        "scripts": {"type": "object", "additionalProperties": {"type": "string"}},
-        "verify_candidates": {"type": "array", "items": {"$ref": "#/$defs/verifyCandidate"}}
+        "lang": {
+          "enum": [
+            "typescript",
+            "javascript",
+            "python",
+            "jvm",
+            "unknown"
+          ]
+        },
+        "detail": {
+          "type": "string"
+        },
+        "pm": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "manifest_file": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scripts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "verify_candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/verifyCandidate"
+          }
+        },
+        "tests": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "globs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "fast_test": {
+              "type": "string"
+            },
+            "junit": {
+              "type": "string"
+            },
+            "property_tool": {
+              "type": "string"
+            },
+            "e2e_tool": {
+              "type": "string"
+            }
+          }
+        }
       }
     },
     "package": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "path", "stacks"],
+      "required": [
+        "name",
+        "path",
+        "stacks"
+      ],
       "properties": {
-        "name": {"type": "string"},
-        "path": {"type": "string"},
-        "stacks": {"type": "array", "items": {"$ref": "#/$defs/stack"}}
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "stacks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/stack"
+          }
+        }
       }
     },
     "target": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["path", "git_root", "default_branch", "remote_url", "is_github", "stacks", "monorepo", "ci_commands", "size", "ai_config"],
+      "required": [
+        "path",
+        "git_root",
+        "default_branch",
+        "remote_url",
+        "is_github",
+        "stacks",
+        "monorepo",
+        "ci_commands",
+        "size",
+        "ai_config"
+      ],
       "properties": {
-        "path": {"type": "string"},
-        "git_root": {"type": ["string", "null"]},
-        "default_branch": {"type": ["string", "null"]},
-        "remote_url": {"type": ["string", "null"]},
-        "is_github": {"type": "boolean"},
-        "stacks": {"type": "array", "items": {"$ref": "#/$defs/stack"}},
+        "path": {
+          "type": "string"
+        },
+        "git_root": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default_branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "remote_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "is_github": {
+          "type": "boolean"
+        },
+        "stacks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/stack"
+          }
+        },
         "monorepo": {
-          "type": ["object", "null"],
+          "type": [
+            "object",
+            "null"
+          ],
           "additionalProperties": false,
-          "required": ["tool", "packages"],
+          "required": [
+            "tool",
+            "packages"
+          ],
           "properties": {
-            "tool": {"type": "string"},
-            "packages": {"type": "array", "items": {"$ref": "#/$defs/package"}}
+            "tool": {
+              "type": "string"
+            },
+            "packages": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/package"
+              }
+            }
           }
         },
         "ci_commands": {
@@ -70,28 +230,67 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["file", "cmd"],
-            "properties": {"file": {"type": "string"}, "cmd": {"type": "string"}, "kind": {"type": ["string", "null"]}}
+            "required": [
+              "file",
+              "cmd"
+            ],
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "cmd": {
+                "type": "string"
+              },
+              "kind": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
           }
         },
         "size": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["files", "lines_by_lang"],
+          "required": [
+            "files",
+            "lines_by_lang"
+          ],
           "properties": {
-            "files": {"type": "integer", "minimum": 0},
-            "lines_by_lang": {"type": "object", "additionalProperties": {"type": "integer"}},
-            "sampled": {"type": "boolean"}
+            "files": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "lines_by_lang": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer"
+              }
+            },
+            "sampled": {
+              "type": "boolean"
+            }
           }
         },
         "ai_config": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["claude_md", "agents_md", "dot_claude"],
+          "required": [
+            "claude_md",
+            "agents_md",
+            "dot_claude"
+          ],
           "properties": {
-            "claude_md": {"type": "boolean"},
-            "agents_md": {"type": "boolean"},
-            "dot_claude": {"type": "boolean"}
+            "claude_md": {
+              "type": "boolean"
+            },
+            "agents_md": {
+              "type": "boolean"
+            },
+            "dot_claude": {
+              "type": "boolean"
+            }
           }
         }
       }

@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 07:57
+**Last Updated:** 2026-10-15 08:00
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 21 |
+| ⏳ Pending | 20 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 2 |
+| ✅ Completed | 3 |
 | **Total** | **23** |
 
 ---
@@ -67,7 +67,8 @@ schemas/factory.schema.json: cmdMap·verify{fast,gate}·tests·run(nullable)·ve
 ---
 
 ### Task 1.2: detectors — tests.globs·도구 감지·fast/gate 명령 템플릿·Maven -am [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 08:00
 **Priority:** high
 **Depends On:** 1.1
 
@@ -97,6 +98,9 @@ schemas/factory.schema.json: cmdMap·verify{fast,gate}·tests·run(nullable)·ve
 
 **Files to Modify:**
 - `lib/factory_bootstrap/detectors/{node,python,jvm,__init__}.py`, `lib/factory_bootstrap/check.py`, `tests/unit/test_detectors*.py`, `tests/fixtures/repos/*` (필요 시 의존성 표기 추가)
+
+**Completion Summary:**
+detectors: stack.tests{globs, fast_test, property_tool, e2e_tool}. node: vitest/jest 감지 시 related 명령(pm별 실행기), fast-check·playwright·cypress(설정 파일 포함). python: pytest -q -x $CHANGED_TESTS, hypothesis·pytest-playwright. jvm: jqwik·kotest-property, src/test/**. Maven 하위 모듈 -am(+surefire.failIfNoSpecifiedTests=false). manifest 스키마 stack.tests. junit 경로 자동 감지는 하지 않음(설정 다양 — factory.yaml에서 수동). red 확인: 신규 11건 구현 전 전부 실패. 전체 257 passed
 
 ---
 
