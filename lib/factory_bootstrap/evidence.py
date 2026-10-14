@@ -433,3 +433,178 @@ def pr_body(root: pathlib.Path, slug: str) -> str:
     lines.append(f"- **고정된 교훈:** {len(les)}건" if les else "- **고정된 교훈:** 없음")
     lines += ["", f"증거 전문(팩토리): `{root}/doc/specs/{slug}/05-evidence.html`"]
     return "\n".join(lines) + "\n"
+
+
+# ------------------------------------------------------------------ 격리 목록 쓰기·skip 패치 제안 (사양 §7, OQ3)
+
+EMPTY_LINE = "아직 격리된 테스트가 없습니다."
+
+
+def _q_row(r: dict) -> str:
+    return (f"| {r['id']} | `{_cell(r['test'])}` | {r['unit']} | {r['found']} | {_cell(r['task'])} | "
+            f"`{_cell(r['evidence'])}` | {r['status']} | {_cell(r.get('note') or '')} |")
+
+
+def _write_quarantine(root: pathlib.Path, rows: list[dict]) -> None:
+    path = root / QUARANTINE_DOC
+    text = path.read_text(encoding="utf-8") if path.is_file() else (
+        "# 격리된 테스트 (flaky)\n\n| id | 테스트 | unit | 발견 | slug·task | 증거 | 상태 | 메모 |\n"
+        "|---|---|---|---|---|---|---|---|\n")
+    kept = [ln for ln in text.splitlines() if not ln.startswith("| Q-") and ln.strip() != EMPTY_LINE]
+    sep = max(i for i, ln in enumerate(kept) if ln.startswith("|---"))
+    body = kept[: sep + 1] + [_q_row(r) for r in rows] + kept[sep + 1:]
+    while body and not body[-1].strip():
+        body.pop()
+    if not rows:
+        body += ["", EMPTY_LINE]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(body) + "\n", encoding="utf-8")
+
+
+def quarantine_add(root: pathlib.Path, *, unit: str, test: str, slug: str, task: str, evidence_ref: str,
+                   note: str = "") -> str:
+    rows = read_quarantine(root)
+    for r in rows:
+        if r["unit"] == unit and r["test"] == test and r["status"] == "open":
+            return r["id"]
+    day = dt.datetime.now().strftime("%Y%m%d")
+    n = 1 + sum(1 for r in rows if r["id"].startswith(f"Q-{day}-"))
+    qid = f"Q-{day}-{n}"
+    rows.append({"id": qid, "test": test, "unit": unit, "found": dt.datetime.now().strftime("%Y-%m-%d"),
+                 "task": f"{slug}/{task}", "evidence": evidence_ref, "status": "open", "note": note})
+    _write_quarantine(root, rows)
+    return qid
+
+
+def quarantine_resolve(root: pathlib.Path, qid: str, status: str, note: str = "") -> dict:
+    rows = read_quarantine(root)
+    for r in rows:
+        if r["id"] == qid:
+            r["status"] = status
+            if note:
+                r["note"] = note
+            _write_quarantine(root, rows)
+            return r
+    raise BootstrapError(f"격리 목록에 {qid}가 없습니다")
+
+
+SKIP_REASON = 'quarantined: doc/quarantine.md#{qid}'
+
+
+def _split_test(test: str) -> tuple[str | None, list[str]]:
+    """테스트 이름 → (파일 후보, 이름 경로). pytest `a.py::C::f`, vitest/jest `a.test.ts > d > name`, JUnit `pkg.C.m`."""
+    if "::" in test:
+        f, *rest = test.split("::")
+        return f, [re.sub(r"\[.*\]$", "", x) for x in rest]
+    if " > " in test:
+        parts = [p.strip() for p in test.split(" > ")]
+        return (parts[0] if re.search(r"\.\w+$", parts[0]) else None), parts[1:] if re.search(r"\.\w+$", parts[0]) else parts
+    m = re.match(r"^((?:[\w$]+\.)*)([A-Z][\w$]*)\.(\w+)$", test)
+    if m:
+        return None, [m.group(2), m.group(3)]
+    return None, [test]
+
+
+def _patch_python(text: str, names: list[str], reason: str) -> str | None:
+    func = names[-1]
+    lines = text.splitlines(keepends=True)
+    for i, ln in enumerate(lines):
+        m = re.match(rf"^(\s*)(?:async\s+)?def\s+{re.escape(func)}\s*\(", ln)
+        if m:
+            lines.insert(i, f'{m.group(1)}@pytest.mark.skip(reason="{reason}")\n')
+            if not re.search(r"^import pytest\b|^from pytest\b", text, re.M):
+                lines.insert(0, "import pytest\n")
+            return "".join(lines)
+    return None
+
+
+def _patch_js(text: str, names: list[str], reason: str) -> str | None:
+    name = names[-1]
+    pat = re.compile(rf"""^(\s*)(it|test)(\.only)?\((['"`]){re.escape(name)}\4""", re.M)
+    m = pat.search(text)
+    if not m:
+        return None
+    start = text.rfind("\n", 0, m.start()) + 1
+    repl = f"{m.group(1)}// {reason}\n{m.group(1)}{m.group(2)}.skip({m.group(4)}{name}{m.group(4)}"
+    return text[:start] + repl + text[m.end():]
+
+
+def _patch_junit(text: str, names: list[str], reason: str) -> str | None:
+    method = names[-1]
+    lines = text.splitlines(keepends=True)
+    for i, ln in enumerate(lines):
+        if re.search(rf"\b(?:void|fun)\s+`?{re.escape(method)}`?\s*\(", ln):
+            j = i
+            while j > 0 and lines[j - 1].strip().startswith("@"):
+                j -= 1
+            indent = re.match(r"^(\s*)", ln).group(1)
+            lines.insert(j, f'{indent}@Disabled("{reason}")\n')
+            if "org.junit.jupiter.api.Disabled" not in text:
+                for k, l2 in enumerate(lines):
+                    if l2.startswith("import "):
+                        lines.insert(k, "import org.junit.jupiter.api.Disabled" + (";" if l2.rstrip().endswith(";") else "") + "\n")
+                        break
+                else:
+                    pk = next((k for k, l2 in enumerate(lines) if l2.startswith("package ")), -1)
+                    lines.insert(pk + 1, "import org.junit.jupiter.api.Disabled;\n")
+            return "".join(lines)
+    return None
+
+
+def _patch_kotest(text: str, names: list[str], reason: str) -> str | None:
+    name = names[-1]
+    m = re.search(rf'^(\s*)test\("{re.escape(name)}"\)', text, re.M)
+    if not m:
+        return None
+    start = text.rfind("\n", 0, m.start()) + 1
+    return text[:start] + f'{m.group(1)}// {reason}\n{m.group(1)}xtest("{name}")' + text[m.end():]
+
+
+PATCHERS = {".py": _patch_python, ".ts": _patch_js, ".tsx": _patch_js, ".js": _patch_js, ".jsx": _patch_js,
+            ".mjs": _patch_js, ".java": _patch_junit, ".kt": None}
+
+
+def _candidates(workdir: pathlib.Path, file_hint: str | None, names: list[str]) -> list[pathlib.Path]:
+    if file_hint and (workdir / file_hint).is_file():
+        return [workdir / file_hint]
+    needle = names[-1]
+    cls = names[0] if len(names) > 1 and names[0][:1].isupper() else None
+    out = []
+    for p in workdir.rglob("*"):
+        if not p.is_file() or p.suffix not in PATCHERS or any(x in p.parts for x in ("node_modules", ".git", "build", ".venv")):
+            continue
+        if cls and p.stem != cls:
+            continue
+        try:
+            if needle in p.read_text(encoding="utf-8"):
+                out.append(p)
+        except (OSError, UnicodeDecodeError):
+            continue
+    return out
+
+
+def propose_skip(root: pathlib.Path, qid: str, workdir: pathlib.Path) -> pathlib.Path | None:
+    """제안 diff를 logs/evidence/<slug>/quarantine-<id>.patch에 쓴다. 위치를 특정 못 하면 None."""
+    import difflib
+
+    row = next((r for r in read_quarantine(root) if r["id"] == qid), None)
+    if not row:
+        raise BootstrapError(f"격리 목록에 {qid}가 없습니다")
+    slug = row["task"].split("/")[0]
+    file_hint, names = _split_test(row["test"])
+    reason = SKIP_REASON.format(qid=qid)
+    for path in _candidates(workdir, file_hint, names):
+        text = path.read_text(encoding="utf-8")
+        if path.suffix == ".kt":
+            new = _patch_kotest(text, names, reason) or _patch_junit(text, names, reason)
+        else:
+            new = PATCHERS[path.suffix](text, names, reason)
+        if new and new != text:
+            rel = path.relative_to(workdir).as_posix()
+            diff = "".join(difflib.unified_diff(text.splitlines(keepends=True), new.splitlines(keepends=True),
+                                                fromfile=f"a/{rel}", tofile=f"b/{rel}"))
+            out = evidence_path(root, slug, "1").parent / f"quarantine-{qid}.patch"
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(diff, encoding="utf-8")
+            return out
+    return None

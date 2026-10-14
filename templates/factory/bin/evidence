@@ -7,8 +7,12 @@
   bin/evidence render <slug>                       doc/specs/<slug>/05-evidence.md + .html
   bin/evidence render <slug> --task X.Y --brief    리뷰 dispatch용 증거 요약(stdout, 작성자 서술 없음)
   bin/evidence render <slug> --pr-body             PR 본문용 요약 표(stdout)
+  bin/evidence quarantine add --unit U --test T --slug S --task X.Y --evidence PATH [--note N]
+  bin/evidence quarantine list [--open]
+  bin/evidence quarantine resolve <id> --fixed|--accepted [--note N]
+  bin/evidence quarantine propose-skip <id> [--workdir DIR]   스택별 skip 패치를 **제안 diff로만** 생성(적용하지 않음)
 
-종료 코드: 0 성공·통과 후보 · 1 실패 · 3 escalate(다음 단계는 출력의 next) · 5 flaky
+종료 코드: 0 성공·통과 후보 · 1 실패 · 3 escalate(다음 단계는 출력의 next)·skip 위치 특정 불가 · 5 flaky
            · 2 사용 오류(잘못된 slug/task, 스키마 위반, 파일 없음)
 """
 from __future__ import annotations
@@ -80,6 +84,49 @@ def cmd_check(root: pathlib.Path, evidence, a) -> int:
     return r["code"]
 
 
+def cmd_quarantine(root: pathlib.Path, evidence, a) -> int:
+    if a.qcmd == "add":
+        evidence.evidence_path(root, a.slug, a.task)  # slug·task 검증
+        qid = evidence.quarantine_add(root, unit=a.unit, test=a.test, slug=a.slug, task=a.task,
+                                      evidence_ref=a.evidence, note=a.note)
+        print(f"격리 {qid} — {a.unit}: {a.test} (doc/quarantine.md). 사람에게 (a) 수정 task (b) skip 인정 (c) 재조사 중 선택을 요청하세요")
+        run_log(root, "escalation", {"slug": a.slug, "task": a.task, "unit": a.unit, "to": "human",
+                                     "reason": "flaky", "quarantine": qid})
+    elif a.qcmd == "list":
+        rows = [r for r in evidence.read_quarantine(root) if not a.open or r["status"] == "open"]
+        for r in rows:
+            print(f"{r['id']}  {r['status']:<8} {r['unit']:<10} {r['test']}  ({r['task']})")
+        if not rows:
+            print("격리된 테스트가 없습니다")
+    elif a.qcmd == "resolve":
+        r = evidence.quarantine_resolve(root, a.id, "fixed" if a.fixed else "accepted", a.note)
+        print(f"✓ {r['id']} → {r['status']}")
+    else:
+        from factory_bootstrap import verify_runtime as vr
+        from factory_bootstrap.common import BootstrapError
+
+        row = next((r for r in evidence.read_quarantine(root) if r["id"] == a.id), None)
+        if not row:
+            raise BootstrapError(f"격리 목록에 {a.id}가 없습니다")
+        workdir = a.workdir
+        if workdir is None:
+            import yaml
+
+            cfg = yaml.safe_load((root / "factory.yaml").read_text(encoding="utf-8"))
+            unit = next((u for u in cfg["units"] if u["id"] == row["unit"]), None)
+            if unit is None:
+                raise BootstrapError(f"알 수 없는 unit: {row['unit']}")
+            workdir = vr.resolve_workdir(root, unit, row["task"].split("/")[0])[0]
+        patch = evidence.propose_skip(root, a.id, workdir.resolve())
+        if patch is None:
+            print(f"테스트 위치를 특정하지 못했습니다: {row['test']} — 수동으로 skip 위치를 찾아 사용자에게 제안하세요"
+                  f"(사유 문구: {evidence.SKIP_REASON.format(qid=a.id)})")
+            return 3
+        print(f"✓ 제안 diff: {patch.relative_to(root)} — 적용하지 않았습니다. 사용자 승인 후 "
+              f"`git -C <worktree> apply {patch}` 로 적용하고 `bin/evidence quarantine resolve {a.id} --accepted`")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="bin/evidence", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -97,6 +144,22 @@ def main(argv: list[str] | None = None) -> int:
     g = p.add_mutually_exclusive_group()
     g.add_argument("--brief", action="store_true")
     g.add_argument("--pr-body", action="store_true")
+    q = sub.add_parser("quarantine").add_subparsers(dest="qcmd", required=True)
+    p = q.add_parser("add")
+    for opt in ("--unit", "--test", "--slug", "--task", "--evidence"):
+        p.add_argument(opt, required=True)
+    p.add_argument("--note", default="")
+    p = q.add_parser("list")
+    p.add_argument("--open", action="store_true")
+    p = q.add_parser("resolve")
+    p.add_argument("id")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--fixed", action="store_true")
+    g.add_argument("--accepted", action="store_true")
+    p.add_argument("--note", default="")
+    p = q.add_parser("propose-skip")
+    p.add_argument("id")
+    p.add_argument("--workdir", type=pathlib.Path)
     p = sub.add_parser("add-judgment")
     p.add_argument("slug")
     p.add_argument("task")
@@ -121,6 +184,8 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 md, html = evidence.render(root, a.slug)
                 print(f"✓ {md.relative_to(root)} · {html.relative_to(root)}")
+        elif a.cmd == "quarantine":
+            return cmd_quarantine(root, evidence, a)
         elif a.cmd == "add-judgment":
             try:
                 j = json.loads(a.json)

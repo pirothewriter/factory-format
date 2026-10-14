@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 08:17
+**Last Updated:** 2026-10-15 08:20
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 15 |
+| ⏳ Pending | 14 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 8 |
+| ✅ Completed | 9 |
 | **Total** | **23** |
 
 ---
@@ -299,7 +299,8 @@ evidence.render_md/render/brief/pr_body + bin/evidence render [--task --brief | 
 ---
 
 ### Task 2.5: 격리 — quarantine add/list/resolve/propose-skip, doc/quarantine.md [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 08:20
 **Priority:** medium
 **Depends On:** 2.1
 
@@ -324,6 +325,9 @@ evidence.render_md/render/brief/pr_body + bin/evidence render [--task --brief | 
 
 **Files to Modify:**
 - `templates/factory/bin/evidence`, `lib/factory_bootstrap/evidence.py`, `templates/factory/doc/quarantine.md` (신규), `tests/unit/test_quarantine.py`
+
+**Completion Summary:**
+templates/factory/doc/quarantine.md(처리 절차 + 빈 상태 문장). evidence: quarantine_add(Q-YYYYMMDD-n, open 중복은 기존 id), resolve(fixed|accepted), _write_quarantine(빈 상태 문장 토글), propose_skip: pytest(@pytest.mark.skip + import 보강), vitest/jest(it|test → .skip + 주석), JUnit5(@Disabled + import), Kotest(xtest) — difflib 제안 diff를 logs/evidence/<slug>/quarantine-<id>.patch에 저장, 대상 파일 미변경, 위치 불명이면 종료 3. bin/evidence quarantine add(run-log escalation 기록)/list/resolve/propose-skip(--workdir 또는 wt). red 확인: 7건 구현 전 실패
 
 ---
 
