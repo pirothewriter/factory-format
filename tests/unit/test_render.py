@@ -57,7 +57,7 @@ def test_missing_variable_fails(tdir, tmp_path, factory_sample):
 
 def test_unit_token(tdir, tmp_path, factory_sample):
     # 목적: __unit__ 토큰이 unit마다 파일을 만들고 unit 컨텍스트를 넘김
-    tpl(tdir, "doc/units/__unit__.md.j2", "{{ unit.id }}: {{ unit.verify.test }}")
+    tpl(tdir, "doc/units/__unit__.md.j2", "{{ unit.id }}: {{ unit.verify.gate.test }}")
     render.render_tree(factory_sample, tmp_path / "s", "/tmp/f", "r1", tdir)
     assert (tmp_path / "s/doc/units/api.md").read_text() == "api: pnpm test"
 

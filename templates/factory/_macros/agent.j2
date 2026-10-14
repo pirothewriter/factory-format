@@ -41,11 +41,11 @@
 
 ## 완료 조건
 
-끝났다고 보고하기 전에 worktree에서 아래 명령을 실행하고 결과를 그대로 보고한다.
+끝났다고 보고하기 전에 `bin/verify <unit> <slug> --tier fast --task <X.Y>` 를 실행하고 출력 표를 그대로 보고한다. fast tier 명령은 다음과 같다.
 
 {% for uid in role.units %}
-{% for k, v in units_by_id[uid].verify.items() %}
-- {{ uid }} {{ k }}: `{{ v }}`
+{% for k, v in units_by_id[uid].verify.fast.items() %}
+- {{ uid }} fast.{{ k }}: `{{ v }}`
 {% endfor %}
 {% endfor %}
 

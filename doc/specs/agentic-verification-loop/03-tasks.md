@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 07:49
+**Last Updated:** 2026-10-15 07:56
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,17 +22,18 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 21 |
+| ⏳ Pending | 22 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 0 |
-| **Total** | **21** |
+| ✅ Completed | 1 |
+| **Total** | **23** |
 
 ---
 
 ## Phase 1: Foundation
 
 ### Task 1.1: factory 스키마·compose — verify 2단계, tests, run, verification [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 07:56
 **Priority:** high
 **Depends On:** none
 
@@ -59,6 +60,9 @@
 
 **Files to Modify:**
 - `schemas/factory.schema.json`, `lib/factory_bootstrap/compose.py`, `tests/fixtures/samples/factory.yaml`, `tests/unit/test_compose*.py`
+
+**Completion Summary:**
+schemas/factory.schema.json: cmdMap·verify{fast,gate}·tests·run(nullable)·verification(required). compose: tier_verify(평면·점표기·2단계 정규화, fast_test 템플릿+test_all 대체), commands_for, VERIFICATION_DEFAULTS, default_test_globs, 의미검증(fast 필수·check_first면 fast.test 필수). check.py DoD: verify_plan(fast→gate, 중복 제거, test_all 대체), budget_warnings(리포트 경고, STATUS 영향 없음). render: verify_permission_prefixes($ 변수 앞까지). CLAUDE.md·agent·verify·nightly·reports를 tier 형식으로. red 확인: test_verify_tiers.py 11건 중 10건이 구현 전 실패. 전체 243 passed
 
 ---
 

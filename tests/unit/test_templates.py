@@ -71,12 +71,15 @@ def test_settings_json_valid_without_hooks_or_deny(rendered):
 
 def test_single_word_verify_and_pr_off(tmp_path, factory_sample):
     # 목적: 한 단어 verify 명령은 접두 허용하지 않고, pr.auto_create=off면 gh pr 허용도 없음(리뷰 #1)
-    factory_sample["units"][0]["verify"] = {"test": "make", "lint": "make lint"}
+    factory_sample["units"][0]["verify"] = {"fast": {"lint": "make lint", "test": "pnpm vitest related $CHANGED_FILES --run"},
+                                            "gate": {"test": "make"}}
     factory_sample["pr"]["auto_create"] = "off"
     out = tmp_path / "f"
     render.render_tree(factory_sample, out, str(out), "r1", analyses={})
     allow = json.loads((out / ".claude/settings.json").read_text())["permissions"]["allow"]
     assert "Bash(make:*)" not in allow and "Bash(make lint:*)" in allow
+    # 런타임 변수가 든 명령은 변수 앞까지만 접두 허용(변수 자체를 허용 규칙에 넣지 않는다)
+    assert "Bash(pnpm vitest related:*)" in allow and not any("$CHANGED" in a for a in allow)
     assert not any(a.startswith("Bash(gh pr") for a in allow)
 
 

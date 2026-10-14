@@ -257,8 +257,35 @@ def run_cmd(cmd: str, cwd: str, timeout: int) -> dict:
             "tail": "\n".join(out.strip().splitlines()[-TAIL_LINES:])}
 
 
+def verify_plan(unit: dict) -> list[tuple[str, str]]:
+    """DoD용 실행 목록: fast → gate 순서, 변경 파일 없음(=test_all 대체) 기준, 같은 명령은 한 번만."""
+    from .compose import commands_for
+
+    seen, out = set(), []
+    for tier in ("fast", "gate"):
+        for name, cmd in commands_for((unit.get("verify") or {}).get(tier) or {}, changed=False):
+            if cmd not in seen:
+                seen.add(cmd)
+                out.append((f"{tier}.{name}", cmd))
+    return out
+
+
+def budget_warnings(cfg: dict, results: list[dict]) -> list[str]:
+    """fast tier 총 시간이 verification.fast_budget_sec를 넘은 unit — 경고만(DoD 실패 아님, OQ6)."""
+    budget = (cfg.get("verification") or {}).get("fast_budget_sec")
+    if not budget:
+        return []
+    out = []
+    for u in cfg["units"]:
+        total = sum(r["seconds"] for r in results if r["unit"] == u["id"] and str(r["kind"]).startswith("fast."))
+        if total > budget:
+            out.append(f"[{u['id']}] fast tier {total:.0f}초 — 예산 {budget}초 초과. "
+                       "관련 테스트만 도는 fast.test(예: `$CHANGED_FILES` 사용)로 줄이는 것을 권장합니다")
+    return out
+
+
 def run_verify(cfg: dict, yes: bool, timeout: int) -> list[dict]:
-    plan = [(u, kind, cmd) for u in cfg["units"] for kind, cmd in u["verify"].items()]
+    plan = [(u, kind, cmd) for u in cfg["units"] for kind, cmd in verify_plan(u)]
     print("  다음 verify 명령을 **원본 레포 경로에서** 실행합니다 (빌드 산출물이 생길 수 있습니다):")
     for u, kind, cmd in plan:
         print(f"    [{u['id']}] {kind}: {cmd}   ({u['path']})")
@@ -272,16 +299,19 @@ def run_verify(cfg: dict, yes: bool, timeout: int) -> list[dict]:
             r = run_cmd(hint, u["path"], timeout)
             results.append({"unit": u["id"], "kind": "install", **r})
             print(f"    {'✓' if r['code'] == 0 else '✗'} [{u['id']}] {hint}")
-        for kind, cmd in u["verify"].items():
+        for kind, cmd in verify_plan(u):
             r = run_cmd(cmd, u["path"], timeout)
             results.append({"unit": u["id"], "kind": kind, **r})
             print(f"    {'✓' if r['code'] == 0 else '✗'} [{u['id']}] {kind}: {cmd} ({r['seconds']}s)")
     return results
 
 
-def write_report(root: pathlib.Path, results: list[dict], status: str) -> pathlib.Path:
-    lines = ["# verify 리포트", "", f"- 상태: **{status}**", f"- 실행: {dt.datetime.now():%Y-%m-%d %H:%M}", "",
-             "| unit | 종류 | 명령 | 결과 | 시간 |", "|---|---|---|---|---|"]
+def write_report(root: pathlib.Path, results: list[dict], status: str,
+                 warnings: list[str] | None = None) -> pathlib.Path:
+    lines = ["# verify 리포트", "", f"- 상태: **{status}**", f"- 실행: {dt.datetime.now():%Y-%m-%d %H:%M}", ""]
+    if warnings:
+        lines += ["## ⚠ 경고", ""] + [f"- {w}" for w in warnings] + [""]
+    lines += ["| unit | 종류 | 명령 | 결과 | 시간 |", "|---|---|---|---|---|"]
     for r in results:
         res = "건너뜀" if r["code"] is None else ("✅ 통과" if r["code"] == 0 else f"❌ 실패({r['code']})")
         lines.append(f"| {r['unit']} | {r['kind']} | `{r['cmd']}` | {res} | {r['seconds']}s |")
@@ -343,7 +373,10 @@ def check_factory(root: pathlib.Path, *, verify: bool, yes: bool) -> int:
     passed = all(r["code"] == 0 for r in results if r["kind"] != "install")
     status = "ready" if passed else "incomplete"
     status_file.write_text(status + "\n", encoding="utf-8")
-    report = write_report(root, results, status)
+    warns = budget_warnings(cfg, results)
+    for w in warns:
+        print(f"  ⚠ {w}")
+    report = write_report(root, results, status, warns)
     print(f"  {'✓' if passed else '✗'} STATUS = {status} → {report.relative_to(root)}")
     return 0 if passed else 1
 

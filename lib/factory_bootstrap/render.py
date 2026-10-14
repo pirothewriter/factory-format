@@ -32,6 +32,26 @@ HISTORY_FILES = ["intake.json", "manifest.json", "units.json", "proposal.json", 
                  "decisions-console.json", "usage.jsonl", "env.json"]
 
 
+
+def verify_permission_prefixes(cfg: dict) -> list[str]:
+    """settings 허용 규칙용 verify 명령 접두사(fast·gate 모두).
+
+    `$CHANGED_FILES` 같은 런타임 변수가 들어간 명령은 변수 앞까지만 접두사로 쓴다.
+    한 단어 명령(make, pytest 등)을 접두 허용하면 하위 명령 전체가 열리므로 두 단어 이상만 넣는다.
+    """
+    out = []
+    for u in cfg["units"]:
+        for tier in ("fast", "gate"):
+            for cmd in ((u.get("verify") or {}).get(tier) or {}).values():
+                words = []
+                for w in cmd.split():
+                    if "$" in w:
+                        break
+                    words.append(w)
+                if len(words) >= 2:
+                    out.append(" ".join(words))
+    return list(dict.fromkeys(out))
+
 def model_id(alias: str, pins: dict) -> str:
     return pins.get(alias, alias)
 
@@ -59,7 +79,7 @@ def context(cfg: dict, factory_path: str, run_id: str, analyses: dict | None = N
         "enabled_loops": [k for k, v in cfg["loops"].items() if v["enabled"]],
         "analyses": analyses or {},
         # 한 단어 명령(make, pytest 등)을 접두 허용하면 하위 명령 전체가 열리므로 두 단어 이상만 허용 규칙에 넣는다
-        "verify_commands": list(dict.fromkeys(c for u in cfg["units"] for c in u["verify"].values() if len(c.split()) >= 2)),
+        "verify_commands": verify_permission_prefixes(cfg),
         "unit_repos": list(dict.fromkeys(u["repo"] for u in cfg["units"])),
         "worktree_root": cfg["execution"]["worktree_root"].replace("{factory}", factory_path),
     }

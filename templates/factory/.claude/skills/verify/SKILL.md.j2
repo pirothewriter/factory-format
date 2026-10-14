@@ -24,7 +24,7 @@ argument-hint: "<slug> <task-id>"
 해당 unit의 verify 명령을 **worktree 경로에서** 모두 실행한다.
 
 {% for u in units %}
-- {{ u.id }}: {% for k, v in u.verify.items() %}`{{ v }}`{% if not loop.last %} · {% endif %}{% endfor %}
+- {{ u.id }}: {% for k, v in u.verify.fast.items() %}`{{ v }}`{% if not loop.last %} · {% endif %}{% endfor %}
 
 {% endfor %}
 

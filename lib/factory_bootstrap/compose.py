@@ -23,6 +23,32 @@ COMMON_GATES = [
     ("history-rewrite", "히스토리 파괴", "force push, reset --hard, clean -fd, 광범위 rm -rf"),
 ]
 VERIFY_KINDS = ("build", "test", "lint", "typecheck")
+TIERS = ("fast", "gate")
+# 평면 4키 → 2단계 매핑(사양 agentic-verification-loop §2.1). fast는 싼 것부터 실행한다
+FAST_FROM_FLAT = ("lint", "typecheck", "test")
+GATE_FROM_FLAT = ("build", "test", "e2e")
+TIER_ORDER = ("lint", "typecheck", "build", "test", "test_all", "e2e", "differential")
+FALLBACK_KEY = "test_all"  # $CHANGED_FILES가 비었을 때 fast.test 대신 쓰는 대체 명령(별도 실행하지 않음)
+CMD_NAME = re.compile(r"^[a-z][a-z0-9_-]*$")
+VERIFICATION_DEFAULTS = {
+    "check_first": "required",      # D3
+    "red_check": True,              # D4
+    "flaky": {"reruns": 1, "action": "quarantine"},  # D5
+    "fast_budget_sec": 60,          # D12
+    "fast_budget_alert_after": 2,   # OQ6
+    "output": {"max_lines_per_failure": 40, "max_bytes_per_command": 4096},
+    "evidence_doc": True,           # D7
+    "lessons": "required",          # D11
+    "differential": "auto",         # D10
+    "property": "suggest",          # D9
+}
+TEST_GLOBS = {
+    "typescript": ["**/*.test.*", "**/*.spec.*", "**/__tests__/**"],
+    "javascript": ["**/*.test.*", "**/*.spec.*", "**/__tests__/**"],
+    "python": ["tests/**", "**/test_*.py", "**/*_test.py"],
+    "java": ["src/test/**"], "kotlin": ["src/test/**"], "jvm": ["src/test/**"],
+}
+DEFAULT_TEST_GLOBS = ["**/test/**", "**/tests/**", "**/*test*.*", "**/*spec*.*"]
 # 판단 전용 모델(Jev)이 약한 질문은 LLM으로 보낸다 — tests/judge 회귀 실측(2026-10-13):
 # review-needed(다단계 정책 판단) Jev 45% vs Haiku 100%
 JUDGE_ROUTES = {"review-needed": {"provider": "claude", "model": "haiku",
@@ -37,13 +63,17 @@ HEADER = """# factory.yaml — 이 팩토리의 단일 출처(single source of t
 
 
 def parse_verify_text(text: str) -> dict:
-    """'test: pnpm test; lint: pnpm lint' → dict. kind 없는 단일 명령은 test로 본다."""
+    """'test: pnpm test; lint: pnpm lint; gate.e2e: pw' → dict. kind 없는 단일 명령은 test로 본다.
+
+    점 표기(`fast.<name>`/`gate.<name>`)는 그 tier에 그대로 들어간다(tier_verify).
+    """
     out: dict[str, str] = {}
     for part in re.split(r"[;\n]", text or ""):
         part = part.strip()
         if not part:
             continue
-        m = re.match(r"^(build|test|lint|typecheck)\s*[:=]\s*(.+)$", part, re.I)
+        m = (re.match(r"^((?:fast|gate)\.[a-z][a-z0-9_-]*)\s*[:=]\s*(.+)$", part, re.I)
+             or re.match(r"^(build|test|lint|typecheck|e2e)\s*[:=]\s*(.+)$", part, re.I))
         if m:
             out[m.group(1).lower()] = m.group(2).strip()
         else:
@@ -53,6 +83,59 @@ def parse_verify_text(text: str) -> dict:
 
 def clean_verify(v: dict) -> dict:
     return {k: str(v[k]).strip() for k in VERIFY_KINDS if isinstance(v.get(k), str) and v[k].strip()}
+
+
+def _ordered(m: dict) -> dict:
+    rank = {k: i for i, k in enumerate(TIER_ORDER)}
+    return dict(sorted(m.items(), key=lambda kv: rank.get(kv[0], len(rank))))
+
+
+def tier_verify(v: dict, fast_test: str | None = None) -> dict:
+    """verify 입력(평면 4키·점 표기·이미 2단계)을 {fast, gate}로 정규화한다.
+
+    fast_test: 관련 테스트만 도는 명령 템플릿(detectors 제안). 있으면 fast.test로 쓰고 전체 test는 test_all로 보존.
+    """
+    v = v or {}
+    if isinstance(v.get("fast"), dict) or isinstance(v.get("gate"), dict):
+        return {t: _ordered({k: c.strip() for k, c in (v.get(t) or {}).items() if isinstance(c, str) and c.strip()})
+                for t in TIERS}
+    flat = {k: c.strip() for k, c in v.items() if isinstance(c, str) and c.strip()}
+    tiers: dict[str, dict] = {"fast": {}, "gate": {}}
+    for k, c in flat.items():
+        t, _, name = k.partition(".")
+        if name and t in tiers:
+            tiers[t][name] = c
+    plain = {k: c for k, c in flat.items() if "." not in k}
+    explicit_fast_test = "test" in tiers["fast"]
+    for k in FAST_FROM_FLAT:
+        if k in plain:
+            tiers["fast"].setdefault(k, plain[k])
+    for k in GATE_FROM_FLAT:
+        if k in plain:
+            tiers["gate"].setdefault(k, plain[k])
+    if fast_test and "test" in plain and not explicit_fast_test:
+        tiers["fast"]["test"] = fast_test
+        tiers["fast"].setdefault(FALLBACK_KEY, plain["test"])
+    return {t: _ordered(m) for t, m in tiers.items()}
+
+
+def commands_for(tier: dict, changed: bool) -> list[tuple[str, str]]:
+    """tier 맵 → 실행할 (이름, 명령) 목록. test_all은 대체용이라 따로 실행하지 않는다.
+
+    changed=False(변경 파일 없음)이면 $CHANGED_* 를 쓰는 명령을 test_all로 바꾼다(없으면 그대로 — 빈 변수로 확장).
+    """
+    out = []
+    for name, cmd in tier.items():
+        if name == FALLBACK_KEY:
+            continue
+        if not changed and "$CHANGED_" in cmd and tier.get(FALLBACK_KEY):
+            cmd = tier[FALLBACK_KEY]
+        out.append((name, cmd))
+    return out
+
+
+def default_test_globs(lang: str | None) -> list[str]:
+    return list(TEST_GLOBS.get((lang or "").lower(), DEFAULT_TEST_GLOBS))
 
 
 def is_claude_model(model: str, pins: dict) -> bool:
@@ -79,9 +162,14 @@ def validate_semantics(cfg: dict) -> list[str]:
     ids = [u["id"] for u in cfg["units"]]
     if len(ids) != len(set(ids)):
         errors.append(f"units id 중복: {ids}")
+    check_first = (cfg.get("verification") or {}).get("check_first", "required")
     for u in cfg["units"]:
-        if not clean_verify(u.get("verify") or {}):
-            errors.append(f"units.{u['id']}.verify: 명령이 최소 1개 필요합니다 (DoD 요건)")
+        fast = ((u.get("verify") or {}).get("fast") or {})
+        if not commands_for(fast, changed=True):
+            errors.append(f"units.{u['id']}.verify.fast: 명령이 최소 1개 필요합니다 (DoD 요건)")
+        elif check_first == "required" and "test" not in fast:
+            errors.append(f"units.{u['id']}.verify.fast.test: check를 실행할 테스트 명령이 없습니다 "
+                          "(verification.check_first=required)")
     roster = cfg.get("roster", [])
     roles = [r["role"] for r in roster]
     if len(roles) != len(set(roles)):
@@ -140,13 +228,23 @@ def compose(intake: dict, proposal: dict, final: dict, env: dict, units: list[di
             raise BootstrapError(f"알 수 없는 unit: {uid}")
         u, a = by_id[uid], analyses.get(uid, {})
         v = _value(dec, f"verify.{uid}")
-        verify = clean_verify(v if isinstance(v, dict) else {})
-        custom = _custom(dec, f"verify.{uid}") or (v if isinstance(v, str) else "")
-        verify.update(clean_verify(parse_verify_text(custom)))
+        if isinstance(v, dict) and any(t in v for t in TIERS):
+            flat = dict(v)
+        else:
+            flat = clean_verify(v if isinstance(v, dict) else {})
+            custom = _custom(dec, f"verify.{uid}") or (v if isinstance(v, str) else "")
+            flat.update(parse_verify_text(custom))
         st = u["stacks"][0] if u["stacks"] else {"lang": "unknown", "pm": None}
+        hints = st.get("tests") or {}
+        lang = (a.get("stack") or {}).get("lang") or st["lang"]
+        tests = {"globs": hints.get("globs") or default_test_globs(lang)}
+        for k in ("junit", "property_tool", "e2e_tool"):
+            if hints.get(k):
+                tests[k] = hints[k]
         entry = {"id": uid, "path": u["path"], "repo": u["repo"],
-                 "stack": {"lang": (a.get("stack") or {}).get("lang") or st["lang"], "pm": st.get("pm")},
-                 "verify": verify,
+                 "stack": {"lang": lang, "pm": st.get("pm")},
+                 "verify": tier_verify(flat, fast_test=hints.get("fast_test")),
+                 "tests": tests, "run": None,
                  "risk_paths": [r["glob"] for r in a.get("risk_paths", []) if r.get("glob")]}
         if (a.get("structure") or {}).get("source_glob"):
             entry["source_glob"] = a["structure"]["source_glob"]
@@ -205,6 +303,7 @@ def compose(intake: dict, proposal: dict, final: dict, env: dict, units: list[di
         },
         "judge": {"accept_threshold": 0.8, "escalation": {"l3_after_failures": 2, "human_after_failures": 3},
                   "routes": dict(JUDGE_ROUTES) if judge["provider"] != "claude" else {}},
+        "verification": copy.deepcopy(VERIFICATION_DEFAULTS),
         "loops": loops,
         "dark_policy": {"promote_to_lit_if": {"touches_risk_paths": True, "judge_unclear": True, "diff_lines_over": 400}},
         "execution": {"unit": "subagent", "parallel_max": None, "worktree_root": "{factory}/.worktrees"},

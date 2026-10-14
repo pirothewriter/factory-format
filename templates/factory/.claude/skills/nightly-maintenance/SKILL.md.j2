@@ -16,7 +16,7 @@ Osmani의 권고대로 "린트 경고 하나를 고치고 작은 PR 하나"처�
 
 1. 대상 unit을 고른다(인자 또는 가장 오래 손대지 않은 unit). risk_paths는 대상에서 제외한다
 2. `bin/wt create <unit> maint-<YYYYMMDD>` 로 worktree를 만든다
-3. 그 unit의 lint 명령(`factory.yaml` units[].verify.lint)이 있으면 실행해 경고·오류 하나를 고른다. lint가 없으면 TODO/FIXME 중 테스트로 확인 가능한 것 하나를 고른다
+3. 그 unit의 lint 명령(`factory.yaml` units[].verify.fast.lint)이 있으면 실행해 경고·오류 하나를 고른다. lint가 없으면 TODO/FIXME 중 테스트로 확인 가능한 것 하나를 고른다
 4. 담당 engineer에게 dispatch한다(그 한 건만 고치고 다른 것은 보고만)
 5. `/verify` 를 거친다(L0 → L1 → …). 실패하면 worktree를 정리하지 말고 멈춰서 보고한다
 6. 통과하면 `/pr` 절차로 draft PR 하나를 연다(제목 접두 `chore(maint):`)

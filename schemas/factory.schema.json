@@ -19,7 +19,8 @@
     "harness",
     "mcp",
     "logging",
-    "artifacts"
+    "artifacts",
+    "verification"
   ],
   "properties": {
     "version": {
@@ -172,6 +173,104 @@
               }
             }
           }
+        }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "check_first",
+        "red_check",
+        "flaky",
+        "fast_budget_sec",
+        "fast_budget_alert_after",
+        "output",
+        "evidence_doc",
+        "lessons",
+        "differential",
+        "property"
+      ],
+      "properties": {
+        "check_first": {
+          "enum": [
+            "required",
+            "risk_only",
+            "advisory"
+          ]
+        },
+        "red_check": {
+          "type": "boolean"
+        },
+        "flaky": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reruns",
+            "action"
+          ],
+          "properties": {
+            "reruns": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 5
+            },
+            "action": {
+              "enum": [
+                "quarantine",
+                "block",
+                "record"
+              ]
+            }
+          }
+        },
+        "fast_budget_sec": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "fast_budget_alert_after": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max_lines_per_failure": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_bytes_per_command": {
+              "type": "integer",
+              "minimum": 256
+            }
+          }
+        },
+        "evidence_doc": {
+          "type": "boolean"
+        },
+        "lessons": {
+          "enum": [
+            "required",
+            "optional"
+          ]
+        },
+        "differential": {
+          "enum": [
+            "auto",
+            "template",
+            "off"
+          ]
+        },
+        "property": {
+          "enum": [
+            "suggest",
+            "required_risk",
+            "off"
+          ]
         }
       }
     },
@@ -514,18 +613,16 @@
         "verify": {
           "type": "object",
           "additionalProperties": false,
+          "required": [
+            "fast",
+            "gate"
+          ],
           "properties": {
-            "build": {
-              "type": "string"
+            "fast": {
+              "$ref": "#/$defs/cmdMap"
             },
-            "test": {
-              "type": "string"
-            },
-            "lint": {
-              "type": "string"
-            },
-            "typecheck": {
-              "type": "string"
+            "gate": {
+              "$ref": "#/$defs/cmdMap"
             }
           }
         },
@@ -534,6 +631,74 @@
           "items": {
             "type": "string"
           }
+        },
+        "tests": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "globs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "junit": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "property_tool": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "e2e_tool": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "run": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "start",
+                "health"
+              ],
+              "properties": {
+                "start": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "health": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "stop": {
+                  "type": "string"
+                },
+                "env": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "ready_timeout_s": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          ]
         }
       }
     },
@@ -623,6 +788,16 @@
             }
           }
         }
+      }
+    },
+    "cmdMap": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_-]*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
       }
     }
   }

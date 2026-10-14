@@ -57,7 +57,7 @@ def overview_md(cfg: dict, proposal: dict | None = None) -> str:
              f"**위험 등급:** {p['risk_level']} · **하네스:** Claude" + (" + Codex" if cfg["harness"]["codex"] else ""), "",
              "## 경계 단위", "", "| unit | 경로 | 스택 | verify | risk_paths |", "|---|---|---|---|---|"]
     for u in cfg["units"]:
-        v = "<br>".join(f"{k}: `{c}`" for k, c in u["verify"].items())
+        v = "<br>".join(f"{t}.{k}: `{c}`" for t in ("fast", "gate") for k, c in (u["verify"].get(t) or {}).items())
         rp = ", ".join(f"`{x}`" for x in u.get("risk_paths", [])) or "-"
         lines.append(f"| {u['id']} | `{u['path']}` | {u['stack']['lang']} ({u['stack'].get('pm') or '-'}) | {v} | {rp} |")
     lines += ["", "## 역할과 모델", "", "| 역할 | 종류 | 담당 | 모델 / effort |", "|---|---|---|---|",

@@ -20,7 +20,7 @@ def factory(tmp_path, factory_sample):
     (repo / "node_modules").mkdir()  # 설치 제안이 나오지 않게
     for u in factory_sample["units"]:
         u["path"] = u["repo"] = str(repo)
-        u["verify"] = {"test": "true", "lint": "echo lint-ok"}
+        u["verify"] = {"fast": {"lint": "echo lint-ok", "test": "true"}, "gate": {"build": "echo build-ok", "test": "true"}}
     factory_sample["units"] = factory_sample["units"][:1]
     for r in factory_sample["roster"]:
         r["units"] = ["api"]
@@ -92,7 +92,7 @@ def test_missing_loop_skill_is_error(factory):
 def test_verify_failure_marks_incomplete(factory):
     # 목적: verify 실패 시 STATUS=incomplete, 종료 코드 1, 실패 출력이 리포트에 남음
     cfg = yaml.safe_load((factory / "factory.yaml").read_text())
-    cfg["units"][0]["verify"]["test"] = "echo boom-output && exit 3"
+    cfg["units"][0]["verify"]["fast"]["test"] = "echo boom-output && exit 3"
     (factory / "factory.yaml").write_text(yaml.safe_dump(cfg, allow_unicode=True))
     assert check.check_factory(factory, verify=True, yes=True) == 1
     assert (factory / "doc/bootstrap/STATUS").read_text().strip() == "incomplete"
@@ -130,3 +130,19 @@ def test_llm_text_with_braces_is_not_placeholder(tmp_path, factory_sample):
     assert check.find_placeholders(root) == []
     (root / "doc/leftover.md").write_text("치환 안 된 {{ project.slug }} 와 __BE_REPO__")
     assert len(check.find_placeholders(root)) == 1
+
+
+def test_dod_runs_fast_then_gate_once_and_warns_budget(factory):
+    # 목적: DoD는 fast → gate 순서로 실행하되 같은 명령은 한 번만, fast 예산 초과는 경고만(STATUS는 ready)
+    cfg = yaml.safe_load((factory / "factory.yaml").read_text())
+    cfg["units"][0]["verify"]["fast"]["test"] = "sleep 1.2 && echo slow"
+    cfg["verification"]["fast_budget_sec"] = 1
+    (factory / "factory.yaml").write_text(yaml.safe_dump(cfg, allow_unicode=True))
+    assert [k for k, _ in check.verify_plan(cfg["units"][0])] == ["fast.lint", "fast.test", "gate.build", "gate.test"]
+    cfg["units"][0]["verify"]["gate"]["test"] = "sleep 1.2 && echo slow"  # fast.test와 같은 명령 → 한 번만
+    assert [k for k, _ in check.verify_plan(cfg["units"][0])] == ["fast.lint", "fast.test", "gate.build"]
+    (factory / "factory.yaml").write_text(yaml.safe_dump(cfg, allow_unicode=True))
+    assert check.check_factory(factory, verify=True, yes=True) == 0
+    rep = (factory / "doc/bootstrap/verify-report.md").read_text()
+    assert "예산 1초 초과" in rep
+    assert (factory / "doc/bootstrap/STATUS").read_text().strip() == "ready"

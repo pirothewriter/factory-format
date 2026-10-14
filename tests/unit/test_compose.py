@@ -47,7 +47,7 @@ def test_composed_config_is_valid(ctx):
     validate(cfg, "factory")
     assert compose.validate_semantics(cfg) == []
     assert [u["id"] for u in cfg["units"]] == ["api", "web"]
-    assert cfg["units"][0]["verify"] == {"test": "pnpm test"} and cfg["units"][0]["risk_paths"] == ["src/auth/**"]
+    assert cfg["units"][0]["verify"] == {"fast": {"test": "pnpm test"}, "gate": {"test": "pnpm test"}} and cfg["units"][0]["risk_paths"] == ["src/auth/**"]
     assert cfg["models"]["wrappers"]["judge"] == {"provider": "openrouter", "model": "typesafe/jev-latest",
                                                    "fallback": {"provider": "claude", "model": "haiku"}}
     assert cfg["models"]["roles"]["senior-reviewer"]["model"] == "opus"
@@ -63,7 +63,8 @@ def test_custom_model_id_and_verify_text(ctx):
         "verify.web": {"value": {"test": "pnpm test", "lint": ""}, "custom": "typecheck: pnpm tsc; lint: pnpm lint"},
     })
     assert cfg["models"]["roles"]["api-engineer"]["model"] == "claude-sonnet-5"
-    assert cfg["units"][1]["verify"] == {"test": "pnpm test", "typecheck": "pnpm tsc", "lint": "pnpm lint"}
+    assert cfg["units"][1]["verify"] == {"fast": {"lint": "pnpm lint", "typecheck": "pnpm tsc", "test": "pnpm test"},
+                                         "gate": {"test": "pnpm test"}}
 
 
 def test_non_claude_role_model_rejected(ctx):
@@ -93,7 +94,7 @@ def test_plan_dark_warns_and_forces_lit(ctx):
 def test_unit_without_verify_rejected(ctx):
     # 목적: verify가 하나도 없는 unit은 DoD를 만족할 수 없으므로 compose 단계에서 거부
     cfg = run_compose(ctx)
-    cfg["units"][0]["verify"] = {}
+    cfg["units"][0]["verify"] = {"fast": {}, "gate": {}}
     with pytest.raises(BootstrapError, match="최소 1개"):
         compose.validate_semantics(cfg)
 
@@ -151,6 +152,6 @@ def test_failed_analysis_manual_verify_flows_to_factory_yaml():
     final = decide.fill_defaults(data, {"runId": RUN, "decided_at": "x", "decisions": dec}, defaults)
     intake = {"name": "S", "slug": "s", "purpose": "p", "targets": [], "factory_path": "/tmp/f"}
     cfg = compose.compose(intake, proposal, final, {"tools": {}}, [u], {"svc": failed})
-    assert cfg["units"][0]["verify"] == {"test": "make check", "lint": "make lint"}
+    assert cfg["units"][0]["verify"] == {"fast": {"lint": "make lint", "test": "make check"}, "gate": {"test": "make check"}}
     assert "source_glob" not in cfg["units"][0]  # 분석 실패 — 비워 둠
     assert compose.validate_semantics(cfg) == []

@@ -23,7 +23,7 @@
 | unit | 경로 | 스택 | verify |
 |---|---|---|---|
 {% for u in units %}
-| {{ u.id }} | `{{ u.path }}` | {{ u.stack.lang }}{% if u.stack.pm %} ({{ u.stack.pm }}){% endif %} | {% for k, v in u.verify.items() %}{{ k }}: `{{ v }}`{% if not loop.last %}<br>{% endif %}{% endfor %} |
+| {{ u.id }} | `{{ u.path }}` | {{ u.stack.lang }}{% if u.stack.pm %} ({{ u.stack.pm }}){% endif %} | {% for t in ["fast", "gate"] %}{% for k, v in u.verify[t].items() %}{{ t }}.{{ k }}: `{{ v }}`<br>{% endfor %}{% endfor %} |
 {% endfor %}
 
 대상 레포는 **직접 수정하지 않습니다.** 구현은 항상 `bin/wt create <unit> <slug>` 로 만든 worktree(`{{ worktree_root }}`)에서 합니다.

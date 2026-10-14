@@ -12,14 +12,22 @@ units:
     repo: /abs/path/acme-api
     stack: { lang: typescript, pm: pnpm }
     source_glob: "src/**/*.ts"
-    verify: { build: "pnpm build", test: "pnpm test", lint: "pnpm lint", typecheck: "pnpm tsc --noEmit" }
+    verify:
+      fast: { lint: "pnpm lint", typecheck: "pnpm tsc --noEmit", test: "pnpm vitest related $CHANGED_FILES --run", test_all: "pnpm test" }
+      gate: { build: "pnpm build", test: "pnpm test" }
+    tests: { globs: ["**/*.test.ts", "**/*.spec.ts", "**/__tests__/**"], property_tool: fast-check }
+    run: null
     risk_paths: ["src/payments/**", "src/auth/**", "migrations/**"]
   - id: web
     path: /abs/path/acme-web
     repo: /abs/path/acme-web
     stack: { lang: typescript, pm: pnpm }
     source_glob: "src/**/*.tsx"
-    verify: { test: "pnpm test", typecheck: "pnpm typecheck" }
+    verify:
+      fast: { typecheck: "pnpm typecheck", test: "pnpm test" }
+      gate: { test: "pnpm test" }
+    tests: { globs: ["**/*.test.tsx", "**/*.spec.tsx"] }
+    run: null
     risk_paths: []
 providers:
   claude:     { kind: claude-code }
@@ -49,6 +57,17 @@ models:
 judge:
   accept_threshold: 0.8
   escalation: { l3_after_failures: 2, human_after_failures: 3 }
+verification:
+  check_first: required
+  red_check: true
+  flaky: { reruns: 1, action: quarantine }
+  fast_budget_sec: 60
+  fast_budget_alert_after: 2
+  output: { max_lines_per_failure: 40, max_bytes_per_command: 4096 }
+  evidence_doc: true
+  lessons: required
+  differential: auto
+  property: suggest
 loops:
   intake:    { enabled: true,  mode: dark }
   plan:      { enabled: true,  mode: lit }
