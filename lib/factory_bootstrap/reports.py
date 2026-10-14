@@ -125,7 +125,7 @@ def max_concurrent_dispatch(events: list[dict], window_s: int = 60) -> int:
     return best
 
 
-def run_summary_md(events: list[dict], slug: str | None, cfg: dict | None = None) -> str:
+def run_summary_md(events: list[dict], slug: str | None, cfg: dict | None = None, root=None) -> str:
     # judge 이벤트에는 slug가 없으므로(bin/judge는 slug를 모른다) slug 필터에서도 포함한다
     ev = [e for e in events if not slug or e.get("slug") == slug or (e.get("event") == "judge" and not e.get("slug"))]
     title = f"런 요약 — {slug}" if slug else "런 요약"
@@ -171,4 +171,8 @@ def run_summary_md(events: list[dict], slug: str | None, cfg: dict | None = None
     prs = [e for e in ev if e.get("event") == "pr"]
     lines += ["", "## PR", ""]
     lines += [f"- [{e.get('unit', '-')}] {e.get('url')}" for e in prs] or ["- 없음"]
+    if root is not None:
+        from . import evidence
+
+        lines += ["", evidence.health_md(evidence.health(root, (cfg or {}).get("verification") or {}, slug)).rstrip()]
     return "\n".join(lines) + "\n"

@@ -691,3 +691,107 @@ def differential_record(root: pathlib.Path, slug: str, unit: str, report: dict) 
     data["differential"] = summary_
     save(path, data)
     return {**summary_, "unapproved_items": unapproved}
+
+
+# ------------------------------------------------------------------ 루프 건강도 (사양 §11)
+
+HEALTH_THRESHOLDS = {"red_check_fail_rate": 0.2, "redispatch_avg": 1.5, "human_ratio": 0.1, "na_ratio": 0.3}
+
+
+def _pct(xs: list[float], q: float) -> float | None:
+    if not xs:
+        return None
+    s = sorted(xs)
+    if q == 50:
+        n = len(s)
+        return s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
+    import math
+
+    return s[min(len(s) - 1, max(0, math.ceil(q / 100 * len(s)) - 1))]
+
+
+def health(root: pathlib.Path, vcfg: dict, slug: str | None = None, since_days: float | None = None) -> dict:
+    base = root / EVIDENCE_DIR
+    cutoff = None
+    if since_days:
+        cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=since_days)).isoformat(timespec="seconds")
+    tasks, units = [], {}
+    for p in sorted(base.glob("*/*.json")) if base.is_dir() else []:
+        if slug and p.parent.name != slug:
+            continue
+        data = load(p)
+        if not data or re.search(r"-(fast|gate)$", data.get("task", "")):
+            continue
+        data["attempts"] = [a for a in data.get("attempts") or [] if not cutoff or str(a.get("at", "")) >= cutoff]
+        tasks.append(data)
+    rc_total = rc_fail = 0
+    redispatch, levels, na = [], {}, 0
+    for t in tasks:
+        greens = [a for a in t["attempts"] if a.get("tier") == "fast" and a.get("expect", "green") == "green"]
+        u = units.setdefault(t.get("unit") or "-", [])
+        u += [a["duration_s"] for a in greens if isinstance(a.get("duration_s"), (int, float))]
+        for a in greens:
+            r = (a.get("red_check") or {}).get("result")
+            if r and r != "exempt":
+                rc_total += 1
+                rc_fail += r in ("non-discriminating", "no-tests")
+        redispatch.append(max(0, len(greens) - 1))
+        js = sorted(t.get("judgments") or [], key=lambda j: LEVEL_RANK.get(j["level"], -1))
+        if js:
+            top = js[-1]["level"]
+            levels[top] = levels.get(top, 0) + 1
+        na += t["check"]["kind"] == "n/a"
+    budget = vcfg.get("fast_budget_sec")
+    try:
+        streak = json.loads((base / "_budget.json").read_text(encoding="utf-8")) if (base / "_budget.json").is_file() else {}
+    except json.JSONDecodeError:
+        streak = {}
+    out = {"tasks": len(tasks),
+           "units": {k: {"fast_p50": _pct(v, 50), "fast_p95": _pct(v, 95), "runs": len(v)} for k, v in units.items()},
+           "flaky_open": sum(1 for r in read_quarantine(root) if r["status"] == "open"),
+           "red_check_fail_rate": (rc_fail / rc_total) if rc_total else None,
+           "redispatch_avg": (sum(redispatch) / len(redispatch)) if redispatch else None,
+           "levels": levels, "na_ratio": (na / len(tasks)) if tasks else None,
+           "budget_streak": {k: v for k, v in streak.items() if v}, "warnings": [], "suggestions": []}
+    w, sug = out["warnings"], out["suggestions"]
+    for uid, m in out["units"].items():
+        if budget and m["fast_p95"] is not None and m["fast_p95"] > budget:
+            w.append(f"[{uid}] fast p95 {m['fast_p95']:.0f}초 — 예산 {budget}초 초과")
+            sug.append(f"[{uid}] fast.test를 변경 파일 관련 테스트만 돌도록 바꾸는 task(`$CHANGED_FILES`, 러너의 related/관련 테스트 옵션)")
+    alert = vcfg.get("fast_budget_alert_after") or 2
+    for uid, n in out["budget_streak"].items():
+        if n >= alert:
+            w.append(f"[{uid}] fast 예산 {n}회 연속 초과")
+    if out["flaky_open"]:
+        w.append(f"flaky open {out['flaky_open']}건 — doc/quarantine.md")
+        sug.append("격리된 flaky의 비결정성 원인(시계·난수·순서·네트워크) 수정 task")
+    T = HEALTH_THRESHOLDS
+    if out["red_check_fail_rate"] is not None and out["red_check_fail_rate"] > T["red_check_fail_rate"]:
+        w.append(f"red-check 실패율 {out['red_check_fail_rate']:.0%} — 구현을 구별하지 못하는 테스트가 많습니다")
+        sug.append("decompose의 Check 품질 점검: 기준마다 경계값·오류 경로를 검사하는 check")
+    if out["redispatch_avg"] is not None and out["redispatch_avg"] > T["redispatch_avg"]:
+        w.append(f"task당 재dispatch 평균 {out['redispatch_avg']:.1f}회")
+        sug.append("반복 실패 task의 공통 원인을 교훈 고정(feedback-resolve 7b)으로 남기기")
+    human = levels.get("human", 0)
+    if tasks and human / len(tasks) > T["human_ratio"]:
+        w.append(f"사람까지 간 판정 {human / len(tasks):.0%}")
+    if out["na_ratio"] is not None and out["na_ratio"] > T["na_ratio"]:
+        w.append(f"Check n/a 비율 {out['na_ratio']:.0%} — 실행 가능한 check가 없는 task가 많습니다")
+    return out
+
+
+def health_md(h: dict) -> str:
+    lines = ["## 루프 건강도", ""]
+    if not h["tasks"]:
+        return "\n".join(lines + ["데이터 없음 — 아직 증거가 쌓이지 않았습니다(`logs/evidence/`)."]) + "\n"
+    f = lambda x, fmt="{:.1f}": "-" if x is None else fmt.format(x)  # noqa: E731
+    lines += ["| unit | fast p50 | fast p95 | 실행 수 |", "|---|---|---|---|"]
+    lines += [f"| {u} | {f(m['fast_p50'])}s | {f(m['fast_p95'])}s | {m['runs']} |" for u, m in h["units"].items()]
+    lines += ["", f"- task {h['tasks']}개 · red-check 실패율 {f(h['red_check_fail_rate'], '{:.0%}')} · "
+              f"재dispatch 평균 {f(h['redispatch_avg'])} · Check n/a 비율 {f(h['na_ratio'], '{:.0%}')} · flaky open {h['flaky_open']}",
+              "- 판정 단계(task별 최고 단계): " + (" · ".join(f"{k} {v}" for k, v in sorted(h["levels"].items(), key=lambda kv: LEVEL_RANK.get(kv[0], 9))) or "-")]
+    if h["warnings"]:
+        lines += ["", "**경고**", ""] + [f"- ⚠ {x}" for x in h["warnings"]]
+    if h["suggestions"]:
+        lines += ["", "**개선 task 제안**", ""] + [f"- {x}" for x in h["suggestions"]]
+    return "\n".join(lines) + "\n"

@@ -14,6 +14,7 @@ Osmani의 권고대로 "린트 경고 하나를 고치고 작은 PR 하나"처�
 
 ## 절차
 
+0. `bin/evidence health --since 7` 을 먼저 본다. **경고가 있으면 그 개선 task 제안 하나를 이번 한 건으로 고른다**(테스트 인프라는 제품이다 — 느린 fast tier·flaky·구별 못 하는 테스트가 모든 loop의 품질을 깎는다). 경고가 없으면 1로
 1. 대상 unit을 고른다(인자 또는 가장 오래 손대지 않은 unit). risk_paths는 대상에서 제외한다
 2. `bin/wt create <unit> maint-<YYYYMMDD>` 로 worktree를 만든다
 3. 그 unit의 lint 명령(`factory.yaml` units[].verify.fast.lint)이 있으면 실행해 경고·오류 하나를 고른다. lint가 없으면 TODO/FIXME 중 테스트로 확인 가능한 것 하나를 고른다

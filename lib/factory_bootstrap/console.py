@@ -119,14 +119,14 @@ def main(argv: list[str]) -> int:
     if a.runs:
         from . import reports
 
-        cfg = None
+        cfg, root = None, None
         for cand in (pathlib.Path.cwd() / "factory.yaml", pathlib.Path(__file__).resolve().parents[3] / "factory.yaml"):
             if cand.exists():
                 from .common import read_yaml
 
-                cfg = read_yaml(cand)
+                cfg, root = read_yaml(cand), cand.parent
                 break
-        body = reports.run_summary_md(reports.load_runs(a.runs), a.slug, cfg)
+        body = reports.run_summary_md(reports.load_runs(a.runs), a.slug, cfg, root=root)
         md_out = a.out.with_suffix(".md")
         md_out.parent.mkdir(parents=True, exist_ok=True)
         md_out.write_text(body, encoding="utf-8")

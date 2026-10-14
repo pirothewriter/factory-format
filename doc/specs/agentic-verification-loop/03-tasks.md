@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 08:49
+**Last Updated:** 2026-10-15 08:53
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 6 |
+| ⏳ Pending | 5 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 17 |
+| ✅ Completed | 18 |
 | **Total** | **23** |
 
 ---
@@ -539,7 +539,8 @@ feedback-resolve를 SKILL.md.j2로 전환해 Step 7b '교훈 고정' 추가: 트
 ---
 
 ### Task 3.4: 루프 건강도 — bin/evidence health·런 요약 절 [P2]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 08:53
 **Priority:** medium
 **Depends On:** 2.3, 2.5
 
@@ -563,6 +564,9 @@ feedback-resolve를 SKILL.md.j2로 전환해 Step 7b '교훈 고정' 추가: 트
 
 **Files to Modify:**
 - `templates/factory/bin/evidence`, `lib/factory_bootstrap/{evidence,reports}.py`, `templates/factory/bin/console`, `templates/factory/.claude/skills/nightly-maintenance/…`, `tests/unit/test_health.py`
+
+**Completion Summary:**
+evidence.health(): unit별 fast p50·p95(green 시도), flaky open, red-check 실패율(시도 단위·exempt 제외), task당 재dispatch(green 시도-1) 평균, task별 최고 판정 단계 분포, n/a 비율, 예산 연속 초과 상태, --since 필터. 경고 기준(사양 §11)과 개선 task 제안. health_md(데이터 없음 처리). bin/evidence health [--slug --since --json]. 런 요약(bin/console --runs)에 '루프 건강도' 절(팩토리 루트를 알 때). nightly-maintenance 0단계: health 경고가 있으면 그 개선 task를 이번 한 건으로. red 확인: 5건 구현 전 실패
 
 ---
 
