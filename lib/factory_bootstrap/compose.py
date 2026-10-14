@@ -49,10 +49,16 @@ TEST_GLOBS = {
     "java": ["src/test/**"], "kotlin": ["src/test/**"], "jvm": ["src/test/**"],
 }
 DEFAULT_TEST_GLOBS = ["**/test/**", "**/tests/**", "**/*test*.*", "**/*spec*.*"]
-# 판단 전용 모델(Jev)이 약한 질문은 LLM으로 보낸다 — tests/judge 회귀 실측(2026-10-13):
-# review-needed(다단계 정책 판단) Jev 45% vs Haiku 100%
+# 판단 전용 모델(Jev)이 약한 질문은 LLM으로 보낸다 — tests/judge 회귀 실측:
+# review-needed(다단계 정책 판단) Jev 45% vs Haiku 100% (2026-10-13)
+# criteria-coverage(기준↔check 짝 대조) Jev 75~88%(실행마다 흔들림) vs Haiku 94~100% (2026-10-15, OQ5: Jev 85% 미만이면 Haiku)
+# task-done(n/a task 전용) Jev 75~92% vs Haiku 92% — 같은 기준 적용(2026-10-15)
 JUDGE_ROUTES = {"review-needed": {"provider": "claude", "model": "haiku",
-                                  "reason": "다단계 정책 판단 — 회귀 실측 Jev 45% / Haiku 100%"}}
+                                  "reason": "다단계 정책 판단 — 회귀 실측 Jev 45% / Haiku 100%"},
+                "criteria-coverage": {"provider": "claude", "model": "haiku",
+                                      "reason": "기준↔check 짝 대조 — 회귀 실측 Jev 75~88% / Haiku 94~100%"},
+                "task-done": {"provider": "claude", "model": "haiku",
+                              "reason": "n/a task 텍스트 판정 — 회귀 실측 Jev 75~92%(흔들림) / Haiku 92%"}}
 ROLE_ERR = ("subagent 역할은 Claude Code 안에서 실행되므로 Claude 모델만 지정할 수 있습니다. "
             "다른 provider는 models.wrappers로 옮겨주세요.")
 HEADER = """# factory.yaml — 이 팩토리의 단일 출처(single source of truth)

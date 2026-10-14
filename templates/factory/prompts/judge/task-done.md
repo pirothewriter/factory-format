@@ -1,10 +1,10 @@
 ---
 type: yesno
 pass_on: yes
+# 용도: Check가 n/a인 task 전용(문서·설정). 그 밖의 task는 bin/evidence check가 증거로 결정적으로 판정한다
+# (이 주석은 front matter라 판정 모델에 보내지 않는다 — 본문에 넣으면 판정이 흔들린다: 회귀 92%→75%)
 ---
 # 작업 완료 판정 (task-done)
-
-> 이 질문은 **Check가 `n/a`인 task에서만** 씁니다(문서·설정처럼 실행 가능한 check가 없는 task). 그 밖의 task는 `bin/evidence check`가 증거 JSON으로 결정적으로 판정합니다.
 
 state의 `checklist`(task 완료 조건 목록), `test_results`(verify 명령 실행 결과), `diff_summary`(변경 요약)를 읽고 답하세요.
 

@@ -438,7 +438,18 @@ def test_criteria_coverage_template_and_typesafe_shape(judge):
 
 
 def test_task_done_limited_to_na_checks(judge):
-    # 목적: task-done은 Check가 n/a인 task 전용임을 본문이 명시(D6 — 일반 task는 bin/evidence check가 결정적으로 판정)
-    _, body = judge.parse_front_matter((PROMPTS / "task-done.md").read_text(encoding="utf-8"))
-    assert "n/a" in body and "bin/evidence check" in body
+    # 목적: task-done은 Check가 n/a인 task 전용임을 front matter 주석으로 명시하고(D6), 모델에 보내는 본문에는 넣지 않음
+    #       (본문에 넣었을 때 회귀 실측 Jev 92%→75%로 떨어짐)
+    text = (PROMPTS / "task-done.md").read_text(encoding="utf-8")
+    meta, body = judge.parse_front_matter(text)
+    head = text[: text.index(body[:20])]
+    assert "n/a" in head and "bin/evidence check" in head
+    assert "bin/evidence" not in body and meta == {"type": "yesno", "pass_on": "yes"}
 
+
+
+def test_criteria_coverage_routed_to_haiku_by_measurement():
+    # 목적: OQ5 기준(Jev 85% 미만이면 Haiku)에 따라 criteria-coverage가 Haiku로 라우팅됨(2026-10-15 실측 Jev 75~88%)
+    from factory_bootstrap import compose
+    r = compose.JUDGE_ROUTES["criteria-coverage"]
+    assert (r["provider"], r["model"]) == ("claude", "haiku") and "Jev" in r["reason"]

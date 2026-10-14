@@ -138,7 +138,7 @@ def main(argv=None) -> int:
     md = a.out / f"{stamp}.md"
     md.write_text("\n".join(lines) + "\n", encoding="utf-8")
     console.build(mode="doc", out=md.with_suffix(".html"), title="judge 판정 회귀", body_md=md.read_text(encoding="utf-8"),
-                  meta={"path": str(md.relative_to(ROOT))})
+                  meta={"path": str(md.relative_to(ROOT)) if md.is_relative_to(ROOT) else str(md)})
     i = lines.index("## 질문별 일치율")
     print("\n".join(lines[i:i + 4 + len(suites)]))
     print(f"\n리포트: {md} (+ .html)")

@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 08:33
+**Last Updated:** 2026-10-15 08:40
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 11 |
+| ⏳ Pending | 10 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 12 |
+| ✅ Completed | 13 |
 | **Total** | **23** |
 
 ---
@@ -677,7 +677,8 @@ tests/e2e/loop_sim.sh(+test_e2e.py::test_loop_sim, CI는 pytest로 포함): ts-p
 ---
 
 ### Task 4.2: judge 회귀 — criteria-coverage·migration 케이스 실측, routes 확정 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 08:40
 **Priority:** high
 **Depends On:** 2.6
 
@@ -700,6 +701,9 @@ tests/e2e/loop_sim.sh(+test_e2e.py::test_loop_sim, CI는 pytest로 포함): ts-p
 
 **Files to Modify:**
 - `tests/judge/cases/{criteria-coverage(신규),intake-type}.yaml`, `tests/judge/README.md`, `tests/judge/reports/*`, `lib/factory_bootstrap/compose.py`
+
+**Completion Summary:**
+cases/criteria-coverage.yaml 16건(yes 6·no 6·escalate 4), intake-type에 migration 4건+refactor 경계 1건. 실측(TypeSafe 직결·Haiku): criteria-coverage 첫 문구는 Jev 44%·Haiku 75%(escalate 과다) → 판단 절차 명시 문구로 개정 후 Jev 75~88%(반복 측정 흔들림)·Haiku 88~100% → OQ5에 따라 Haiku 라우팅. task-done 본문의 'n/a 전용' 안내가 Jev를 흔듦(92→75%) → front matter 주석으로 이동, 그래도 75~92% 흔들려 같은 기준으로 Haiku 라우팅(사용자 결정 범위 밖의 확장 — 보고 필요). 최종 기준선 reports/20261015-0839: routed 6질문 모두 ≥82%, 확신 오판 0. README 기준선 갱신. run_regression.py --out 외부 경로 버그 수정
 
 ---
 
