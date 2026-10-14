@@ -169,3 +169,28 @@ def append_attempt(root: pathlib.Path, slug: str, key: str, attempt: dict, unit:
     data["attempts"].append({**attempt, "at": attempt.get("at") or now_iso()})
     save(path, data)
     return data
+
+
+# ------------------------------------------------------------------ 격리 목록 (doc/quarantine.md)
+
+QUARANTINE_DOC = "doc/quarantine.md"
+QUARANTINE_COLS = ("id", "test", "unit", "found", "task", "evidence", "status", "note")
+
+
+def read_quarantine(root: pathlib.Path) -> list[dict]:
+    """doc/quarantine.md 표 → 행 목록. 표가 없으면 빈 목록."""
+    path = root / QUARANTINE_DOC
+    if not path.is_file():
+        return []
+    rows = []
+    for ln in path.read_text(encoding="utf-8").splitlines():
+        if not ln.startswith("| Q-"):
+            continue
+        cells = [c.strip().strip("`") for c in ln.strip().strip("|").split("|")]
+        if len(cells) >= len(QUARANTINE_COLS) - 1:
+            rows.append(dict(zip(QUARANTINE_COLS, cells + [""] * (len(QUARANTINE_COLS) - len(cells)))))
+    return rows
+
+
+def open_quarantine(root: pathlib.Path, unit_id: str) -> set[str]:
+    return {r["test"] for r in read_quarantine(root) if r["unit"] == unit_id and r["status"] == "open"}

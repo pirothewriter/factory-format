@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 08:03
+**Last Updated:** 2026-10-15 08:09
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 19 |
+| ⏳ Pending | 18 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 4 |
+| ✅ Completed | 5 |
 | **Total** | **23** |
 
 ---
@@ -140,7 +140,8 @@ schemas/evidence.schema.json(시드 schemas/ — install_runtime이 .factory/sch
 ## Phase 2: Core Implementation
 
 ### Task 2.1: bin/verify — 실행·요약·고정 환경·flaky·expect red·예산·증거 기록 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 08:09
 **Priority:** high
 **Depends On:** 1.1, 1.3
 
@@ -180,6 +181,9 @@ schemas/evidence.schema.json(시드 schemas/ — install_runtime이 .factory/sch
 
 **Files to Modify:**
 - `templates/factory/bin/verify` (신규), `lib/factory_bootstrap/verify_runtime.py` (신규, 런타임 설치 대상), `lib/factory_bootstrap/check.py` (run_cmd 공유), `tests/unit/test_verify_runner.py`, `tests/integration/test_verify_cli.py`
+
+**Completion Summary:**
+lib/factory_bootstrap/verify_runtime.py + bin/verify. worktree는 .worktrees/index.json에서 해석(--workdir/--base로 직접 지정 가능). 고정 환경(CI·TZ·LANG·LC_ALL·PYTHONHASHSEED·NO_COLOR·FORCE_COLOR·FACTORY_SEED), CHANGED_FILES/CHANGED_TESTS 주입, 변수별로 비면 test_all 대체(compose.commands_for를 변수별 dict 지원으로 확장). 실패 요약: JUnit 우선·휴리스틱(실패 신호 줄+3줄, 줄·바이트 상한), 비밀 마스킹, 실패 테스트 이름 추출(pytest·vitest/jest·gradle·surefire). flaky=코드 변경 없이 재실행 통과(종료 5), 격리 목록 open 테스트만 실패하면 quarantined. --expect red(fast.test만, 재실행 없음). 예산: _budget.json 연속 카운터, 2회 연속이면 BUDGET_ALERT+run-log escalation. 증거 append, run-log verify. check.run_cmd에 env 인자·전체 output(256KB) 추가. 절차 메모: 이 태스크는 구현을 먼저 쓰고 테스트를 뒤에 써서, 대신 변이 3종(마스킹 제거·flaky→pass·TZ 제거)으로 테스트가 실제로 실패하는지 확인함. 전체 283 passed
 
 ---
 

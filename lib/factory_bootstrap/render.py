@@ -26,7 +26,7 @@ WHEN_RE = re.compile(r"^\{#\s*when:\s*(.+?)\s*#\}\s*\n")
 TOKENS = {"__role__": ("roster", "role", "role"), "__unit__": ("units", "unit", "id"),
           "__rule__": ("rules", "rule", "id"), "__skill__": ("skills", "skill", "id")}
 # 팩토리 bin/* 이 재사용하는 시드 모듈 (→ <factory>/.factory/lib/factory_bootstrap/)
-RUNTIME_MODULES = ["common.py", "compose.py", "console.py", "models.py", "check.py", "reports.py", "evidence.py",
+RUNTIME_MODULES = ["common.py", "compose.py", "console.py", "models.py", "check.py", "reports.py", "evidence.py", "verify_runtime.py", "red_check.py",
                    "detectors/__init__.py"]
 HISTORY_FILES = ["intake.json", "manifest.json", "units.json", "proposal.json", "decisions.json",
                  "decisions-console.json", "usage.jsonl", "env.json"]

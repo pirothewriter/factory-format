@@ -231,14 +231,17 @@ def _shell() -> str | None:
     return shutil.which("bash")
 
 
-def run_cmd(cmd: str, cwd: str, timeout: int) -> dict:
+OUTPUT_CAP = 256 * 1024  # 실패 요약용 전체 출력 상한(bin/verify)
+
+
+def run_cmd(cmd: str, cwd: str, timeout: int, env: dict | None = None) -> dict:
     """명령 실행. 타임아웃이면 프로세스 그룹 전체를 종료한다(watch 모드 테스트·dev 서버 잔존 방지, 리뷰 #8)."""
     import signal
 
     t0 = dt.datetime.now()
     try:
         proc = subprocess.Popen(cmd, shell=True, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                executable=_shell(), start_new_session=True)
+                                executable=_shell(), start_new_session=True, env=env)
     except OSError as e:
         return {"cmd": cmd, "cwd": cwd, "code": 127, "seconds": 0.0, "tail": str(e)}
     try:
@@ -254,7 +257,7 @@ def run_cmd(cmd: str, cwd: str, timeout: int) -> dict:
         code, out = 124, f"타임아웃({timeout}s) — 프로세스 그룹을 종료했습니다\n" + (raw or b"").decode(errors="replace")
     secs = (dt.datetime.now() - t0).total_seconds()
     return {"cmd": cmd, "cwd": cwd, "code": code, "seconds": round(secs, 1),
-            "tail": "\n".join(out.strip().splitlines()[-TAIL_LINES:])}
+            "tail": "\n".join(out.strip().splitlines()[-TAIL_LINES:]), "output": out[-OUTPUT_CAP:]}
 
 
 def verify_plan(unit: dict) -> list[tuple[str, str]]:

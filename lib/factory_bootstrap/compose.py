@@ -119,16 +119,19 @@ def tier_verify(v: dict, fast_test: str | None = None) -> dict:
     return {t: _ordered(m) for t, m in tiers.items()}
 
 
-def commands_for(tier: dict, changed: bool) -> list[tuple[str, str]]:
+def commands_for(tier: dict, changed: bool | dict) -> list[tuple[str, str]]:
     """tier 맵 → 실행할 (이름, 명령) 목록. test_all은 대체용이라 따로 실행하지 않는다.
 
-    changed=False(변경 파일 없음)이면 $CHANGED_* 를 쓰는 명령을 test_all로 바꾼다(없으면 그대로 — 빈 변수로 확장).
+    changed: 변경 파일 유무(bool) 또는 변수별 유무({"CHANGED_FILES": True, "CHANGED_TESTS": False}).
+    명령이 쓰는 $CHANGED_* 변수가 비어 있으면 test_all로 바꾼다(없으면 그대로 — 빈 변수로 확장).
     """
     out = []
     for name, cmd in tier.items():
         if name == FALLBACK_KEY:
             continue
-        if not changed and "$CHANGED_" in cmd and tier.get(FALLBACK_KEY):
+        used = re.findall(r"\$\{?(CHANGED_[A-Z]+)", cmd)
+        empty = [v for v in used if not (changed.get(v, False) if isinstance(changed, dict) else changed)]
+        if empty and tier.get(FALLBACK_KEY):
             cmd = tier[FALLBACK_KEY]
         out.append((name, cmd))
     return out
