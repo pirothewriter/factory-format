@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 08:20
+**Last Updated:** 2026-10-15 08:25
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 14 |
+| ⏳ Pending | 13 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 9 |
+| ✅ Completed | 10 |
 | **Total** | **23** |
 
 ---
@@ -361,7 +361,8 @@ prompts/judge/criteria-coverage.md 신설(yesno, pass_on yes, state: criteria·c
 ---
 
 ### Task 2.7: 생성물 skill·rule·문서 갱신 (decompose·execute·verify·pr·cascade·리뷰 계약) [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 08:25
 **Priority:** high
 **Depends On:** 2.1, 2.2, 2.3, 2.4, 2.5, 2.6
 
@@ -407,6 +408,9 @@ prompts/judge/criteria-coverage.md 신설(yesno, pass_on yes, state: criteria·c
 
 **Files to Modify:**
 - `templates/factory/.claude/skills/{plan-decompose,plan-spec,execute,verify,pr,intake}/…`, `templates/factory/.claude/rules/{judge-cascade,loops}.md.j2`, `templates/factory/doc/dispatch-contract.md`, `templates/factory/doc/standards/testing.md` (신규), `templates/factory/_macros/agent.j2`, `templates/factory/.claude/settings.json.j2`, `tests/unit/test_render*.py`
+
+**Completion Summary:**
+plan-decompose(check-first 원칙, **Check:**·**Criteria→Check:** 형식, n/a·refactor 사유), spec-create·plan-spec(Testing Strategy에 check 종류, migration이면 ## Differential), execute(evidence init, dispatch 완료 조건에 check-first 순서, 6절 gate tier + evidence render), verify(L0 --red-check → L0' evidence check → L1(지정 질문만·add-judgment) → L2 리뷰 계약 → L3, flaky 격리·3지선다·propose-skip 🚧, BUDGET_ALERT, 통과 시 render), pr(gate 증거 head 일치·open 격리 없을 때만, --pr-body), intake(검증 방식 줄), judge-cascade 재작성(L0', 원칙, 종료 코드 표, L1 질문, 리뷰), loops 그래프, dispatch-contract 리뷰 dispatch 절, agent 매크로(engineer check-first·flaky, reviewer 질문 3개·설명 요구 금지), doc/standards/testing.md 신설, settings에 bin/verify·bin/evidence. Codex 미러는 같은 템플릿에서 생성(동일성 테스트 통과). red 확인: 변경을 stash하면 신규 7건 중 6건 실패(나머지 1건은 새 파일이 untracked라 stash되지 않은 것). 전체 331 passed
 
 ---
 

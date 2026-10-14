@@ -122,8 +122,10 @@ allowed-tools: Read, Grep, Glob, Write, Edit, Task, Agent, WebSearch, WebFetch, 
 
 ## Testing Strategy
 
+**성공의 정의(check-first):** 요구사항마다 그것을 실행해서 확인하는 check의 종류를 정한다 — unit · integration · e2e(`doc/feature-map.md` 흐름) · property(순수 함수·계산 로직의 불변식, 평문으로) · differential(migration이면 옛 시스템이 oracle). 이 절은 `/plan-decompose` 가 task별 `**Check:**` 로 옮긴다.
+
 ### Unit Tests
-{무엇을 테스트하는가, 핵심 시나리오}
+{무엇을 테스트하는가, 핵심 시나리오. 그럴듯하지만 틀린 구현을 걸러내는 경계값·오류 경로 포함}
 
 ### Integration Tests
 {컴포넌트 간 테스트 접근}
@@ -132,7 +134,7 @@ allowed-tools: Read, Grep, Glob, Write, Edit, Task, Agent, WebSearch, WebFetch, 
 {필요하면 사용자 여정 테스트}
 
 **테스트 문서화:** 각 테스트에는 왜 존재하는지 설명하는 목적 주석을 단다.
-**검증 명령:** 영향 unit마다 `factory.yaml` 의 verify 명령(CLAUDE.md units 표)을 통과해야 한다.
+**검증 명령:** 영향 unit마다 `factory.yaml` 의 verify fast·gate 명령(CLAUDE.md units 표)을 통과해야 한다. 표준은 `doc/standards/testing.md`.
 
 ## Performance Considerations
 {성능 영향과 완화 전략}

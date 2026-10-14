@@ -91,6 +91,12 @@ roster의 관련 에이전트를 병렬로 띄운다 — 영향 unit의 `<unit>-
 - **task마다 대상 unit은 정확히 하나다** — 여러 unit에 걸친 변경은 unit별 task로 나누고 의존성으로 잇는다(worktree가 `bin/wt create <unit> <slug>` 단위로 만들어지고 담당 `<unit>-engineer` 에게 dispatch되기 때문이다)
 - **명세의 구현 상세를 전부 복사한다** — task는 자기완결적이어야 한다
 - 구체적 테스트 시나리오를 포함한 acceptance criteria를 넣는다
+- **task마다 실행 가능한 check를 먼저 정한다(check-first)** — 성공의 정의는 산문이 아니라 실행해서 통과·실패가 갈리는 것이다. 형식은 아래 `**Check:**` 참고
+  - 수용 기준마다 그것을 검사하는 check를 `**Criteria→Check:**` 표로 잇는다. 대응 check가 없는 기준은 기준이 아니라 희망이다
+  - check는 "그럴듯하지만 틀린 구현"에서 실패해야 한다. 정상 경로만 보는 check는 경계값·오류 경로 기준을 검사하지 못한다
+  - 사용자에게 보이는 기능은 가능하면 E2E 흐름(`doc/feature-map.md`)을 check로 삼는다
+  - 실행 가능한 check가 정말 없는 task(문서·설정)는 `n/a — 사유`, 외부 동작이 그대로인 구조 변경은 `refactor — 사유` 로 적는다. 사유 없는 n/a는 만들지 않는다
+  - `factory.yaml` `verification.check_first` 가 `required` 면 Check 없는 task를 만들지 않는다(verify가 거부한다)
 - task 간 의존성을 문서화한다
 - task를 논리적 phase로 묶는다
 - **병렬화 기회를 찾는다** — 서로 의존하지 않는 task는 무엇인가?
@@ -150,10 +156,18 @@ task를 정의한 뒤 무엇을 병렬로 돌릴 수 있는지 분석한다. `.c
 - {명세의 구체 요구사항}
 - {해당하면 코드 예시}
 
+**Check:** {unit|integration|e2e|property|differential}: {테스트 파일 › 테스트 이름 | E2E 흐름 | property 평문}  — 또는 `n/a — 사유` / `refactor — 사유`
+
+**Criteria→Check:**
+| 기준 | Check |
+|---|---|
+| {구체적이고 테스트 가능한 기준} | {그 기준을 검사하는 테스트 이름} |
+| {또 다른 기준} | {…} |
+
 **Acceptance Criteria:**
 - [ ] {구체적이고 테스트 가능한 기준}
 - [ ] {또 다른 기준}
-- [ ] 테스트 작성 및 통과 (unit verify 명령)
+- [ ] check를 먼저 작성해 실패(red)를 기록한 뒤 구현해 통과(green) — `bin/verify` 증거
 
 **Files to Modify:**
 - `path/to/file.ts` (unit 루트 기준 경로)

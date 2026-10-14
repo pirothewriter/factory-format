@@ -10,7 +10,7 @@
 | **작업 경로** | `bin/wt path <unit> <slug>` 출력 (원본 레포 경로 금지) |
 | **레퍼런스** | 참고할 코드·계약·타입 파일 **경로** |
 | **계약** | 엔드포인트·요청/응답 **타입 정의** 원문. 표만으로 대체하지 않습니다 |
-| **완료 조건** | task의 Acceptance Criteria + 확인 명령 |
+| **완료 조건** | task의 `**Check:**`·Criteria→Check 표 + check-first 순서(아래) |
 | **보고 형식** | 변경 파일 목록 + 미완료·막힌 항목 + 실패한 검증 원문 |
 
 🚧 gate에 해당하는 단계가 있으면 **거기서 멈추고 보고하라**고 프롬프트에 적습니다(`.claude/rules/git-workflow.md`).
@@ -31,7 +31,11 @@
 {타입 정의 원문}
 
 ## 완료 조건
-{검증 가능한 조건 + 확인 명령}
+Check: {03-tasks.md의 **Check:** 그대로}
+순서(check-first):
+1. check(테스트)를 먼저 작성하고 `bin/verify {unit} {slug} --tier fast --task {X.Y} --expect red` — 실패(red: ok)여야 한다. 통과하면 check가 아직 아무것도 검사하지 않는 것이니 check를 고친다
+2. 구현한 뒤 `bin/verify {unit} {slug} --tier fast --task {X.Y}` — 출력 표를 그대로 보고한다
+(Check가 refactor면 1 대신 변경 전에 `--tier fast` 를 한 번 돌려 기준선 green을 남긴다. n/a면 1을 건너뛴다)
 
 ## 제약
 {이 작업 고유의 주의사항}
@@ -39,6 +43,18 @@
 ## 보고
 변경 파일 목록 / 미완료·막힌 항목 / 실패한 검증
 ```
+
+## 리뷰 dispatch (L2·L3)
+
+리뷰어는 **새 컨텍스트**에서 판단합니다. 작성자의 추론에 묶이지 않게 입력을 제한합니다.
+
+- **넣는 것:** task의 수용 기준(Criteria→Check 표), `bin/evidence render <slug> --task <X.Y> --brief` 출력, `git -C <worktree> diff <base>` (base는 `bin/wt` index의 base_sha)
+- **넣지 않는 것:** engineer의 보고 서술, 이전 대화, 구현 의도 설명, "이렇게 고쳤다" 류의 요약
+- **반드시 묻는 질문:**
+  1. 이 테스트들은 **그럴듯하지만 틀린 구현**을 구별합니까? 구별하지 못하는 변형(예: 경계값 off-by-one, 오류 경로 누락)을 하나 들어 주세요
+  2. 수용 기준 중 check가 실제로 검사하지 않는 것이 있습니까?
+  3. check 면제(n/a·refactor)나 red-check unsupported 사유가 타당합니까?
+- 답은 mergeable / fix-then-merge / rework 와 근거(`파일:라인`)로 받습니다. 질문 1에서 변형을 찾으면 fix-then-merge 이상입니다
 
 ## 조사를 넘길 때
 

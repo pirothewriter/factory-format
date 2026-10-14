@@ -9,13 +9,17 @@
    ▼
 [plan]   brainstorm → 결정 콘솔(01-decisions.html) → spec → tasks          ◀── 사람 승인 (항상 lit)
    ▼
-[execute] task별 bin/wt create → <unit>-engineer → 04-implementation.md
+[execute] task별 bin/wt create → bin/evidence init → <unit>-engineer
+           (check 작성 → bin/verify --expect red → 구현 → bin/verify --tier fast)
    ▼
-[verify] L0 → L1 → L2 → L3 → 사람 (.claude/rules/judge-cascade.md) ─ 실패 → execute
+[verify] L0 bin/verify --red-check → L0' bin/evidence check → L1 → L2 → L3 → 사람
+           (.claude/rules/judge-cascade.md) ─ 실패 → execute · flaky → 격리 + 사람
+   ▼ (모든 task 통과)
+[gate]   unit별 bin/verify --tier gate → bin/evidence render (05-evidence)
    ▼
-[pr]     bin/wt push <unit> <slug> → gh pr create --draft                   ◀── merge는 사람 (항상 lit)
+[pr]     gate 증거 확인 → bin/wt push → gh pr create --draft (본문에 증거 요약)  ◀── merge는 사람 (항상 lit)
    ▼
-[feedback] 05-feedback.md → 필요 시 plan/execute 재진입
+[feedback] 05-feedback.md → 필요 시 plan/execute 재진입 → 교훈 고정(테스트 > rule > hook)
 [docs-sync] 변경 unit의 문서 갱신
 ```
 
