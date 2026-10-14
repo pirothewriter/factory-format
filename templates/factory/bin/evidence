@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""bin/evidence — task 검증 증거(logs/evidence/<slug>/<task>.json) 관리
+
+  bin/evidence init <slug> <task>                  03-tasks.md의 Check·수용 기준으로 증거 파일 초기화(attempts 보존)
+  bin/evidence add-judgment <slug> <task> '<json>' 판정 기록 추가 ({"level":"L1","question":"…","answer":"yes","p":0.9})
+
+종료 코드: 0 성공 · 2 사용 오류(잘못된 slug/task, 스키마 위반, 파일 없음)
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import pathlib
+import sys
+
+
+def factory_root() -> pathlib.Path:
+    env = os.environ.get("FACTORY_ROOT")
+    return pathlib.Path(env).resolve() if env else pathlib.Path(__file__).resolve().parent.parent
+
+
+def _lib(root: pathlib.Path):
+    sys.path.insert(0, str(root / ".factory" / "lib"))
+    try:
+        import jsonschema  # noqa: F401
+    except ImportError:
+        print("✗ jsonschema가 필요합니다. 팩토리 venv가 없습니다. 생성: python3 -m venv .factory/venv && "
+              ".factory/venv/bin/python -m pip install PyYAML jsonschema", file=sys.stderr)
+        raise SystemExit(2)
+    from factory_bootstrap import evidence
+    from factory_bootstrap.common import BootstrapError
+
+    return evidence, BootstrapError
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="bin/evidence", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("init")
+    p.add_argument("slug")
+    p.add_argument("task")
+    p = sub.add_parser("add-judgment")
+    p.add_argument("slug")
+    p.add_argument("task")
+    p.add_argument("json")
+    a = ap.parse_args(argv)
+    root = factory_root()
+    evidence, BootstrapError = _lib(root)
+    try:
+        if a.cmd == "init":
+            d = evidence.init(root, a.slug, a.task)
+            print(f"✓ 증거 초기화: {evidence.evidence_path(root, a.slug, a.task).relative_to(root)} "
+                  f"(check={d['check']['kind']}, 기준 {len(d['criteria'])}개, 시도 {len(d['attempts'])}건 보존)")
+        elif a.cmd == "add-judgment":
+            try:
+                j = json.loads(a.json)
+            except json.JSONDecodeError as e:
+                raise BootstrapError(f"JSON이 아닙니다: {e}") from None
+            if not isinstance(j, dict):
+                raise BootstrapError("판정은 JSON 객체여야 합니다")
+            evidence.add_judgment(root, a.slug, a.task, j)
+            print(f"✓ 판정 기록: {j.get('level')} {j.get('question', '')} → {j.get('answer')}")
+    except BootstrapError as e:
+        print(f"✗ {e}", file=sys.stderr)
+        return 2
+    return 0
+
+
+def _reexec_into_factory_venv() -> None:
+    """팩토리 venv(.factory/venv)가 있으면 그 인터프리터로 다시 실행한다(PyYAML·jsonschema 보장)."""
+    root = factory_root()
+    venv = root / ".factory" / "venv"
+    py = venv / "bin" / "python"
+    if py.exists() and pathlib.Path(sys.prefix).resolve() != venv.resolve():
+        os.execv(str(py), [str(py), str(pathlib.Path(__file__).resolve()), *sys.argv[1:]])
+
+
+if __name__ == "__main__":
+    _reexec_into_factory_venv()
+    sys.exit(main())

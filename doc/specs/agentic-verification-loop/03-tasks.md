@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 08:00
+**Last Updated:** 2026-10-15 08:03
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 20 |
+| ⏳ Pending | 19 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 3 |
+| ✅ Completed | 4 |
 | **Total** | **23** |
 
 ---
@@ -105,7 +105,8 @@ detectors: stack.tests{globs, fast_test, property_tool, e2e_tool}. node: vitest/
 ---
 
 ### Task 1.3: 증거 스키마와 bin/evidence 기반(init·add-judgment) [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 08:03
 **Priority:** high
 **Depends On:** 1.1
 
@@ -130,6 +131,9 @@ detectors: stack.tests{globs, fast_test, property_tool, e2e_tool}. node: vitest/
 
 **Files to Modify:**
 - `templates/factory/bin/evidence` (신규), `templates/factory/.factory/schemas/evidence.schema.json` (신규), `lib/factory_bootstrap/evidence.py` (신규, 런타임 설치 대상), `lib/factory_bootstrap/render.py` (install_runtime 목록), `tests/unit/test_evidence_init.py`
+
+**Completion Summary:**
+schemas/evidence.schema.json(시드 schemas/ — install_runtime이 .factory/schemas로 복사하므로 사양의 templates 경로 대신 여기 둠): check·criteria·attempts(command·red·red_check·flaky·budget)·judgments·e2e·differential. lib/factory_bootstrap/evidence.py(런타임 모듈): evidence_path(slug·key 검증·탈출 방지), parse_task(Check 3형식+missing, Criteria→Check 표 우선·체크박스 폴백), load/save(스키마 검증+원자적 쓰기), init(attempts 보존), add_judgment, append_attempt. bin/evidence init·add-judgment(종료 코드 0/2, venv re-exec). red 확인: 테스트 수집 단계에서 import 실패. 전체 264 passed
 
 ---
 
