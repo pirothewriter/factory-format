@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 08:41
+**Last Updated:** 2026-10-15 08:44
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 9 |
+| ⏳ Pending | 8 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 14 |
+| ✅ Completed | 15 |
 | **Total** | **23** |
 
 ---
@@ -449,7 +449,8 @@ decide: verify 카드 선택지 값=2단계(감지 힌트 fast_test 반영), 설
 ## Phase 3: Extended Scope
 
 ### Task 3.1: property 테스트 제안 [P2]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 08:44
 **Priority:** medium
 **Depends On:** 1.2, 2.7
 
@@ -469,6 +470,9 @@ decide: verify 카드 선택지 값=2단계(감지 힌트 fast_test 반영), 설
 
 **Files to Modify:**
 - `templates/factory/.claude/skills/{plan-decompose,execute}/…`, `templates/factory/doc/standards/testing.md`, `tests/unit/test_render*.py`
+
+**Completion Summary:**
+plan-decompose를 SKILL.md.j2로 전환: verification.property != off일 때 '### Property' 절(대상·평문 4유형·Check kind property), required_risk면 risk_paths 계산 로직에 property 필수, unit별 감지 도구 목록과 도구 없는 unit의 권장 도구(TS fast-check·Python hypothesis·JVM jqwik)+의존성 추가 선행 task. task 형식에 **Property:** 줄. engineer 정의·dispatch 계약에 최소 실패 사례를 예시 회귀 테스트로 저장. testing.md property 절은 2.7에서 작성. red 확인: 4건 중 3건 구현 전 실패(off 모드는 기존과 같음)
 
 ---
 

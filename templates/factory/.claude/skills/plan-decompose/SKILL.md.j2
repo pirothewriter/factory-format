@@ -101,6 +101,35 @@ roster의 관련 에이전트를 병렬로 띄운다 — 영향 unit의 `<unit>-
 - task를 논리적 phase로 묶는다
 - **병렬화 기회를 찾는다** — 서로 의존하지 않는 task는 무엇인가?
 
+{% if verification.property != "off" %}
+{% set prop_tool = {"typescript": "fast-check", "javascript": "fast-check", "python": "hypothesis", "jvm": "jqwik"} %}
+### Property — 불변식을 평문으로 먼저
+
+예시 테스트는 "무엇이 일어나야 하는지"를, property는 "무엇이 절대 일어나면 안 되는지"를 말한다. 에이전트가 고른 예시는 자기 구현의 논리와 같은 방향으로 치우치므로, 생성기가 만든 수천 개 입력으로 규칙을 깨 보게 한다.
+
+- 대상: **순수 함수**(파서·포매터·계산·직렬화)이거나 **risk_paths 안의 계산 로직**을 바꾸는 task
+- task에 `**Property:**` 한 줄을 평문으로 적는다. 유형:
+  - round-trip — 인코딩→디코딩(파싱→직렬화)하면 원래 값
+  - invariant — 정렬해도 원소 수·내용 보존, 합계 = 항목 합, 잔액 ≥ 0
+  - idempotency — 마이그레이션·정규화·재시도를 두 번 해도 한 번과 같음
+  - equivalence — 최적화 구현 = 단순한 기준 구현
+- 그 property를 check로 쓰면 `**Check:** property: <평문>` 이다. 예시 check와 함께 써도 된다
+{% if verification.property == "required_risk" %}
+- risk_paths({% for u in units if u.risk_paths %}{{ u.id }}=`{{ u.risk_paths | join("`, `") }}`{% if not loop.last %} · {% endif %}{% endfor %})의 계산 로직을 바꾸는 task는 property check가 **반드시** 있어야 한다
+{% endif %}
+
+property 도구:
+
+{% for u in units if (u.get("tests") or {}).get("property_tool") %}
+- {{ u.id }}: `{{ u.tests.property_tool }}`
+{% endfor %}
+{% set missing = [] %}
+{% for u in units if not (u.get("tests") or {}).get("property_tool") %}{% set _ = missing.append(u) %}{% endfor %}
+{% if missing %}
+- 도구가 없는 unit: {% for u in missing %}{{ u.id }}(권장 `{{ prop_tool.get(u.stack.lang, "언어별 property 라이브러리") }}`){% if not loop.last %}, {% endif %}{% endfor %} — property가 필요한 task 앞에 "개발 의존성 추가" 선행 task를 둔다
+{% endif %}
+
+{% endif %}
 **Task 구조:**
 - **Phase 1: Foundation** — 핵심 인프라, 셋업, 의존성, unit 간 계약(타입) 정의
 - **Phase 2: Core Implementation** — 주요 기능
@@ -157,6 +186,9 @@ task를 정의한 뒤 무엇을 병렬로 돌릴 수 있는지 분석한다. `.c
 - {해당하면 코드 예시}
 
 **Check:** {unit|integration|e2e|property|differential}: {테스트 파일 › 테스트 이름 | E2E 흐름 | property 평문}  — 또는 `n/a — 사유` / `refactor — 사유`
+{% if verification.property != "off" %}
+**Property:** {해당하면 평문 불변식 — 없으면 이 줄을 지운다}
+{% endif %}
 
 **Criteria→Check:**
 | 기준 | Check |
