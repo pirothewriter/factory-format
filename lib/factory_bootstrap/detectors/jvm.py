@@ -12,6 +12,7 @@ import pathlib
 import re
 
 from . import candidate
+from .runtime import jvm_run
 
 GRADLE_BUILD = ("build.gradle.kts", "build.gradle")
 GRADLE_SETTINGS = ("settings.gradle.kts", "settings.gradle")
@@ -114,6 +115,7 @@ def _gradle(path: pathlib.Path) -> dict | None:
         "scripts": {},
         "verify_candidates": cands,
         "tests": _tests_hint(joined),
+        "run_candidates": jvm_run(path, joined, run, "gradle"),
     }
 
 
@@ -130,14 +132,17 @@ def _maven(path: pathlib.Path) -> dict | None:
     if not pom.exists():
         return None
     if (path / "mvnw").exists():
+        mrun = lambda goal: f"./mvnw {goal}"  # noqa: E731
         build, test = "./mvnw -q -DskipTests package", "./mvnw test"
     elif (root := _maven_root(path)) is not None:
         rel = _rel_up(path, root)
         module = path.relative_to(root).as_posix()
         # -am: 이 모듈이 의존하는 형제 모듈도 함께 빌드한다(없으면 로컬 저장소에 없는 형제 artifact로 실패)
+        mrun = lambda goal: f"cd {rel} && ./mvnw -pl {module} {goal}"  # noqa: E731
         build = f"cd {rel} && ./mvnw -q -DskipTests -pl {module} -am package"
         test = f"cd {rel} && ./mvnw -q -pl {module} -am -Dsurefire.failIfNoSpecifiedTests=false test"
     else:
+        mrun = lambda goal: f"mvn {goal}"  # noqa: E731
         build, test = "mvn -q -DskipTests package", "mvn test"
     return {
         "lang": "jvm",
@@ -147,6 +152,7 @@ def _maven(path: pathlib.Path) -> dict | None:
         "scripts": {},
         "verify_candidates": [candidate("build", build, "convention"), candidate("test", test, "convention")],
         "tests": _tests_hint(_read(pom)),
+        "run_candidates": jvm_run(path, _read(pom), mrun, "maven"),
     }
 
 

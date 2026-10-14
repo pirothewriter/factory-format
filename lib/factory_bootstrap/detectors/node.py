@@ -4,6 +4,7 @@ from __future__ import annotations
 import pathlib
 
 from . import candidate, read_json_safe
+from .runtime import node_e2e, node_run
 
 LOCKFILES = [("pnpm-lock.yaml", "pnpm"), ("yarn.lock", "yarn"), ("bun.lockb", "bun"), ("bun.lock", "bun"),
              ("package-lock.json", "npm")]
@@ -38,6 +39,9 @@ def tests_hint(path: pathlib.Path, pm: str, pkg: dict, scripts: dict) -> dict:
         out["e2e_tool"] = "playwright"
     elif "cypress" in deps or any(path.glob("cypress.config.*")):
         out["e2e_tool"] = "cypress"
+    e2e = node_e2e(path, PMX[pm], deps)
+    if e2e:
+        out["e2e_cmd"] = e2e
     return out
 
 
@@ -84,4 +88,6 @@ def detect(path: pathlib.Path) -> dict | None:
         "scripts": scripts,
         "verify_candidates": cands,
         "tests": tests_hint(path, pm, pkg, scripts),
+        "run_candidates": node_run(path, pm, {**(pkg.get("devDependencies") or {}), **(pkg.get("dependencies") or {})},
+                                   scripts),
     }

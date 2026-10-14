@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 08:56
+**Last Updated:** 2026-10-15 08:59
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 4 |
+| ⏳ Pending | 3 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 19 |
+| ✅ Completed | 20 |
 | **Total** | **23** |
 
 ---
@@ -606,7 +606,8 @@ doc/feature-map.md 템플릿(기능·unit·도달 경로·selector/API·기대 �
 ---
 
 ### Task 3.6: scan — E2E·실행 진입점 감지 [P3]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 08:59
 **Priority:** low
 **Depends On:** 1.2, 3.5
 
@@ -628,6 +629,9 @@ doc/feature-map.md 템플릿(기능·unit·도달 경로·selector/API·기대 �
 
 **Files to Modify:**
 - `lib/factory_bootstrap/detectors/*`, `lib/factory_bootstrap/scan.py`, `schemas/manifest.schema.json`, `tests/unit/test_detectors_run.py`, `tests/fixtures/repos/*`
+
+**Completion Summary:**
+detectors/runtime.py: node(dev→start→preview 스크립트, --port/-p 또는 vite 5173·next 3000·astro 4321 등 기본 포트), python(manage.py runserver, FastAPI/Flask 앱 객체 탐색 → uvicorn/flask 명령, src 레이아웃 --app-dir), jvm(Spring Boot bootRun/spring-boot:run, actuator면 /actuator/health), docker compose(첫 노출 포트). stack.run_candidates와 tests.e2e_cmd(playwright test·cypress run) — manifest 스키마 반영. 감지가 없으면 빈 목록(factory.yaml run은 null 유지, 채택은 3.7 결정 콘솔). red 확인: 7건 구현 전 실패. 전체 369 passed
 
 ---
 

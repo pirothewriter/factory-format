@@ -129,6 +129,35 @@
             },
             "e2e_tool": {
               "type": "string"
+            },
+            "e2e_cmd": {
+              "type": "string"
+            }
+          }
+        },
+        "run_candidates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "start",
+              "health",
+              "source"
+            ],
+            "properties": {
+              "start": {
+                "type": "string"
+              },
+              "health": {
+                "type": "string"
+              },
+              "stop": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              }
             }
           }
         }
