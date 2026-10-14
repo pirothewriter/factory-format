@@ -60,6 +60,13 @@ for sc in "${SCENARIOS[@]}"; do
     [ "$n_codex" = "$n_roster" ] && ok "codex agents ${n_codex}개 = roster" || fail "codex agents ${n_codex} ≠ roster ${n_roster}"
     [ -d "$F/.agents/skills" ] && ok "codex on → .agents/skills" || fail "codex on인데 .agents/skills 없음"
   fi
+  # 증거 기반 검증 루프(agentic-verification-loop)
+  grep -q '^      fast:\|^    fast:' "$F/factory.yaml" && grep -q 'gate:' "$F/factory.yaml" && ok "verify 2단계(fast/gate)" || fail "factory.yaml verify가 2단계가 아님"
+  grep -q '^verification:' "$F/factory.yaml" && ok "verification 설정" || fail "verification 설정 없음"
+  for f in bin/verify bin/evidence doc/quarantine.md doc/standards/testing.md .factory/schemas/evidence.schema.json; do
+    [ -e "$F/$f" ] || fail "$f 없음"
+  done
+  grep -q '| fast\.' "$F/doc/bootstrap/verify-report.md" && ok "DoD가 fast tier 실행" || fail "verify 리포트에 fast tier 없음"
   # 시나리오별 단언
   case "$sc" in
     jvm-gradle-multi)

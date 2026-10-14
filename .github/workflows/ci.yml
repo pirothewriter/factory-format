@@ -43,7 +43,7 @@ jobs:
         run: |
           python -m venv .venv
           .venv/bin/pip install -q -r requirements-dev.txt
-      - name: pytest (E2E 포함)
+      - name: pytest (bootstrap E2E·loop-sim 포함)
         run: .venv/bin/python -m pytest -q
 
   judge-regression:

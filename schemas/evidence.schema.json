@@ -4,20 +4,72 @@
   "title": "task 검증 증거 (logs/evidence/<slug>/<task>.json)",
   "type": "object",
   "additionalProperties": false,
-  "required": ["slug", "task", "unit", "check", "criteria", "attempts", "judgments"],
+  "required": [
+    "slug",
+    "task",
+    "unit",
+    "check",
+    "criteria",
+    "attempts",
+    "judgments"
+  ],
   "properties": {
-    "slug": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"},
-    "task": {"type": "string"},
-    "unit": {"type": ["string", "null"]},
-    "title": {"type": "string"},
+    "slug": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+    },
+    "task": {
+      "type": "string"
+    },
+    "unit": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "title": {
+      "type": "string"
+    },
+    "task_base": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "task 시작 시점 커밋 — 변경 파일·red-check 기준(앞 task 커밋 제외)"
+    },
     "check": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "ref", "reason"],
+      "required": [
+        "kind",
+        "ref",
+        "reason"
+      ],
       "properties": {
-        "kind": {"enum": ["unit", "integration", "e2e", "property", "differential", "refactor", "n/a", "missing"]},
-        "ref": {"type": ["string", "null"]},
-        "reason": {"type": ["string", "null"]}
+        "kind": {
+          "enum": [
+            "unit",
+            "integration",
+            "e2e",
+            "property",
+            "differential",
+            "refactor",
+            "n/a",
+            "missing"
+          ]
+        },
+        "ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
       }
     },
     "criteria": {
@@ -25,95 +77,316 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "text", "check_ref"],
+        "required": [
+          "id",
+          "text",
+          "check_ref"
+        ],
         "properties": {
-          "id": {"type": "string"},
-          "text": {"type": "string"},
-          "check_ref": {"type": ["string", "null"]}
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "check_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         }
       }
     },
-    "attempts": {"type": "array", "items": {"$ref": "#/$defs/attempt"}},
-    "judgments": {"type": "array", "items": {"$ref": "#/$defs/judgment"}},
-    "e2e": {"type": "array", "items": {"$ref": "#/$defs/e2e"}},
+    "attempts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/attempt"
+      }
+    },
+    "judgments": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/judgment"
+      }
+    },
+    "e2e": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/e2e"
+      }
+    },
     "differential": {
       "type": "object",
       "properties": {
-        "mismatches": {"type": "integer", "minimum": 0},
-        "approved": {"type": "integer", "minimum": 0},
-        "ref": {"type": "string"}
+        "mismatches": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "approved": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ref": {
+          "type": "string"
+        }
       }
     }
   },
   "$defs": {
     "command": {
       "type": "object",
-      "required": ["name", "cmd", "status"],
+      "required": [
+        "name",
+        "cmd",
+        "status"
+      ],
       "properties": {
-        "name": {"type": "string"},
-        "cmd": {"type": "string"},
-        "status": {"enum": ["pass", "fail", "flaky", "quarantined", "timeout", "skipped"]},
-        "code": {"type": ["integer", "null"]},
-        "duration_s": {"type": "number"},
-        "failures": {"type": "array", "items": {"type": "object"}},
-        "excerpt": {"type": "string"},
-        "reruns": {"type": "array", "items": {"type": "object"}}
+        "name": {
+          "type": "string"
+        },
+        "cmd": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pass",
+            "fail",
+            "flaky",
+            "quarantined",
+            "timeout",
+            "skipped"
+          ]
+        },
+        "code": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "duration_s": {
+          "type": "number"
+        },
+        "failures": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "excerpt": {
+          "type": "string"
+        },
+        "reruns": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
       }
     },
     "attempt": {
       "type": "object",
-      "required": ["at", "tier", "commands"],
+      "required": [
+        "at",
+        "tier",
+        "commands"
+      ],
       "properties": {
-        "at": {"type": "string"},
-        "tier": {"enum": ["fast", "gate", "base"]},
-        "expect": {"enum": ["red", "green"]},
-        "base_sha": {"type": ["string", "null"]},
-        "head_sha": {"type": ["string", "null"]},
-        "changed_files": {"type": "array", "items": {"type": "string"}},
-        "commands": {"type": "array", "items": {"$ref": "#/$defs/command"}},
-        "red": {"enum": ["ok", "unexpected-pass"]},
-        "red_check": {
-          "type": "object",
-          "required": ["result"],
-          "properties": {
-            "result": {"enum": ["ok", "non-discriminating", "no-tests", "unsupported", "exempt", "error"]},
-            "failure_kind": {"enum": ["assertion", "compile", "other", null]},
-            "impl_files": {"type": "array", "items": {"type": "string"}},
-            "test_files": {"type": "array", "items": {"type": "string"}},
-            "note": {"type": "string"}
+        "at": {
+          "type": "string"
+        },
+        "tier": {
+          "enum": [
+            "fast",
+            "gate",
+            "base"
+          ]
+        },
+        "expect": {
+          "enum": [
+            "red",
+            "green"
+          ]
+        },
+        "base_sha": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "head_sha": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "changed_files": {
+          "type": "array",
+          "items": {
+            "type": "string"
           }
         },
-        "flaky": {"type": "array", "items": {"type": "string"}},
-        "quarantined": {"type": "array", "items": {"type": "string"}},
-        "duration_s": {"type": "number"},
-        "budget_exceeded": {"type": "boolean"}
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/command"
+          }
+        },
+        "red": {
+          "enum": [
+            "ok",
+            "unexpected-pass"
+          ]
+        },
+        "red_check": {
+          "type": "object",
+          "required": [
+            "result"
+          ],
+          "properties": {
+            "result": {
+              "enum": [
+                "ok",
+                "non-discriminating",
+                "no-tests",
+                "unsupported",
+                "exempt",
+                "error"
+              ]
+            },
+            "failure_kind": {
+              "enum": [
+                "assertion",
+                "compile",
+                "other",
+                null
+              ]
+            },
+            "impl_files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "test_files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "note": {
+              "type": "string"
+            }
+          }
+        },
+        "flaky": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "quarantined": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "duration_s": {
+          "type": "number"
+        },
+        "budget_exceeded": {
+          "type": "boolean"
+        }
       }
     },
     "judgment": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["level", "answer", "at"],
+      "required": [
+        "level",
+        "answer",
+        "at"
+      ],
       "properties": {
-        "level": {"enum": ["L0'", "L1", "L2", "L3", "human"]},
-        "question": {"type": "string"},
-        "answer": {"type": "string"},
-        "verdict": {"enum": ["pass", "fail", "escalate", null]},
-        "p": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
-        "by": {"type": "string"},
-        "note": {"type": "string"},
-        "at": {"type": "string"}
+        "level": {
+          "enum": [
+            "L0'",
+            "L1",
+            "L2",
+            "L3",
+            "human"
+          ]
+        },
+        "question": {
+          "type": "string"
+        },
+        "answer": {
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "pass",
+            "fail",
+            "escalate",
+            null
+          ]
+        },
+        "p": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "by": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string"
+        }
       }
     },
     "e2e": {
       "type": "object",
-      "required": ["flow", "status"],
+      "required": [
+        "flow",
+        "status"
+      ],
       "properties": {
-        "flow": {"type": "string"},
-        "status": {"enum": ["pass", "fail"]},
-        "screenshots": {"type": "array", "items": {"type": "string"}},
-        "trace": {"type": ["string", "null"]},
-        "api": {"type": "array", "items": {"type": "object"}},
-        "at": {"type": "string"}
+        "flow": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pass",
+            "fail"
+          ]
+        },
+        "screenshots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "trace": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "api": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "at": {
+          "type": "string"
+        }
       }
     }
   }

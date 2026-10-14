@@ -139,7 +139,7 @@ def empty(slug: str, key: str, unit: str | None = None) -> dict:
             "criteria": [], "attempts": [], "judgments": []}
 
 
-def init(root: pathlib.Path, slug: str, task: str) -> dict:
+def init(root: pathlib.Path, slug: str, task: str, task_base: str | None = None) -> dict:
     path = evidence_path(root, slug, task)
     tasks_md = root / "doc" / "specs" / slug / "03-tasks.md"
     if not tasks_md.is_file():
@@ -147,8 +147,20 @@ def init(root: pathlib.Path, slug: str, task: str) -> dict:
     t = parse_task(tasks_md.read_text(encoding="utf-8"), task)
     data = load(path) or empty(slug, task)
     data.update({"unit": t["unit"], "title": t["title"], "check": t["check"], "criteria": t["criteria"]})
+    if task_base and not data.get("task_base"):  # 재실행해도 처음 기록한 task 시작 시점을 유지
+        data["task_base"] = task_base
     save(path, data)
     return data
+
+
+def task_base(data: dict | None) -> str | None:
+    """task 시작 시점 커밋: init이 기록한 값, 없으면 첫 red 시도의 HEAD(테스트만 쓰고 커밋 전)."""
+    if not data:
+        return None
+    if data.get("task_base"):
+        return data["task_base"]
+    first_red = next((a for a in data.get("attempts") or [] if a.get("expect") == "red" and a.get("head_sha")), None)
+    return first_red["head_sha"] if first_red else None
 
 
 def add_judgment(root: pathlib.Path, slug: str, key: str, judgment: dict) -> dict:

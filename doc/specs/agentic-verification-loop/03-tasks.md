@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 08:29
+**Last Updated:** 2026-10-15 08:33
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 12 |
+| ⏳ Pending | 11 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 11 |
+| ✅ Completed | 12 |
 | **Total** | **23** |
 
 ---
@@ -639,7 +639,8 @@ decide: verify 카드 선택지 값=2단계(감지 힌트 fast_test 반영), 설
 ## Phase 4: Testing & Validation
 
 ### Task 4.1: fixture E2E 갱신과 loop-sim 시나리오 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 08:33
 **Priority:** high
 **Depends On:** 2.8
 
@@ -669,6 +670,9 @@ decide: verify 카드 선택지 값=2단계(감지 힌트 fast_test 반영), 설
 
 **Files to Modify:**
 - `tests/e2e/bootstrap_e2e.sh`, `tests/e2e/loop_sim.sh` (신규), `tests/fixtures/loop_sim/*` (신규), `tests/integration/test_e2e.py`, `.github/workflows/ci.yml`
+
+**Completion Summary:**
+tests/e2e/loop_sim.sh(+test_e2e.py::test_loop_sim, CI는 pytest로 포함): ts-polyrepo 팩토리를 bootstrap으로 만든 뒤 셸 테스트 러너로 정상 1종(wt create → evidence init → red → 구현 → fast+red-check → L0' 0 → 커밋) + 부정 3종(항상 통과=unexpected-pass·non-discriminating·L0' 1 / flaky=5·격리 등록 / red 생략=L0' check-first 1) + gate·render·PR 요약, LLM 0회. bootstrap_e2e.sh에 2단계 verify·verification·검증 파일 5종·DoD fast tier 단언 추가. **설계 결함 발견·수정**: 같은 worktree에서 앞 task를 커밋하면 변경 파일 기준(worktree base)에 앞 task 테스트가 섞여 뒤 task의 항상 통과 테스트가 red-check ok로 새던 문제 → 증거에 task_base(evidence init 시 worktree HEAD, 없으면 첫 red 시도 HEAD) 기록, bin/verify가 task 기준으로 변경 파일 계산(회귀 테스트 test_sequential_tasks_use_task_base, 구현 전 실패 확인). 전체 341 passed
 
 ---
 

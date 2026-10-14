@@ -156,3 +156,38 @@ def test_cli_red_check_uses_evidence_check_kind(env):
     assert r.returncode == 1, r.stdout + r.stderr
     data = json.loads((root / "logs/evidence/cart/1.1.json").read_text())
     assert data["attempts"][-1]["red_check"]["result"] == "non-discriminating" and "red-check" in r.stdout
+
+
+def test_sequential_tasks_use_task_base(env):
+    # 목적: 앞 task를 커밋한 뒤 다음 task의 red-check는 task 시작 시점(task_base) 기준이어야 한다 —
+    #       worktree 생성 시점 기준이면 앞 task의 테스트가 '구별함'으로 잡혀 항상 통과하는 테스트를 놓친다
+    root, repo, base, cfg, unit = env
+    (root / "bin").mkdir()
+    for name in ("verify", "evidence", "run-log"):
+        (root / "bin" / name).write_bytes((ROOT / "templates/factory/bin" / name).read_bytes())
+    cfg["units"] = [unit]
+    cfg["roster"] = [dict(r, units=["api"]) for r in cfg["roster"] if r["role"] != "web-engineer"]
+    cfg["models"]["roles"].pop("web-engineer")
+    (root / "factory.yaml").write_text(yaml.safe_dump(cfg, allow_unicode=True))
+    (root / "doc/specs/cart").mkdir(parents=True)
+    (root / "doc/specs/cart/03-tasks.md").write_text(
+        "### Task 1.1: 합\n**Unit:** api\n**Check:** unit: tests/test_sum.sh\n\n### Task 1.2: 곱\n**Unit:** api\n**Check:** unit: tests/test_mul.sh\n")
+    envp = {"PATH": "/usr/bin:/bin", "FACTORY_ROOT": str(root)}
+
+    def cli(tool, *args):
+        return subprocess.run([sys.executable, str(root / "bin" / tool), *args], capture_output=True, text=True, env=envp)
+
+    # task 1.1: 구별하는 테스트 + 구현 → 커밋
+    (repo / "src/sum.sh").write_text("add() { echo $(($1 + $2)); }\n")
+    (repo / "tests/test_sum.sh").write_text(TEST_OK)
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "task 1.1")
+    head = git(repo, "rev-parse", "HEAD")
+    # task 1.2: 항상 통과하는 테스트 + 구현
+    assert cli("evidence", "init", "cart", "1.2", "--base", head).returncode == 0
+    (repo / "src/mul.sh").write_text("mul() { echo $(($1 * $2)); }\n")
+    (repo / "tests/test_mul.sh").write_text("exit 0\n")
+    r = cli("verify", "api", "cart", "--tier", "fast", "--task", "1.2", "--red-check", "--workdir", str(repo))
+    att = json.loads((root / "logs/evidence/cart/1.2.json").read_text())["attempts"][-1]
+    assert att["base_sha"] == head and att["changed_files"] == ["src/mul.sh", "tests/test_mul.sh"]
+    assert att["red_check"]["result"] == "non-discriminating" and r.returncode == 1

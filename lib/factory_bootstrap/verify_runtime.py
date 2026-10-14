@@ -211,10 +211,18 @@ def run_command(name: str, cmd: str, cwd: pathlib.Path, env: dict, *, timeout: i
 
 def verify_tier(root: pathlib.Path, cfg: dict, unit: dict, slug: str, tier: str, *, task: str | None = None,
                 expect: str = "green", only: str | None = None, workdir: pathlib.Path | None = None,
-                base_sha: str | None = None) -> dict:
-    """한 tier를 실행해 attempt dict를 돌려준다(저장은 호출자)."""
+                base_sha: str | None = None, prefer_task_base: bool = True) -> dict:
+    """한 tier를 실행해 attempt dict를 돌려준다(저장은 호출자).
+
+    변경 파일의 기준은 task가 있으면 task 시작 시점(evidence.task_base) — 같은 worktree에서 앞 task가
+    커밋된 뒤에도 이번 task의 변경만 본다. 없으면 worktree 생성 시점(bin/wt base_sha).
+    """
     if workdir is None:
         workdir, base_sha = resolve_workdir(root, unit, slug)
+    if task and prefer_task_base:
+        tb = evidence.task_base(evidence.load(evidence.evidence_path(root, slug, task)))
+        if tb:
+            base_sha = tb
     vcfg = cfg.get("verification") or {}
     tests_cfg = unit.get("tests") or {}
     globs = tests_cfg.get("globs") or []

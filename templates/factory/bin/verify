@@ -3,7 +3,8 @@
 
   bin/verify <unit> <slug> --tier fast|gate [--task X.Y] [--expect red|green] [--red-check] [--only <name>]
 
-- 작업 경로·base는 bin/wt index에서 찾는다(--workdir/--base로 직접 지정 가능)
+- 작업 경로는 bin/wt index에서 찾는다(--workdir로 직접 지정 가능). 변경 파일 기준은 task 시작 시점
+  (bin/evidence init이 기록한 task_base, 없으면 첫 --expect red 시점) → 없으면 worktree 생성 시점. --base로 직접 지정 가능
 - 고정 환경(CI=1, TZ=UTC, LANG=C.UTF-8, PYTHONHASHSEED=0, FACTORY_SEED, NO_COLOR)으로 실행하고,
   $CHANGED_FILES·$CHANGED_TESTS(base 대비 변경 파일)를 주입한다. 비어 있으면 fast.test_all로 대체한다
 - 실패만 짧게 요약한다(JUnit XML이 있으면 우선). 실패한 명령은 코드 변경 없이 재실행해 결과가 바뀌면 flaky다
@@ -76,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         evidence.evidence_path(root, a.slug, key)  # slug·task 검증(실행 전에 거부)
         workdir = a.workdir.resolve() if a.workdir else None
         attempt = vr.verify_tier(root, cfg, unit, a.slug, a.tier, task=a.task, expect=a.expect, only=a.only,
-                                 workdir=workdir, base_sha=a.base)
+                                 workdir=workdir, base_sha=a.base, prefer_task_base=a.base is None)
         if a.red_check:
             from factory_bootstrap import red_check
 

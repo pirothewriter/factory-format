@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """bin/evidence — task 검증 증거(logs/evidence/<slug>/<task>.json) 관리
 
-  bin/evidence init <slug> <task>                  03-tasks.md의 Check·수용 기준으로 증거 파일 초기화(attempts 보존)
+  bin/evidence init <slug> <task> [--base SHA]     03-tasks.md의 Check·수용 기준으로 증거 파일 초기화(attempts 보존)
+                                                   task 시작 시점 커밋(task_base)을 기록 — 기본은 unit worktree의 HEAD
   bin/evidence add-judgment <slug> <task> '<json>' 판정 기록 추가 ({"level":"L1","question":"…","answer":"yes","p":0.9})
   bin/evidence check <slug> <task> [--json]        결정적 task-done 판정(L0') — 모델을 호출하지 않는다
   bin/evidence render <slug>                       doc/specs/<slug>/05-evidence.md + .html
@@ -41,6 +42,25 @@ def _lib(root: pathlib.Path):
     from factory_bootstrap.common import BootstrapError
 
     return evidence, BootstrapError
+
+
+def worktree_head(root: pathlib.Path, slug: str, task: str) -> str | None:
+    """task의 unit worktree HEAD(task 시작 시점). worktree가 아직 없으면 None — 첫 red 시도의 HEAD로 대신한다."""
+    import subprocess
+
+    try:
+        import yaml
+        from factory_bootstrap import evidence, verify_runtime as vr
+
+        md = (root / "doc" / "specs" / slug / "03-tasks.md").read_text(encoding="utf-8")
+        uid = evidence.parse_task(md, task)["unit"]
+        cfg = yaml.safe_load((root / "factory.yaml").read_text(encoding="utf-8"))
+        unit = next(u for u in cfg["units"] if u["id"] == uid)
+        wd, _ = vr.resolve_workdir(root, unit, slug)
+        r = subprocess.run(["git", "rev-parse", "HEAD"], cwd=wd, capture_output=True, text=True)
+        return r.stdout.strip() if r.returncode == 0 else None
+    except Exception:  # noqa: BLE001 — worktree 없음·unit 미지정은 정상 경로
+        return None
 
 
 def load_vcfg(root: pathlib.Path) -> dict:
@@ -134,6 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("init")
     p.add_argument("slug")
     p.add_argument("task")
+    p.add_argument("--base", help="task 시작 시점 커밋(기본: unit worktree HEAD)")
     p = sub.add_parser("check")
     p.add_argument("slug")
     p.add_argument("task")
@@ -169,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
     evidence, BootstrapError = _lib(root)
     try:
         if a.cmd == "init":
-            d = evidence.init(root, a.slug, a.task)
+            d = evidence.init(root, a.slug, a.task, task_base=a.base or worktree_head(root, a.slug, a.task))
             print(f"✓ 증거 초기화: {evidence.evidence_path(root, a.slug, a.task).relative_to(root)} "
                   f"(check={d['check']['kind']}, 기준 {len(d['criteria'])}개, 시도 {len(d['attempts'])}건 보존)")
         elif a.cmd == "check":
