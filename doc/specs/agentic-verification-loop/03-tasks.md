@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 08:12
+**Last Updated:** 2026-10-15 08:14
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 17 |
+| ⏳ Pending | 16 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 6 |
+| ✅ Completed | 7 |
 | **Total** | **23** |
 
 ---
@@ -231,7 +231,8 @@ lib/factory_bootstrap/red_check.py. 사본 = <factory>/.worktrees/.redcheck-<ran
 ---
 
 ### Task 2.3: bin/evidence check — 결정적 task-done 판정 (L0') [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 08:14
 **Priority:** high
 **Depends On:** 1.3, 2.1, 2.2
 
@@ -260,6 +261,9 @@ lib/factory_bootstrap/red_check.py. 사본 = <factory>/.worktrees/.redcheck-<ran
 
 **Files to Modify:**
 - `templates/factory/bin/evidence`, `lib/factory_bootstrap/evidence.py`, `tests/unit/test_evidence_check.py`
+
+**Completion Summary:**
+evidence.decide(): 마지막 fast green 기준 판정 표 — 기록 없음·fail/timeout(1) → flaky(5) → Check 누락(required면 1) → n/a(3, L1 task-done) → refactor(기준선 green=변경 없는 fast 통과 기록 있으면 0+L1 scope-drift, 없으면 3) → red 기록 없음(1) → red-check unsupported(3, L2_REQUIRED: reviewer-q1) → red-check 없음/≠ok(1) → 0(L1 criteria-coverage, scope-drift). quarantined 실패는 제외하고 사유에 표시. advisory·red_check=false 설정 반영. bin/evidence check [--json]: judgments에 L0' 기록, run-log verify. 네트워크 차단(sitecustomize) 상태로 CLI 테스트. red 확인: 신규 19건 구현 전 전부 실패
 
 ---
 

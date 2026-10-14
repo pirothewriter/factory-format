@@ -194,3 +194,69 @@ def read_quarantine(root: pathlib.Path) -> list[dict]:
 
 def open_quarantine(root: pathlib.Path, unit_id: str) -> set[str]:
     return {r["test"] for r in read_quarantine(root) if r["unit"] == unit_id and r["status"] == "open"}
+
+
+# ------------------------------------------------------------------ 결정적 task-done 판정 (L0', 사양 §5)
+
+L1_DEFAULT = "L1: criteria-coverage, scope-drift"
+
+
+def _last(attempts: list[dict], **match) -> dict | None:
+    for a in reversed(attempts):
+        if all(a.get(k) == v for k, v in match.items()):
+            return a
+    return None
+
+
+def decide(data: dict, vcfg: dict) -> dict:
+    """증거 → {code, verdict, line, reasons, next}. 표의 위에서부터 첫 번째로 맞는 행을 쓴다.
+
+    code: 0 통과 후보(L1로) · 1 실패 · 3 escalate · 5 flaky
+    """
+    kind = (data.get("check") or {}).get("kind", "missing")
+    attempts = data.get("attempts") or []
+    green = _last(attempts, tier="fast", expect="green")
+
+    def out(code, line, reasons=(), nxt=()):
+        verdict = {0: "pass", 1: "fail", 3: "escalate", 5: "flaky"}[code]
+        return {"code": code, "verdict": verdict, "line": line, "reasons": list(reasons), "next": list(nxt)}
+
+    if not green:
+        return out(1, "fail — fast tier green 기록이 없습니다(bin/verify --tier fast 를 먼저 실행)")
+    statuses = {c["name"]: c["status"] for c in green["commands"]}
+    failed = [n for n, s in statuses.items() if s in ("fail", "timeout")]
+    if failed:
+        return out(1, f"fail — fast 명령 실패: {', '.join(failed)}")
+    flaky = [n for n, s in statuses.items() if s == "flaky"]
+    if flaky:
+        return out(5, f"flaky — {', '.join(flaky)}: 재실행으로 결과가 바뀌었습니다. 통과로 치지 않습니다",
+                   green.get("flaky") or [], ["격리: bin/evidence quarantine add", "사람에게 3지선다 보고"])
+    quarantined = [n for n, s in statuses.items() if s == "quarantined"]
+    notes = [f"quarantined(격리 목록의 실패는 판정에서 제외): {', '.join(quarantined)}"] if quarantined else []
+    required = vcfg.get("check_first", "required") == "required"
+    if kind == "missing":
+        if required:
+            return out(1, "fail — task에 Check가 없습니다(03-tasks.md **Check:** — 실행할 수 없으면 n/a — 사유)")
+        return out(3, "escalate — Check가 없습니다(advisory)", notes, ["L1: task-done"])
+    if kind == "n/a":
+        return out(3, "escalate — Check가 n/a입니다: 텍스트 판정으로 넘깁니다", notes + [data["check"].get("reason") or ""],
+                   ["L1: task-done"])
+    if kind == "refactor":
+        baseline = any(a.get("tier") == "fast" and a.get("expect", "green") == "green" and not a.get("changed_files")
+                       and all(c["status"] == "pass" for c in a["commands"]) for a in attempts)
+        if not baseline:
+            return out(3, "escalate — refactor인데 변경 전 기준선(green) 기록이 없습니다", notes,
+                       ["L2: 리뷰어가 외부 동작 동일성을 확인"])
+        return out(0, "pass 후보 — refactor: 기준선 green → 변경 후 green", notes, ["L1: scope-drift"])
+    if required and not any(a.get("expect") == "red" and a.get("red") == "ok" for a in attempts):
+        return out(1, "fail — check-first 위반: 구현 전 red 기록이 없습니다(bin/verify --expect red)", notes)
+    rc = (green.get("red_check") or {}).get("result")
+    if rc == "unsupported":
+        return out(3, "escalate — red-check unsupported(테스트·구현이 같은 파일)", notes + [green["red_check"].get("note", "")],
+                   ["L2_REQUIRED: reviewer-q1", L1_DEFAULT])
+    if vcfg.get("red_check", True):
+        if rc is None:
+            return out(1, "fail — red-check 기록이 없습니다(bin/verify --red-check)", notes)
+        if rc != "ok":
+            return out(1, f"fail — red-check {rc}: {(green.get('red_check') or {}).get('note', '')}".rstrip(": "), notes)
+    return out(0, "pass 후보 — red → green, red-check ok", notes, [L1_DEFAULT])

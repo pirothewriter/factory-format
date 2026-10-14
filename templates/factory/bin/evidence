@@ -3,8 +3,10 @@
 
   bin/evidence init <slug> <task>                  03-tasks.md의 Check·수용 기준으로 증거 파일 초기화(attempts 보존)
   bin/evidence add-judgment <slug> <task> '<json>' 판정 기록 추가 ({"level":"L1","question":"…","answer":"yes","p":0.9})
+  bin/evidence check <slug> <task> [--json]        결정적 task-done 판정(L0') — 모델을 호출하지 않는다
 
-종료 코드: 0 성공 · 2 사용 오류(잘못된 slug/task, 스키마 위반, 파일 없음)
+종료 코드: 0 성공·통과 후보 · 1 실패 · 3 escalate(다음 단계는 출력의 next) · 5 flaky
+           · 2 사용 오류(잘못된 slug/task, 스키마 위반, 파일 없음)
 """
 from __future__ import annotations
 
@@ -34,6 +36,47 @@ def _lib(root: pathlib.Path):
     return evidence, BootstrapError
 
 
+def load_vcfg(root: pathlib.Path) -> dict:
+    try:
+        import yaml
+
+        return (yaml.safe_load((root / "factory.yaml").read_text(encoding="utf-8")) or {}).get("verification") or {}
+    except (OSError, ImportError):
+        return {}
+
+
+def run_log(root: pathlib.Path, event: str, data: dict) -> None:
+    import subprocess
+
+    rl = root / "bin" / "run-log"
+    if rl.is_file():
+        subprocess.run([sys.executable, str(rl), event, json.dumps(data, ensure_ascii=False)], capture_output=True,
+                       env={**os.environ, "FACTORY_ROOT": str(root)})
+
+
+def cmd_check(root: pathlib.Path, evidence, a) -> int:
+    from factory_bootstrap.common import BootstrapError
+
+    path = evidence.evidence_path(root, a.slug, a.task)
+    data = evidence.load(path)
+    if data is None:
+        raise BootstrapError(f"증거 파일이 없습니다: {path.relative_to(root)} (bin/evidence init → bin/verify)")
+    r = evidence.decide(data, load_vcfg(root))
+    evidence.add_judgment(root, a.slug, a.task, {"level": "L0'", "question": "task-done(evidence)",
+                                                  "answer": r["verdict"], "verdict": r["verdict"] if r["verdict"] in ("pass", "fail", "escalate") else "fail",
+                                                  "by": "bin/evidence check", "note": r["line"]})
+    run_log(root, "verify", {"slug": a.slug, "task": a.task, "level": "L0'", "result": r["verdict"]})
+    print(f"[{a.task}] {r['line']}")
+    for x in r["reasons"]:
+        if x:
+            print(f"  - {x}")
+    for x in r["next"]:
+        print(f"  → {x}")
+    if a.json:
+        print(json.dumps(r, ensure_ascii=False))
+    return r["code"]
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="bin/evidence", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -41,6 +84,10 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("init")
     p.add_argument("slug")
     p.add_argument("task")
+    p = sub.add_parser("check")
+    p.add_argument("slug")
+    p.add_argument("task")
+    p.add_argument("--json", action="store_true")
     p = sub.add_parser("add-judgment")
     p.add_argument("slug")
     p.add_argument("task")
@@ -53,6 +100,8 @@ def main(argv: list[str] | None = None) -> int:
             d = evidence.init(root, a.slug, a.task)
             print(f"✓ 증거 초기화: {evidence.evidence_path(root, a.slug, a.task).relative_to(root)} "
                   f"(check={d['check']['kind']}, 기준 {len(d['criteria'])}개, 시도 {len(d['attempts'])}건 보존)")
+        elif a.cmd == "check":
+            return cmd_check(root, evidence, a)
         elif a.cmd == "add-judgment":
             try:
                 j = json.loads(a.json)
