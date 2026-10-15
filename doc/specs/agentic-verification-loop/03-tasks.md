@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 09:05
+**Last Updated:** 2026-10-15 09:06
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 1 |
+| ⏳ Pending | 0 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 22 |
+| ✅ Completed | 23 |
 | **Total** | **23** |
 
 ---
@@ -790,7 +790,8 @@ README(개념에 검증 루프·L0'·라우팅 표·구조도·verification 설�
 ---
 
 ### Task 5.2: P2·P3 문서 마무리 [P3]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 09:06
 **Priority:** low
 **Depends On:** 3.1, 3.2, 3.3, 3.4, 3.5, 4.3
 
@@ -806,6 +807,9 @@ README(개념에 검증 루프·L0'·라우팅 표·구조도·verification 설�
 
 **Files to Modify:**
 - `README.md`, `doc/README.html`, `doc/specs/agentic-verification-loop/*`
+
+**Completion Summary:**
+README(스캔·분석 단계 설명, 결정 콘솔 카드, 강한 oracle·교훈·건강도, fixture 5종), doc/README.html, 04-implementation Session 2·Goals↔구현 위치 표·Known Issues·Next Steps, 사양서 Status=Implemented·P2/P3 Changelog, HTML 전부 재생성. 전체 374 passed(E2E 5종 + loop-sim)
 
 ---
 

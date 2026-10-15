@@ -2,17 +2,17 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Tasks:** doc/specs/agentic-verification-loop/03-tasks.md
-**Status:** MVP 완료 (12/12) · P2·P3 대기
+**Status:** 완료 (21/21) — MVP 12 · P2 5 · P3 4
 
 ## Progress
 
 | 마일스톤 | 완료 | 전체 |
 |---|---|---|
 | MVP (증거 기반 verify 핵심) | 12 | 12 |
-| P2 (oracle 확장과 학습) | 0 | 5 |
-| P3 (bootstrap 제안) | 0 | 4 |
+| P2 (oracle 확장과 학습) | 5 | 5 |
+| P3 (bootstrap 제안) | 4 | 4 |
 
-테스트: pytest 342건 통과(bootstrap E2E 4종 + loop-sim 포함). judge 회귀 기준선 `tests/judge/reports/20261015-0839`.
+테스트: pytest 374건 통과(bootstrap E2E 5종 + loop-sim 포함). judge 회귀 기준선 `tests/judge/reports/20261015-0839`.
 
 ## Session 1 — 2026-10-15 (MVP)
 
@@ -44,6 +44,41 @@
 - **예산 초과 경고 위치:** STATUS 파일은 한 단어(`ready`/`incomplete`)로 다른 도구가 읽습니다. 그래서 경고는 STATUS가 아니라 verify 리포트(`doc/bootstrap/verify-report.md`)와 터미널 출력에 남깁니다
 - **절차 메모:** 2.1은 구현을 먼저 쓰고 테스트를 뒤에 썼습니다. 대신 변이 3종으로 테스트가 실제로 실패하는지 확인했습니다. 나머지 task는 테스트를 먼저 써서 구현 전 실패를 확인했습니다
 
+## Session 2 — 2026-10-15 (P2·P3)
+
+| task | 커밋 | 내용 |
+|---|---|---|
+| 3.1 | 9f75132 | property 제안: plan-decompose를 템플릿화, 감지 도구·권장 도구·required_risk, 최소 실패 사례 저장 계약 |
+| 3.2 | fecb114 | differential skill, `bin/evidence differential approve·record`(사유 필수), 미승인 불일치 = gate 실패 |
+| 3.3 | 376c583 | feedback-resolve "교훈 고정"(테스트 > rule > hook 🚧 > doc/lessons.md), run-log `lesson` |
+| 3.4 | 2e0e35e | `bin/evidence health`, 런 요약 "루프 건강도" 절, nightly-maintenance 입력 |
+| 3.5 | f9dffe4 | app-drive skill(run이 있을 때만), feature map 템플릿, `bin/evidence add-e2e`, 05-evidence E2E 표 |
+| 3.6 | 2c6f58e | 실행 진입점·E2E 명령 감지(node·python·Spring Boot·compose) |
+| 3.7 | be22f0f | 분석 run·feature_map 제안, 결정 콘솔 B2 카드, feature map 렌더 |
+| 4.3 | f236722 | 5번째 E2E 시나리오(ts-web-e2e) |
+| 5.2 | (이 커밋) | README·문서 마무리 |
+
+### 구현 중 결정
+
+- **differential CLI 형태:** 사양의 `add-differential` 하나 대신 `differential approve`(승인 기록)와 `differential record`(하네스 결과 대조)로 나눴습니다. 승인 행위와 측정 결과를 섞지 않기 위해서입니다
+- **E2E gate 기본값:** 결정 콘솔의 E2E 카드는 "추가 안 함"을 추천합니다. 부트스트랩 DoD가 gate 명령을 실제로 실행하므로, 브라우저·앱 기동 준비가 안 된 상태에서 E2E를 넣으면 DoD가 실패합니다
+- **feature map 저장 위치:** 채택한 흐름은 `factory.yaml` 이 아니라 `doc/feature-map.md` 에만 둡니다(설정이 아니라 살아 있는 문서). compose가 작업 디렉토리에 `feature_map.json` 을 남기고 render가 이를 읽습니다
+
+## 사양 Goals ↔ 구현 위치
+
+| Goal | 구현 |
+|---|---|
+| 모든 task에 실행 가능한 check, red→green 없으면 통과 불가 | plan-decompose `**Check:**`, execute check-first, `bin/verify --expect red`, `evidence.decide` |
+| red-check | `lib/factory_bootstrap/red_check.py`, `bin/verify --red-check`, task_base |
+| fast/gate 2단계, 60초 예산, 짧은 출력 | `schemas/factory.schema.json`, `compose.tier_verify`, `verify_runtime.py`, `_budget.json` |
+| flaky 판별·격리·사람 알림 | `verify_runtime.run_command`, `bin/evidence quarantine`, `doc/quarantine.md`, verify skill 6 |
+| L1 task-done → 결정적 판정 + criteria-coverage | `bin/evidence check`, `prompts/judge/criteria-coverage.md`, `judge.routes` |
+| 05-evidence + PR 본문 요약 | `evidence.render`·`pr_body`, pr skill |
+| 리뷰어 독립성 | dispatch-contract "리뷰 dispatch", `bin/evidence render --brief`, reviewer 정의 |
+| property·differential·교훈 | plan-decompose Property, differential skill, feedback-resolve 7b |
+| 루프 건강도 | `evidence.health`, 런 요약 절 |
+| run·feature map·app-drive, bootstrap 제안 | `detectors/runtime.py`, analyze 스키마·프롬프트, 결정 콘솔 B2, app-drive skill |
+
 ## Known Issues
 
 - 실제 대상 레포(vitest·pytest·Gradle)에서 `$CHANGED_FILES` 관련 테스트 명령과 red-check를 돌려 본 적은 없습니다. loop-sim은 셸 테스트 러너로 결정적으로만 검증했습니다
@@ -52,7 +87,10 @@
 - skip 패치 제안은 테스트 이름에서 위치를 추정합니다. 동적으로 생성되는 테스트(파라미터화·each)는 위치를 특정하지 못해 종료 코드 3을 냅니다
 - Jev 판정은 실행마다 ±10%p 흔들립니다. 기준선은 단일 측정 값입니다
 
+- 실제 LLM 분석에서 run·feature_map 제안의 품질은 측정하지 않았습니다(fixture로만 검증)
+- app-drive는 지시문입니다. 실제 Playwright MCP·CLI로 앱을 조작해 본 적은 없습니다
+
 ## Next Steps
 
-- P2: property 제안(3.1), differential(3.2), 교훈 고정(3.3), 루프 건강도(3.4), app-drive·feature map(3.5)
-- P3: run·E2E 감지(3.6), analyze 제안·콘솔 카드(3.7), fixture 시나리오(4.3), 문서 마무리(5.2)
+- 실제 대상 레포(예: kbo-manager)로 팩토리를 만들고 `claude` 안에서 check-first → verify → gate → PR 한 바퀴를 실사용해 봅니다(fast 명령·red-check·app-drive 실측)
+- 원격 저장소 push 후 CI(ubuntu·macOS) 실행 확인(🚧 사용자 승인 필요)

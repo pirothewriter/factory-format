@@ -1,6 +1,6 @@
 # 에이전트 검증 루프 개선 (Agentic Verification)
 
-**Status:** Implementing — MVP 완료 (2026-10-15), P2·P3 진행 예정
+**Status:** Implemented (MVP + P2 + P3, 2026-10-15)
 **Author:** Claude Code
 **Date:** 2026-10-15
 **Branch:** preflight/agentic-verification-loop
@@ -605,3 +605,10 @@ reviewer·senior-reviewer 에이전트 정의(`_macros/agent.j2`)에 같은 질�
 - **증거 스키마 위치(§2.3):** 시드 `schemas/evidence.schema.json` 에 둡니다. 팩토리에는 `.factory/schemas/` 로 설치됩니다
 - **DoD 예산 경고(§14):** 경고는 STATUS가 아니라 verify 리포트와 터미널 출력에 남깁니다. STATUS는 한 단어로 유지합니다
 - **결정 콘솔 직접 입력(§14):** `fast: lint=…, test=…; gate: build=…` 블록 형식과 평면 형식을 모두 받습니다. 선택지 위에 덮어쓸 때 평면 `test` 는 fast·gate를 모두 대체하고 `test_all` 대체 명령은 버립니다
+
+### 2026-10-15 — P2·P3 구현 반영
+
+- **differential CLI(§9):** `add-differential` 대신 `bin/evidence differential approve`(사유 필수)와 `record`(하네스 결과 대조 → `<unit>-gate` 증거, 미승인 불일치 = gate 실패)로 나눴습니다
+- **E2E gate(§8):** 결정 콘솔 E2E 카드의 추천은 "추가 안 함"입니다. DoD가 gate를 실제로 실행하기 때문입니다
+- **feature map(§8):** 채택한 초안은 `doc/feature-map.md` 에만 렌더합니다(`factory.yaml` 에 넣지 않음)
+- **plan-decompose·feedback-resolve:** 설정에 따라 지시가 달라지도록 `.j2` 템플릿으로 전환했습니다(property 모드, lessons 모드)

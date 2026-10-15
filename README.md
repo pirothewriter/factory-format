@@ -23,6 +23,9 @@ cd <생성한-팩토리-경로> && claude
   - **fast / gate:** 매 사이클은 관련 테스트만(예산 60초), PR 전에는 전체·E2E를 돌립니다. 출력은 실패만 짧게, 실행 환경은 고정합니다
   - **flaky 격리:** 재실행으로 결과가 바뀌면 통과로 치지 않고 `doc/quarantine.md` 에 등록해 사람이 결정합니다
   - **증거 문서:** 사람은 diff 대신 `05-evidence.html`(PR 본문 요약)을 검토합니다
+  - **강한 oracle:** 순수 함수·위험 경로 계산엔 property(평문 불변식), migration엔 differential(옛 시스템 = oracle, 승인 차이는 사유 필수), 사용자 흐름엔 E2E(`app-drive` 가 앱을 띄워 UI와 API 응답을 함께 기록)
+  - **교훈 고정:** 리뷰 지적·사람에게 넘어간 실패는 회귀 테스트 > rule > hook 순서로 고정합니다(`feedback-resolve`)
+  - **루프 건강도:** fast 시간·flaky·red-check 실패율·재dispatch·판정 단계를 런 요약에 보여주고 개선 task를 제안합니다(`bin/evidence health`)
 - **판정 cascade** — 싼 판정부터 쓰고 불확실할 때만 비싼 판정으로 올립니다
 
   | 단계 | 판정자 | 언제 |
@@ -60,8 +63,8 @@ Python 의존성(PyYAML·Jinja2·jsonschema)은 첫 실행 때 `.venv` 에 자�
 
 1. **환경 확인** — 필수 도구와 선택 도구를 감지합니다
 2. **프로젝트 정보** — 이름, 목적 한 줄, 대상 레포 경로(여러 개·모노레포 가능), 팩토리를 만들 경로(직접 입력, 이미 있으면 거부)
-3. **스캔** — TS/JS(npm·pnpm·yarn·bun), Python(uv·poetry·pip), JVM(Gradle·Maven, 멀티 프로젝트)의 스택·verify 명령·모노레포·CI를 LLM 없이 감지합니다(그 밖의 스택은 LLM 분석)
-4. **분석** — `claude -p` (Sonnet, 읽기 전용 도구)로 레이어·경계·계약·위험 경로를 분석하고 역할 구성을 제안합니다
+3. **스캔** — TS/JS(npm·pnpm·yarn·bun), Python(uv·poetry·pip), JVM(Gradle·Maven, 멀티 프로젝트)의 스택·verify 명령(fast/gate)·테스트 위치·property/E2E 도구·앱 실행 진입점(dev 스크립트·FastAPI·Spring Boot·compose)·모노레포·CI를 LLM 없이 감지합니다(그 밖의 스택은 LLM 분석)
+4. **분석** — `claude -p` (Sonnet, 읽기 전용 도구)로 레이어·경계·계약·위험 경로를 분석하고 역할 구성, 앱 실행 방법(run), 사용자 흐름 초안(feature map, 최대 5개)을 제안합니다
 5. **결정** — 브라우저로 **결정 콘솔 HTML**이 열립니다(아래 4절)
 6. **생성** — `factory.yaml` 을 확정하고 팩토리를 렌더합니다
 7. **DoD 검사** — placeholder 0개, 구조 일치, **verify 명령을 실제로 실행해 통과**하는지 확인합니다(실행 전 확인을 받습니다)
@@ -71,7 +74,7 @@ Python 의존성(PyYAML·Jinja2·jsonschema)은 첫 실행 때 `.venv` 에 자�
 
 ## 4. 결정 콘솔
 
-분석 결과(위험 등급, unit, verify 명령, 역할·모델, 도메인 규칙·gate, loop 모드, judge provider 등)를 카드로 보여주고 추천안을 표시합니다.
+분석 결과(위험 등급, unit, verify 명령 fast/gate, 앱 실행 방법·E2E·feature map, 역할·모델, 도메인 규칙·gate, loop 모드, judge provider 등)를 카드로 보여주고 추천안을 표시합니다.
 
 - 핵심 항목을 고르면 하단 버튼이 켜집니다
 - **[JSON 다운로드]** → 터미널이 `~/Downloads/factory-decisions-<runId>.json` 을 자동 감지합니다
@@ -143,7 +146,7 @@ Python 의존성(PyYAML·Jinja2·jsonschema)은 첫 실행 때 `.venv` 에 자�
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest -q                 # 단위·통합 + E2E (FACTORY_SKIP_E2E=1 로 E2E 생략)
-tests/e2e/bootstrap_e2e.sh                    # fixture 4종으로 bootstrap 전체 흐름 (LLM·네트워크 없음)
+tests/e2e/bootstrap_e2e.sh                    # fixture 5종으로 bootstrap 전체 흐름 (LLM·네트워크 없음)
 tests/e2e/loop_sim.sh                         # 생성된 팩토리 안에서 검증 루프 한 바퀴(정상 1·부정 3)
 .venv/bin/python tests/judge/run_regression.py  # judge 판정 회귀 (API 키 필요)
 ```
