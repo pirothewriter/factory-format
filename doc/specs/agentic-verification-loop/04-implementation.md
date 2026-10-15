@@ -2,13 +2,13 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Tasks:** doc/specs/agentic-verification-loop/03-tasks.md
-**Status:** 완료 (21/21) — MVP 12 · P2 5 · P3 4
+**Status:** 완료 (23/23) — MVP 14 · P2 5 · P3 4
 
 ## Progress
 
 | 마일스톤 | 완료 | 전체 |
 |---|---|---|
-| MVP (증거 기반 verify 핵심) | 12 | 12 |
+| MVP (증거 기반 verify 핵심) | 14 | 14 |
 | P2 (oracle 확장과 학습) | 5 | 5 |
 | P3 (bootstrap 제안) | 4 | 4 |
 
