@@ -173,6 +173,27 @@ def feature_map_rows(decisions: dict, analyses: dict[str, dict]) -> list[dict]:
     return [{**f, "unit": uid} for uid, a in analyses.items() if not a.get("analysis_failed") for f in a.get("feature_map") or []]
 
 
+def effective_check_first(cfg: dict, unit: dict) -> str:
+    return unit.get("check_first") or (cfg.get("verification") or {}).get("check_first", "required")
+
+
+def apply_check_first_fallback(cfg: dict) -> list[str]:
+    """fast.test가 없는 unit은 check-first를 강제할 수 없으므로 unit 단위로 advisory로 낮춘다(경고 반환).
+
+    unit에 check_first를 명시한 경우는 건드리지 않는다 — 사람이 required라고 적었으면 의미 검증에서 오류가 난다.
+    """
+    warns = []
+    if (cfg.get("verification") or {}).get("check_first", "required") != "required":
+        return warns
+    for u in cfg["units"]:
+        if "check_first" in u or "test" in ((u.get("verify") or {}).get("fast") or {}):
+            continue
+        u["check_first"] = "advisory"
+        warns.append(f"units.{u['id']}: 테스트 명령(fast.test)이 없어 check-first를 advisory로 둡니다 — "
+                     "테스트 러너를 도입하는 task를 먼저 진행한 뒤 factory.yaml에서 check_first를 지우면 required로 돌아갑니다")
+    return warns
+
+
 def commands_for(tier: dict, changed: bool | dict) -> list[tuple[str, str]]:
     """tier 맵 → 실행할 (이름, 명령) 목록. test_all은 대체용이라 따로 실행하지 않는다.
 
@@ -219,8 +240,8 @@ def validate_semantics(cfg: dict) -> list[str]:
     ids = [u["id"] for u in cfg["units"]]
     if len(ids) != len(set(ids)):
         errors.append(f"units id 중복: {ids}")
-    check_first = (cfg.get("verification") or {}).get("check_first", "required")
     for u in cfg["units"]:
+        check_first = effective_check_first(cfg, u)
         fast = ((u.get("verify") or {}).get("fast") or {})
         if not commands_for(fast, changed=True):
             errors.append(f"units.{u['id']}.verify.fast: 명령이 최소 1개 필요합니다 (DoD 요건)")
@@ -394,7 +415,7 @@ def main(argv: list[str]) -> int:
     analyses = {p.stem: read_json(p) for p in sorted((wd / "analysis").glob("*.json"))}
     cfg = compose(read_json(wd / "intake.json"), read_json(wd / "proposal.json"), read_json(wd / "decisions.json"),
                   env, read_json(wd / "units.json"), analyses)
-    warnings = validate_semantics(cfg)
+    warnings = apply_check_first_fallback(cfg) + validate_semantics(cfg)
     jp = cfg["models"]["wrappers"]["judge"]["provider"]
     key_env = cfg["providers"].get(jp, {}).get("key_env")
     if key_env and not env.get("tools", {}).get({"TYPESAFE_API_KEY": "typesafe_key",

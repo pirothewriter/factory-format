@@ -67,6 +67,15 @@ def worktree_head(root: pathlib.Path, slug: str, task: str) -> str | None:
         return None
 
 
+def load_cfg(root: pathlib.Path) -> dict:
+    try:
+        import yaml
+
+        return yaml.safe_load((root / "factory.yaml").read_text(encoding="utf-8")) or {}
+    except (OSError, ImportError):
+        return {}
+
+
 def load_vcfg(root: pathlib.Path) -> dict:
     try:
         import yaml
@@ -92,7 +101,7 @@ def cmd_check(root: pathlib.Path, evidence, a) -> int:
     data = evidence.load(path)
     if data is None:
         raise BootstrapError(f"증거 파일이 없습니다: {path.relative_to(root)} (bin/evidence init → bin/verify)")
-    r = evidence.decide(data, load_vcfg(root))
+    r = evidence.decide(data, evidence.unit_vcfg(load_cfg(root), data.get("unit")))
     evidence.add_judgment(root, a.slug, a.task, {"level": "L0'", "question": "task-done(evidence)",
                                                   "answer": r["verdict"], "verdict": r["verdict"] if r["verdict"] in ("pass", "fail", "escalate") else "fail",
                                                   "by": "bin/evidence check", "note": r["line"]})

@@ -83,6 +83,11 @@ def run(root: pathlib.Path, cfg: dict, unit: dict, slug: str, attempt: dict, *, 
 
     if kind in EXEMPT:
         return {"result": "exempt", "note": f"check 종류가 {kind} — 사유는 L1·L2가 검토합니다"}
+    from .compose import effective_check_first
+
+    advisory = effective_check_first(cfg, unit) == "advisory"
+    if advisory and "test" not in ((unit.get("verify") or {}).get("fast") or {}):
+        return {"result": "exempt", "note": "테스트 명령이 없는 unit(check_first advisory) — 테스트 러너 도입 전"}
     base = attempt.get("base_sha")
     if not base:
         return {"result": "error", "note": "base 커밋을 알 수 없습니다(bin/wt 또는 --base)"}
@@ -94,6 +99,8 @@ def run(root: pathlib.Path, cfg: dict, unit: dict, slug: str, attempt: dict, *, 
     if inline:
         return {"result": "unsupported", "impl_files": impl, "test_files": tests,
                 "note": f"테스트와 구현이 같은 파일에 있습니다: {', '.join(inline)} — L2 리뷰어 질문 1 필수"}
+    if not tests and advisory:
+        return {"result": "exempt", "impl_files": impl, "test_files": [], "note": "이번 task에 테스트 변경 없음(check_first advisory)"}
     if not tests:
         return {"result": "no-tests", "impl_files": impl, "test_files": [],
                 "note": "이번 task에서 바뀐 테스트 파일이 없습니다(tests.globs 기준)"}

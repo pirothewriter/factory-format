@@ -823,3 +823,14 @@ def add_e2e(root: pathlib.Path, slug: str, key: str, item: dict) -> list[str]:
     if not item.get("screenshots") and not item.get("trace"):
         warn.append("스크린샷·trace가 없습니다")
     return warn
+
+
+def unit_vcfg(cfg: dict, unit_id: str | None) -> dict:
+    """unit별 check_first를 반영한 verification 설정. advisory이고 테스트 명령이 없는 unit은 red-check도 끈다."""
+    v = dict((cfg or {}).get("verification") or {})
+    u = next((x for x in (cfg or {}).get("units", []) if x["id"] == unit_id), None)
+    if u and u.get("check_first"):
+        v["check_first"] = u["check_first"]
+        if u["check_first"] == "advisory" and "test" not in ((u.get("verify") or {}).get("fast") or {}):
+            v["red_check"] = False
+    return v

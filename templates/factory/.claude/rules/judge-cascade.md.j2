@@ -13,7 +13,7 @@
 
 ## 원칙
 
-- **check-first:** 모든 task는 구현 전에 실패하는 check(red)를 가진다(`verification.check_first: {{ verification.check_first }}`). 예외는 `n/a — 사유`·`refactor — 사유` 뿐이고, 사유는 L1·L2가 검토합니다
+- **check-first:** 모든 task는 구현 전에 실패하는 check(red)를 가진다(`verification.check_first: {{ verification.check_first }}`). 예외는 `n/a — 사유`·`refactor — 사유` 뿐이고, 사유는 L1·L2가 검토합니다{% for u in units if u.get("check_first") %}{% if loop.first %}. unit별 예외:{% endif %} {{ u.id }}={{ u.check_first }}{% endfor %}
 - **red-check:** 새 테스트는 구현을 base로 되돌린 사본에서 실패해야 합니다(`verification.red_check: {{ "true" if verification.red_check else "false" }}`). 통과하면 그 테스트는 이번 변경을 검사하지 않는 것입니다(non-discriminating)
 - **재실행으로 통과시키지 않습니다.** 같은 코드에서 결과가 달라지면 그것은 결함입니다. `bin/verify` 가 flaky(종료 코드 5)를 내면 통과가 아니라 격리 대상입니다
 - **fast는 빠르게:** fast tier 예산은 {{ verification.fast_budget_sec or "없음" }}초입니다. {{ verification.fast_budget_alert_after }}회 연속 넘으면 `bin/verify` 가 `BUDGET_ALERT` 를 출력합니다 — 사용자에게 알리고 fast.test 개선 task를 제안하되 작업은 계속합니다

@@ -699,6 +699,14 @@
               }
             }
           ]
+        },
+        "check_first": {
+          "enum": [
+            "required",
+            "risk_only",
+            "advisory"
+          ],
+          "description": "unit별 check-first 강도(없으면 verification.check_first). 테스트 러너가 없는 unit은 bootstrap이 advisory로 둔다"
         }
       }
     },

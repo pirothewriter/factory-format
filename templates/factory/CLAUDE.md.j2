@@ -20,11 +20,16 @@
 
 ## 경계 단위 (units)
 
-| unit | 경로 | 스택 | verify |
-|---|---|---|---|
+| unit | 경로 | 스택 | verify | check-first |
+|---|---|---|---|---|
 {% for u in units %}
-| {{ u.id }} | `{{ u.path }}` | {{ u.stack.lang }}{% if u.stack.pm %} ({{ u.stack.pm }}){% endif %} | {% for t in ["fast", "gate"] %}{% for k, v in u.verify[t].items() %}{{ t }}.{{ k }}: `{{ v }}`<br>{% endfor %}{% endfor %} |
+| {{ u.id }} | `{{ u.path }}` | {{ u.stack.lang }}{% if u.stack.pm %} ({{ u.stack.pm }}){% endif %} | {% for t in ["fast", "gate"] %}{% for k, v in u.verify[t].items() %}{{ t }}.{{ k }}: `{{ v }}`<br>{% endfor %}{% endfor %} | {{ u.get("check_first") or verification.check_first }} |
 {% endfor %}
+{% set no_runner = [] %}{% for u in units if u.get("check_first") == "advisory" and "test" not in u.verify.fast %}{% set _ = no_runner.append(u.id) %}{% endfor %}
+{% if no_runner %}
+
+> ⚠ **테스트 러너가 없는 unit:** {{ no_runner | join(", ") }} — 이 unit들은 check-first를 강제할 수 없어 advisory입니다(red-check 면제, L0' 판정이 느슨함). **첫 작업으로 테스트 러너 도입을 제안합니다.** 도입 후 `factory.yaml` 에 `fast.test` 를 넣고 unit의 `check_first` 를 지우면 required로 돌아갑니다.
+{% endif %}
 
 대상 레포는 **직접 수정하지 않습니다.** 구현은 항상 `bin/wt create <unit> <slug>` 로 만든 worktree(`{{ worktree_root }}`)에서 합니다.
 
