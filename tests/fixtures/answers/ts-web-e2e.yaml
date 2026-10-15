@@ -1,0 +1,6 @@
+name: Acme Web
+slug: acme-web
+purpose: 주문 조회 웹 화면
+targets:
+- ts-web-app
+factory_path: __OUT__/factory

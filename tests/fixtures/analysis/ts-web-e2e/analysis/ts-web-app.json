@@ -1,0 +1,59 @@
+{
+  "unit": "ts-web-app",
+  "path": "(fixture)/ts-web-app",
+  "stack": {
+    "lang": "typescript",
+    "pm": "pnpm"
+  },
+  "structure": {
+    "layers": [
+      {
+        "name": "views",
+        "path": "src",
+        "role": "화면"
+      }
+    ],
+    "source_glob": "src/**/*.ts",
+    "boundaries": []
+  },
+  "contracts": [],
+  "verify": {
+    "test": "pnpm run test",
+    "typecheck": "pnpm run typecheck",
+    "evidence": [
+      "package.json/pyproject.toml scripts"
+    ]
+  },
+  "test_harness": {
+    "runner": "node",
+    "limitations": [
+      "fixture: 즉시 통과하는 명령"
+    ]
+  },
+  "risk_paths": [],
+  "domain_signals": [
+    "주문"
+  ],
+  "gotcha_candidates": [],
+  "run": {
+    "start": "pnpm run dev",
+    "health": "curl -fsS http://localhost:5180",
+    "note": "vite dev 서버, 외부 의존 없음"
+  },
+  "feature_map": [
+    {
+      "feature": "주문 상세 보기",
+      "path": "/orders/:id",
+      "selector_api": "[data-test=order-total] · GET /orders/:id",
+      "expected": "합계가 원 단위 정수로 표시",
+      "gotcha": "금액은 서버가 정수(원)로 준다"
+    },
+    {
+      "feature": "주문 목록",
+      "path": "/orders",
+      "selector_api": "GET /orders",
+      "expected": "최근 주문 20건",
+      "gotcha": ""
+    }
+  ]
+}

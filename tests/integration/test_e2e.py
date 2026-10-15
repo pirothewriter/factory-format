@@ -1,4 +1,4 @@
-"""bootstrap.sh 전체 흐름 E2E (fixture 2종, LLM·네트워크 없음). FACTORY_SKIP_E2E=1 이면 건너뜀."""
+"""bootstrap.sh 전체 흐름 E2E (fixture 5종, LLM·네트워크 없음). FACTORY_SKIP_E2E=1 이면 건너뜀."""
 import os
 import subprocess
 

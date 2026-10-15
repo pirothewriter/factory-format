@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 09:02
+**Last Updated:** 2026-10-15 09:05
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 2 |
+| ⏳ Pending | 1 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 21 |
+| ✅ Completed | 22 |
 | **Total** | **23** |
 
 ---
@@ -736,7 +736,8 @@ cases/criteria-coverage.yaml 16건(yes 6·no 6·escalate 4), intake-type에 migr
 ---
 
 ### Task 4.3: run·E2E 제안 fixture 시나리오 [P3]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 09:05
 **Priority:** low
 **Depends On:** 3.7
 
@@ -752,6 +753,9 @@ cases/criteria-coverage.yaml 16건(yes 6·no 6·escalate 4), intake-type에 migr
 
 **Files to Modify:**
 - `tests/fixtures/{repos,analysis,decisions,answers}/*`, `tests/e2e/bootstrap_e2e.sh`
+
+**Completion Summary:**
+새 fixture ts-web-app(vite dev --port 5180, @playwright/test, playwright.config.ts) + analysis(run·feature_map 2흐름)·proposal·answers·decisions(run 채택, E2E 추가 안 함, feature map 채택). bootstrap_e2e.sh 5번째 시나리오 ts-web-e2e: factory.yaml run, app-drive skill, feature-map 채택 흐름, E2E gate 미추가 단언. 기존 4종에는 'run 없음 → app-drive 없음' 단언 추가. 전체 통과
 
 ---
 

@@ -1,0 +1,14 @@
+{
+  "name": "acme-web-app",
+  "private": true,
+  "packageManager": "pnpm@9.12.0",
+  "scripts": {
+    "test": "node -e \"console.log('web tests ok')\"",
+    "typecheck": "node -e \"console.log('web typecheck ok')\"",
+    "dev": "vite --port 5180"
+  },
+  "devDependencies": {
+    "vite": "5.4.0",
+    "@playwright/test": "1.48.0"
+  }
+}

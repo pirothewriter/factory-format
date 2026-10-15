@@ -1,0 +1,59 @@
+{
+  "runId": "e2e-ts-web-e2e",
+  "decided_at": "2026-10-13T12:00:00+09:00",
+  "decisions": {
+    "risk": {
+      "value": "medium"
+    },
+    "units": {
+      "value": [
+        "ts-web-app"
+      ]
+    },
+    "roster": {
+      "value": [
+        "web-engineer",
+        "explorer",
+        "qa-engineer",
+        "reviewer",
+        "senior-reviewer",
+        "doc-writer"
+      ]
+    },
+    "harness.codex": {
+      "value": false
+    },
+    "judge.provider": {
+      "value": {
+        "provider": "claude",
+        "model": "haiku"
+      }
+    },
+    "domain": {
+      "value": [
+        {
+          "type": "rule",
+          "id": "money-int"
+        }
+      ]
+    },
+    "verify.ts-web-app": {
+      "value": {
+        "test": "pnpm run test",
+        "typecheck": "pnpm run typecheck"
+      }
+    },
+    "run.ts-web-app": {
+      "value": {
+        "start": "pnpm run dev",
+        "health": "curl -fsS http://localhost:5180"
+      }
+    },
+    "e2e.ts-web-app": {
+      "value": "skip"
+    },
+    "feature_map": {
+      "value": "adopt"
+    }
+  }
+}

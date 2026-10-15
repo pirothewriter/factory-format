@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # fixture 레포로 bootstrap.sh 전체 흐름을 검증한다 (네트워크·API 키·LLM 호출 없음).
-#   tests/e2e/bootstrap_e2e.sh [시나리오...]   기본: ts-polyrepo py-uv-mono jvm-gradle-multi mixed-polyrepo
+#   tests/e2e/bootstrap_e2e.sh [시나리오...]   기본: ts-polyrepo py-uv-mono jvm-gradle-multi mixed-polyrepo ts-web-e2e
 set -euo pipefail
 SEED="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PY="$SEED/.venv/bin/python"
 FX="$SEED/tests/fixtures"
-SCENARIOS=("$@"); [ ${#SCENARIOS[@]} -gt 0 ] || SCENARIOS=(ts-polyrepo py-uv-mono jvm-gradle-multi mixed-polyrepo)
+SCENARIOS=("$@"); [ ${#SCENARIOS[@]} -gt 0 ] || SCENARIOS=(ts-polyrepo py-uv-mono jvm-gradle-multi mixed-polyrepo ts-web-e2e)
 FAILS=0
 fail() { printf '  ✗ %s\n' "$*"; FAILS=$((FAILS + 1)); }
 ok()   { printf '  ✓ %s\n' "$*"; }
@@ -16,6 +16,7 @@ repos_of() {
     py-uv-mono)  echo "py-uv-mono" ;;
     jvm-gradle-multi) echo "jvm-gradle-multi" ;;
     mixed-polyrepo)   echo "ts-polyrepo-api py-worker" ;;
+    ts-web-e2e)       echo "ts-web-app" ;;
     *) echo "알 수 없는 시나리오: $1" >&2; exit 2 ;;
   esac
 }
@@ -68,12 +69,21 @@ for sc in "${SCENARIOS[@]}"; do
   done
   grep -q '| fast\.' "$F/doc/bootstrap/verify-report.md" && ok "DoD가 fast tier 실행" || fail "verify 리포트에 fast tier 없음"
   # 시나리오별 단언
+  if [ "$sc" != ts-web-e2e ]; then
+    [ ! -d "$F/.claude/skills/app-drive" ] && ok "run 없음 → app-drive 없음" || fail "run이 없는데 app-drive가 생김"
+  fi
   case "$sc" in
     jvm-gradle-multi)
       for u in core api; do
         grep -q "\./gradlew :${u}:test" "$F/factory.yaml" && ok "JVM verify: ./gradlew :${u}:test" \
           || fail "factory.yaml verify에 ./gradlew :${u}:test 없음"
       done
+      ;;
+    ts-web-e2e)
+      grep -q 'start: pnpm run dev' "$F/factory.yaml" && ok "run 채택(factory.yaml)" || fail "factory.yaml에 run 없음"
+      [ -f "$F/.claude/skills/app-drive/SKILL.md" ] && ok "run 있음 → app-drive skill" || fail "app-drive skill 없음"
+      grep -q '| 주문 상세 보기 | ts-web-app |' "$F/doc/feature-map.md" && ok "feature map 채택 흐름 렌더" || fail "feature map에 채택 흐름 없음"
+      grep -q 'e2e:' "$F/factory.yaml" && fail "E2E는 '추가 안 함'인데 gate에 들어감" || ok "E2E gate 미추가(결정대로)"
       ;;
     mixed-polyrepo)
       grep -q 'codex: true' "$F/factory.yaml" && ok "혼합 polyrepo: codex on" || fail "혼합 polyrepo인데 codex off"
