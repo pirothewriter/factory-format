@@ -24,11 +24,11 @@ jobs:
       FACTORY_SKIP_VENV: "1"
       FACTORY_NO_BROWSER: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: pnpm (TS fixture verify 명령용)
@@ -53,8 +53,8 @@ jobs:
     env:
       TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: |
@@ -62,7 +62,7 @@ jobs:
           .venv/bin/pip install -q -r requirements-dev.txt
       # review-needed는 judge.routes로 Claude에 보내는 질문이라 CI(Claude 없음)에서는 제외한다
       - run: .venv/bin/python tests/judge/run_regression.py --providers typesafe/jev-latest --questions intake-type,intake-risk,task-done,scope-drift
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: judge-regression-report

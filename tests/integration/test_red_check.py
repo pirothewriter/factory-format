@@ -191,3 +191,17 @@ def test_sequential_tasks_use_task_base(env):
     att = json.loads((root / "logs/evidence/cart/1.2.json").read_text())["attempts"][-1]
     assert att["base_sha"] == head and att["changed_files"] == ["src/mul.sh", "tests/test_mul.sh"]
     assert att["red_check"]["result"] == "non-discriminating" and r.returncode == 1
+
+
+@pytest.mark.parametrize("output,kind", [
+    ("src/mul.sh: line 1: src/mul.sh: No such file or directory", "compile"),       # bash
+    ("sh: 1: .: cannot open src/mul.sh: No such file", "compile"),                  # dash(ubuntu /bin/sh)
+    ("Error: Cannot find module './cart'", "compile"),
+    ("ModuleNotFoundError: No module named 'cart'", "compile"),
+    ("error TS2304: Cannot find name 'add'.", "compile"),
+    ("AssertionError: expected 3 got 0", "assertion"),
+    ("Segmentation fault", "other"),
+])
+def test_classify_across_shells(output, kind):
+    # 목적: 실패 종류 분류가 셸·러너별 메시지 차이(bash vs dash 등)에 흔들리지 않음 — CI(ubuntu)에서 발견
+    assert red_check.classify(output) == kind

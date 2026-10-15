@@ -20,7 +20,7 @@ INLINE_TEST_LANGS = ("rust",)
 DOCTEST = re.compile(r"^\s*>>>\s", re.M)
 RUST_INLINE = re.compile(r"#\[cfg\(test\)\]")
 COMPILE_RE = re.compile(r"(Cannot find module|ModuleNotFoundError|ImportError|cannot find symbol|error TS\d+|"
-                        r"Unresolved reference|[Cc]ompilation failed|SyntaxError|No such file or directory|"
+                        r"Unresolved reference|[Cc]ompilation failed|SyntaxError|No such file|cannot open|"
                         r"is not defined|has no exported member|not found: )")
 ASSERT_RE = re.compile(r"(AssertionError|\bassert|Expected|expected .+ to |toBe|toEqual|AssertionFailedError|FAILED)")
 TIMEOUT = 300
