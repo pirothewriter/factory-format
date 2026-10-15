@@ -4,5 +4,13 @@
 
 | 기능 | unit | 도달 경로 (URL·메뉴·단축키) | selector · API | 기대 결과 | 주의점 |
 |---|---|---|---|---|---|
+{% for f in feature_map %}
+| {{ f.feature }} | {{ f.unit }} | `{{ f.path }}` | {{ f.get("selector_api") or "-" }} | {{ f.expected }} | {{ f.get("gotcha") or "-" }} |
+{% endfor %}
+{% if not feature_map %}
 
 아직 작성되지 않았습니다 — plan loop(`plan-spec`)가 사용자에게 보이는 기능을 다룰 때 채웁니다.
+{% else %}
+
+부트스트랩 분석이 제안하고 사용자가 채택한 초안입니다. plan loop가 기능을 바꿀 때 함께 고칩니다.
+{% endif %}

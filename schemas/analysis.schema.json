@@ -4,36 +4,91 @@
   "title": "unit별 헤드리스 분석 결과 (claude -p --json-schema 로도 사용하므로 $ref 없이 자기완결)",
   "type": "object",
   "additionalProperties": false,
-  "required": ["unit", "path", "stack", "structure", "contracts", "verify", "test_harness", "risk_paths", "domain_signals", "gotcha_candidates"],
+  "required": [
+    "unit",
+    "path",
+    "stack",
+    "structure",
+    "contracts",
+    "verify",
+    "test_harness",
+    "risk_paths",
+    "domain_signals",
+    "gotcha_candidates"
+  ],
   "properties": {
-    "unit": {"type": "string"},
-    "path": {"type": "string"},
+    "unit": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string"
+    },
     "stack": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["lang", "pm"],
+      "required": [
+        "lang",
+        "pm"
+      ],
       "properties": {
-        "lang": {"type": "string"},
-        "pm": {"type": ["string", "null"]},
-        "frameworks": {"type": "array", "items": {"type": "string"}}
+        "lang": {
+          "type": "string"
+        },
+        "pm": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "frameworks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       }
     },
     "structure": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["layers", "source_glob", "boundaries"],
+      "required": [
+        "layers",
+        "source_glob",
+        "boundaries"
+      ],
       "properties": {
         "layers": {
           "type": "array",
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["name", "path", "role"],
-            "properties": {"name": {"type": "string"}, "path": {"type": "string"}, "role": {"type": "string"}}
+            "required": [
+              "name",
+              "path",
+              "role"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string"
+              }
+            }
           }
         },
-        "source_glob": {"type": "string"},
-        "boundaries": {"type": "array", "items": {"type": "string"}}
+        "source_glob": {
+          "type": "string"
+        },
+        "boundaries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       }
     },
     "contracts": {
@@ -41,34 +96,75 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["with_unit", "kind", "location", "note"],
+        "required": [
+          "with_unit",
+          "kind",
+          "location",
+          "note"
+        ],
         "properties": {
-          "with_unit": {"type": "string"},
-          "kind": {"type": "string"},
-          "location": {"type": "string"},
-          "note": {"type": "string"}
+          "with_unit": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
         }
       }
     },
     "verify": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["evidence"],
+      "required": [
+        "evidence"
+      ],
       "properties": {
-        "build": {"type": "string"},
-        "test": {"type": "string"},
-        "lint": {"type": "string"},
-        "typecheck": {"type": "string"},
-        "evidence": {"type": "array", "items": {"type": "string"}}
+        "build": {
+          "type": "string"
+        },
+        "test": {
+          "type": "string"
+        },
+        "lint": {
+          "type": "string"
+        },
+        "typecheck": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       }
     },
     "test_harness": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["runner", "limitations"],
+      "required": [
+        "runner",
+        "limitations"
+      ],
       "properties": {
-        "runner": {"type": ["string", "null"]},
-        "limitations": {"type": "array", "items": {"type": "string"}}
+        "runner": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       }
     },
     "risk_paths": {
@@ -76,13 +172,92 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["glob", "reason"],
-        "properties": {"glob": {"type": "string"}, "reason": {"type": "string"}}
+        "required": [
+          "glob",
+          "reason"
+        ],
+        "properties": {
+          "glob": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
       }
     },
-    "domain_signals": {"type": "array", "items": {"type": "string"}},
-    "gotcha_candidates": {"type": "array", "items": {"type": "string"}},
-    "analysis_failed": {"type": "boolean"},
-    "error": {"type": "string"}
+    "domain_signals": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "gotcha_candidates": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "analysis_failed": {
+      "type": "boolean"
+    },
+    "error": {
+      "type": "string"
+    },
+    "run": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "health"
+      ],
+      "properties": {
+        "start": {
+          "type": "string"
+        },
+        "health": {
+          "type": "string"
+        },
+        "stop": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "feature_map": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "feature",
+          "path",
+          "expected"
+        ],
+        "properties": {
+          "feature": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "selector_api": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "string"
+          },
+          "gotcha": {
+            "type": "string"
+          }
+        }
+      }
+    }
   }
 }

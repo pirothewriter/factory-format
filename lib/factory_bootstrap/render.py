@@ -100,12 +100,12 @@ def _expand(rel: str, ctx: dict) -> list[tuple[str, dict]]:
 
 
 def render_tree(cfg: dict, staging: pathlib.Path, factory_path: str, run_id: str,
-                templates: pathlib.Path = TEMPLATES, analyses: dict | None = None) -> list[str]:
+                templates: pathlib.Path = TEMPLATES, analyses: dict | None = None, extra: dict | None = None) -> list[str]:
     if staging.exists():
         shutil.rmtree(staging)
     staging.mkdir(parents=True)
     env = make_env(templates)
-    base_ctx = context(cfg, factory_path, run_id, analyses)
+    base_ctx = {"feature_map": [], **context(cfg, factory_path, run_id, analyses), **(extra or {})}
     written = []
     for src in sorted(p for p in templates.rglob("*") if p.is_file()):
         rel = src.relative_to(templates).as_posix()
@@ -219,7 +219,9 @@ def stage(run_id: str, templates: pathlib.Path = TEMPLATES) -> pathlib.Path:
     intake = read_json(wd / "intake.json")
     staging = wd / "staging"
     analyses = {p.stem: read_json(p) for p in sorted((wd / "analysis").glob("*.json"))} if (wd / "analysis").is_dir() else {}
-    written = render_tree(cfg, staging, intake["factory_path"], run_id, templates, analyses)
+    fm = wd / "feature_map.json"
+    extra = {"feature_map": read_json(fm)} if fm.is_file() else None
+    written = render_tree(cfg, staging, intake["factory_path"], run_id, templates, analyses, extra)
     if cfg["harness"]["codex"]:
         mirror_skills(staging)
     install_runtime(staging)

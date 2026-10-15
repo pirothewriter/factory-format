@@ -11,7 +11,7 @@ import re
 import sys
 
 from . import models
-from .common import BootstrapError, read_json, read_yaml, validate, work_dir, write_yaml
+from .common import BootstrapError, read_json, read_yaml, validate, work_dir, write_json, write_yaml
 
 COMMON_GATES = [
     ("prod-migration", "운영 DB 마이그레이션 적용", "운영·스테이징 DB에 마이그레이션을 실행하는 명령"),
@@ -152,6 +152,27 @@ def merge_verify(tiers: dict, overrides: dict) -> dict:
     return {t: _ordered(m) for t, m in out.items()}
 
 
+def parse_run_text(text: str) -> dict | None:
+    """'start: …; health: …; stop: …' → run dict (start·health 필수)."""
+    out = {}
+    for part in re.split(r"[;\n]", text or ""):
+        m = re.match(r"^\s*(start|health|stop)\s*[:=]\s*(.+?)\s*$", part, re.I)
+        if m:
+            out[m.group(1).lower()] = m.group(2)
+    if not out:
+        return None
+    if not (out.get("start") and out.get("health")):
+        raise BootstrapError("run 직접 입력에는 start와 health가 모두 필요합니다(형식: start: 명령; health: 명령; stop: 명령)")
+    return out
+
+
+def feature_map_rows(decisions: dict, analyses: dict[str, dict]) -> list[dict]:
+    """결정 콘솔에서 '채택'한 경우 unit별 분석 feature_map 흐름(→ doc/feature-map.md)."""
+    if _value(decisions, "feature_map") != "adopt":
+        return []
+    return [{**f, "unit": uid} for uid, a in analyses.items() if not a.get("analysis_failed") for f in a.get("feature_map") or []]
+
+
 def commands_for(tier: dict, changed: bool | dict) -> list[tuple[str, str]]:
     """tier 맵 → 실행할 (이름, 명령) 목록. test_all은 대체용이라 따로 실행하지 않는다.
 
@@ -272,6 +293,12 @@ def compose(intake: dict, proposal: dict, final: dict, env: dict, units: list[di
             base = tier_verify(clean_verify(v if isinstance(v, dict) else {}), fast_test=hints.get("fast_test"))
         custom = _custom(dec, f"verify.{uid}") or (v if isinstance(v, str) else "")
         verify = merge_verify(base, parse_verify_text(custom))
+        e2e_cmd = next((s.get("tests", {}).get("e2e_cmd") for s in u["stacks"] if s.get("tests", {}).get("e2e_cmd")), None)
+        if e2e_cmd and _value(dec, f"e2e.{uid}") == "add":
+            verify["gate"]["e2e"] = e2e_cmd
+        rv = _value(dec, f"run.{uid}")
+        run = parse_run_text(_custom(dec, f"run.{uid}")) if rv == "custom" or _custom(dec, f"run.{uid}") else (
+            {k: rv[k] for k in ("start", "health", "stop") if rv.get(k)} if isinstance(rv, dict) else None)
         lang = (a.get("stack") or {}).get("lang") or st["lang"]
         tests = {"globs": hints.get("globs") or default_test_globs(lang)}
         for k in ("junit", "property_tool", "e2e_tool"):
@@ -280,7 +307,7 @@ def compose(intake: dict, proposal: dict, final: dict, env: dict, units: list[di
         entry = {"id": uid, "path": u["path"], "repo": u["repo"],
                  "stack": {"lang": lang, "pm": st.get("pm")},
                  "verify": verify,
-                 "tests": tests, "run": None,
+                 "tests": tests, "run": run,
                  "risk_paths": [r["glob"] for r in a.get("risk_paths", []) if r.get("glob")]}
         if (a.get("structure") or {}).get("source_glob"):
             entry["source_glob"] = a["structure"]["source_glob"]
@@ -376,6 +403,8 @@ def main(argv: list[str]) -> int:
                         "bin/judge는 fallback(claude/haiku)으로 동작합니다")
     for w in warnings:
         print(f"  ⚠ {w}", file=sys.stderr)
+    rows = feature_map_rows(read_json(wd / "decisions.json")["decisions"], analyses)
+    write_json(wd / "feature_map.json", rows)
     path = write_yaml(wd / "factory.yaml", cfg)
     path.write_text(HEADER + path.read_text(encoding="utf-8"), encoding="utf-8")
     print(f"  ✓ factory.yaml (unit {len(cfg['units'])} · 역할 {len(cfg['roster'])} · judge {cfg['models']['wrappers']['judge']['provider']}"

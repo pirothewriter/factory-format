@@ -118,6 +118,54 @@ def build_console_data(run_id: str, proposal: dict, units: list[dict], analyses:
         })
     groups.append({"id": "B", "title": "B. verify 명령", "desc": "unit마다 L0 결정적 gate로 쓰입니다(fast = 매 사이클, gate = PR 전).", "items": b_items})
 
+    # B2. 실행 하네스·E2E (unit별 run 후보 · E2E gate · feature map)
+    h_items, flows = [], []
+    for u in units:
+        an = analyses.get(u["id"], {})
+        cands = [c for s in u.get("stacks", []) for c in s.get("run_candidates", [])]
+        arun = an.get("run") if not an.get("analysis_failed") else None
+        e2e_cmd = next((s.get("tests", {}).get("e2e_cmd") for s in u.get("stacks", []) if s.get("tests", {}).get("e2e_cmd")), None)
+        flows += [{**f, "unit": u["id"]} for f in an.get("feature_map") or []]
+        if not (cands or arun or e2e_cmd):
+            continue
+        if cands or arun:
+            fmt = lambda r: f"기동 `{r['start']}` · 준비 확인 `{r['health']}`" + (f" · 종료 `{r['stop']}`" if r.get("stop") else "")  # noqa: E731
+            opts = []
+            if arun:
+                opts.append(_opt("분석 제안", fmt(arun) + (f" — {arun['note']}" if arun.get("note") else ""), True,
+                                 {k: arun[k] for k in ("start", "health", "stop") if arun.get(k)}))
+            for c in cands:
+                if arun and (c["start"], c["health"]) == (arun["start"], arun["health"]):
+                    continue
+                opts.append(_opt(f"감지: {c['source']}", fmt(c), not opts, {k: c[k] for k in ("start", "health", "stop") if c.get(k)}))
+            opts.append(_opt("실행 하네스 없음", "앱을 띄워 조작하는 검증(app-drive)을 쓰지 않습니다", False, "none"))
+            h_items.append({
+                "id": f"run.{u['id']}", "title": f"{u['id']} 앱 실행 방법", "type": "single",
+                "q": "에이전트가 앱을 직접 띄우고 조작해 사용자 흐름을 확인할 때 쓰는 명령입니다(로컬 전용).",
+                "context_md": "직접 입력 형식: `start: 명령; health: 명령; stop: 명령`. DB·외부 서비스가 필요하면 note를 메모에 남겨주세요.",
+                "options": opts, "custom": True,
+            })
+        if e2e_cmd:
+            h_items.append({
+                "id": f"e2e.{u['id']}", "title": f"{u['id']} E2E를 gate에 추가", "type": "single",
+                "q": "E2E는 소수의 고가치 흐름만, PR 전 gate tier에서 돕니다.",
+                "context_md": "⚠ 부트스트랩 DoD가 gate 명령을 실제로 실행합니다. 브라우저·앱 기동 준비가 안 됐으면 나중에 `factory.yaml` 에서 추가하세요.",
+                "options": [_opt("추가 안 함(나중에)", "DoD 실패 위험 없음", True, "skip"),
+                            _opt("gate에 추가", f"`verify.gate.e2e: {e2e_cmd}`", False, "add")],
+            })
+    if flows:
+        rows = "\n".join(f"| {f['feature']} | {f['unit']} | `{f['path']}` | {f.get('selector_api', '')} | {f['expected']} |" for f in flows)
+        h_items.append({
+            "id": "feature_map", "title": "기능 지도(feature map) 초안", "type": "single",
+            "q": "분석이 찾은 사용자 흐름입니다. E2E check와 app-drive가 이 지도를 따릅니다(doc/feature-map.md).",
+            "context_md": "| 기능 | unit | 도달 경로 | selector · API | 기대 결과 |\n|---|---|---|---|---|\n" + rows,
+            "options": [_opt("채택", f"{len(flows)}개 흐름을 doc/feature-map.md에 넣습니다", True, "adopt"),
+                        _opt("나중에(plan loop에서)", "빈 지도로 시작합니다", False, "later")],
+        })
+    if h_items:
+        groups.append({"id": "B2", "title": "B2. 실행 하네스·E2E", "desc": "에이전트의 손과 눈 — 앱을 띄워 사용자 흐름을 직접 확인합니다.",
+                       "items": h_items})
+
     # C. 역할·모델
     roster = proposal["roster"]
     c_items = [{

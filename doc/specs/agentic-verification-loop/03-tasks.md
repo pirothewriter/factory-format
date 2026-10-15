@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/agentic-verification-loop/02-specification.md
 **Created:** 2026-10-15 07:49
-**Last Updated:** 2026-10-15 08:59
+**Last Updated:** 2026-10-15 09:02
 **Last Decompose:** 2026-10-15 07:49
 
 > 마일스톤 태그
@@ -22,9 +22,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 3 |
+| ⏳ Pending | 2 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 20 |
+| ✅ Completed | 21 |
 | **Total** | **23** |
 
 ---
@@ -636,7 +636,8 @@ detectors/runtime.py: node(dev→start→preview 스크립트, --port/-p 또는 
 ---
 
 ### Task 3.7: analyze 제안·결정 콘솔 카드 — run·feature map 초안 [P3]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-15 09:02
 **Priority:** low
 **Depends On:** 3.6
 
@@ -657,6 +658,9 @@ detectors/runtime.py: node(dev→start→preview 스크립트, --port/-p 또는 
 
 **Files to Modify:**
 - `prompts/analyze*.md`, `schemas/{analysis,proposal,decisions}.schema.json`, `lib/factory_bootstrap/{analyze,decide,compose,render}.py`, `tests/fixtures/analysis/*`, `tests/unit/test_analyze*.py`
+
+**Completion Summary:**
+analysis 스키마에 run(object|null)·feature_map(최대 5), analyze-unit 프롬프트에 작성 지침(run_candidates 확인·보정, 로컬 불가면 null, 근거 있는 사용자 흐름만). 결정 콘솔 B2 그룹: unit별 run 카드(분석 제안 추천 → 감지 후보 → 없음, 직접 입력 start/health/stop), E2E gate 카드(기본 '추가 안 함' — DoD가 gate를 실제 실행하므로), feature map 채택/나중에 카드(표 미리보기). 신호가 없으면 카드 없음. compose: run·gate.e2e 반영, parse_run_text, feature_map_rows → work/feature_map.json. render: extra 컨텍스트·stage가 feature_map.json 전달, doc/feature-map.md.j2가 채택 흐름 표 또는 빈 상태. heuristic fallback은 analysis_failed면 제안 없음. red 확인: 5건 중 4건 구현 전 실패
 
 ---
 
