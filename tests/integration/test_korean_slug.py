@@ -62,3 +62,11 @@ def test_templates_state_naming_rule(tmp_path, factory_sample):
     assert "date +%Y%m%d" in intake and "work-discipline" in intake
     leftovers = [p for p in out.rglob("*.md") if re.search(r"fix-chat-scroll-bug|URL-safe slug", p.read_text())]
     assert leftovers == []
+
+
+def test_evidence_saved_under_korean_slug(tmp_path):
+    # 목적: 한글 slug로 증거 파일을 실제로 저장·검증할 수 있음(스키마 slug 패턴까지) — 경로 검증만 고치고 스키마를 빠뜨린 결함의 회귀
+    (tmp_path / f"doc/specs/{SLUG}").mkdir(parents=True)
+    (tmp_path / f"doc/specs/{SLUG}/03-tasks.md").write_text("### Task 1.1: a\n**Unit:** api\n**Check:** unit: x\n")
+    d = evidence.init(tmp_path, SLUG, "1.1")
+    assert d["slug"] == SLUG and evidence.evidence_path(tmp_path, SLUG, "1.1").is_file()

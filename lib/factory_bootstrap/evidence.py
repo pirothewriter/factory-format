@@ -160,6 +160,7 @@ def empty(slug: str, key: str, unit: str | None = None) -> dict:
 
 
 def init(root: pathlib.Path, slug: str, task: str, task_base: str | None = None) -> dict:
+    slug = norm_slug(slug)
     path = evidence_path(root, slug, task)
     tasks_md = root / "doc" / "specs" / slug / "03-tasks.md"
     if not tasks_md.is_file():
@@ -194,6 +195,7 @@ def add_judgment(root: pathlib.Path, slug: str, key: str, judgment: dict) -> dic
 
 
 def append_attempt(root: pathlib.Path, slug: str, key: str, attempt: dict, unit: str | None = None) -> dict:
+    slug = norm_slug(slug)
     path = evidence_path(root, slug, key)
     data = load(path) or empty(slug, key, unit)
     if unit and not data.get("unit"):
