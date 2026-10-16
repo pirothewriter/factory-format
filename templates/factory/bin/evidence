@@ -109,6 +109,11 @@ def cmd_check(root: pathlib.Path, evidence, a) -> int:
     ctx = {"unit": unit, "gates": {g["id"]: g for g in cfg.get("gates", [])},
            "gate_evidence": evidence.load(gate_path) if gate_path else None}
     r = evidence.decide(data, evidence.unit_vcfg(cfg, data.get("unit")), ctx)
+    try:
+        if evidence.design_status(root, a.slug, a.task) != "approved":
+            r["reasons"].append("design: unapproved")  # 경고만 — 판정 코드는 바꾸지 않는다(OQ5)
+    except BootstrapError:
+        pass
     data = evidence.load(path)
     data["strength"] = r["strength"]
     evidence.save(path, data)
@@ -244,6 +249,10 @@ def main(argv: list[str] | None = None) -> int:
             d = evidence.init(root, a.slug, a.task, task_base=a.base or worktree_head(root, a.slug, a.task))
             print(f"✓ 증거 초기화: {evidence.evidence_path(root, a.slug, a.task).relative_to(root)} "
                   f"(check={d['check']['kind']}, 기준 {len(d['criteria'])}개, 시도 {len(d['attempts'])}건 보존)")
+            st = evidence.design_status(root, a.slug, a.task)
+            if st != "approved":
+                print(f"  ⚠ 검증 설계 {dict(unapproved='미승인', changed='승인 후 변경됨', revise='수정 요청됨')[st]} — "
+                      f"`bin/evidence design {a.slug}` 로 승인받기 전에는 dispatch하지 않습니다")
             if d.get("check_author"):
                 print(f"  check 작성자: {d['check_author']} — red 기록은 `bin/verify … --expect red --by {d['check_author']}` 로 남겨야 합니다")
         elif a.cmd == "check":

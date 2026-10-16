@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/20261016-검증-단계-개념-재정립/02-specification.md
 **Created:** 2026-10-16 11:18
-**Last Updated:** 2026-10-16 11:50
+**Last Updated:** 2026-10-16 11:53
 **Last Decompose:** 2026-10-16 11:18
 
 > 마일스톤 태그
@@ -19,9 +19,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 2 |
+| ⏳ Pending | 1 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 7 |
+| ✅ Completed | 8 |
 | **Total** | **9** |
 
 ---
@@ -201,7 +201,8 @@ rules/judge-cascade → rules/verification(용어 4종·V0~V4·S0~S4·요구 강
 evidence: task_hash(상태 줄 제외 task 블록 해시), load_design/design_status(approved·changed·revise·unapproved), design_console(미승인·변경 task만 카드 — Check·요구 강도(선언·gate 하한)·화면 변경 자동 판별·check 작성자·gate·기준↔check 표, 승인/수정 요청, 이미 승인된 task는 그룹 설명에), design_build(03-design-console.json + 03-design.html, 03-tasks 본문 포함), design_accept(결과 스키마 검증, 없는 task·잘못된 값 거부, 메모 저장). bin/evidence design [--accept file|-]('---END---' 꼬리 허용). 카드 0개일 때도 빌드됨. red 확인: 3건 중 2건 구현 전 실패(거부 테스트는 하위 명령 부재로 기존에도 2)
 
 ### Task 3.2: plan loop 순서·execute 전제·미승인 경고 [P2]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-16 11:53
 **Priority:** medium
 **Depends On:** 3.1, 2.3
 
@@ -217,6 +218,9 @@ evidence: task_hash(상태 줄 제외 task 블록 해시), load_design/design_st
 **Acceptance Criteria:**
 - [ ] 렌더된 plan·execute·decompose에 승인 단계와 전제가 있습니다.
 - [ ] 미승인이면 init 경고와 L0' reasons가 나오고, 코드는 그대로입니다.
+
+**Completion Summary:**
+plan skill: 사람 판단은 V0(성공 정의)에 — 4 spec 확인(가볍게) → 5 decompose(Unit·Check·Strength 필수) → 6 검증 설계 승인(lit, 필수: design → accept → 수정 요청 task만 재분해) → 7 마무리. plan-decompose Step 8b(design 콘솔). execute: 03-design.json 미승인·변경 task는 dispatch하지 않음. bin/evidence init이 미승인·변경·수정요청 경고, check가 reasons에 'design: unapproved'(코드 불변, OQ5). README 개념 절을 검증·판정·리뷰 분리, V0~V4 표, oracle 강도, 검증 장치, V2 판정 라우팅으로 재작성. red 확인: 2건 구현 전 실패
 
 ---
 

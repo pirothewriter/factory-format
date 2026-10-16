@@ -297,6 +297,10 @@ bin/console --mode doc --body doc/specs/{slug}/03-tasks.md --out doc/specs/{slug
 
 기록한다: `bin/run-log note '{"loop":"plan","slug":"{slug}","step":"decompose","mode":"full|incremental","tasks":N}'`
 
+### Step 8b: 검증 설계 콘솔 (V0)
+
+`bin/evidence design {slug}` 로 승인이 필요한 task의 카드를 만들고 `03-design.html` 경로를 안내한다. 승인은 plan loop 6단계(또는 사용자)가 받는다 — 승인되지 않은 task는 execute가 dispatch하지 않는다. Incremental Mode에서는 바뀐 task만 카드로 나온다.
+
 ### Step 9: 요약 제시
 
 ```
