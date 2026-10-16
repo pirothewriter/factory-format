@@ -146,11 +146,11 @@ details.preview pre{white-space:pre-wrap;background:var(--panel);border:1px soli
   <button class="primary" id="copyPrompt">프롬프트로 복사</button>
 </div></div>
 
-<script id="console-meta" type="application/json">{"title": "검증 단계 개념 재정립", "generated": "2026-10-16 11:18", "path": "doc/specs/20261016-검증-단계-개념-재정립/02-specification.md", "subtitle": "Status: Approved — Open Questions 결정 반영 (2026-10-16)", "key": "02-specification"}</script>
+<script id="console-meta" type="application/json">{"title": "검증 단계 개념 재정립", "generated": "2026-10-16 11:53", "path": "doc/specs/20261016-검증-단계-개념-재정립/02-specification.md", "subtitle": "Status: Implemented (MVP + P2, 2026-10-16)", "key": "02-specification"}</script>
 <script id="console-data" type="application/json">null</script>
 <script id="body-md" type="text/markdown"># 검증 단계 개념 재정립 (V0~V4 · oracle 강도 · 판정 분리)
 
-**Status:** Approved — Open Questions 결정 반영 (2026-10-16)
+**Status:** Implemented (MVP + P2, 2026-10-16)
 **Author:** Claude Code
 **Date:** 2026-10-16
 **Related:**
@@ -426,6 +426,13 @@ decompose는 task의 `**Gates:**` 에 `required_strength: S3` 인 상태머신 �
 
 - OQ1은 추천안과 다르게 결정했습니다. `**Surface:**` 필드 대신 unit 설정(run + E2E 도구)으로 화면 변경을 자동 판별합니다.
 - 나머지 OQ2~OQ5는 추천안대로 확정했습니다.
+
+### 2026-10-16 — 구현 반영
+
+- **강도 라우팅의 적용 범위:** refactor·n/a task는 강도를 기록만 하고(S1·S0) 각자의 판정표 행을 따릅니다. 1~9행이 통과 후보(0)일 때만 10행을 적용합니다.
+- **동작 변경:** advisory·정적 검사만 있는 task는 0이 아니라 3 + `HUMAN_REQUIRED` 입니다(D2 의도).
+- **검증 설계 해시:** 상태 줄을 제외합니다. 진행 상태가 바뀌어도 재승인을 요구하지 않습니다.
+- **L1 강도 escalate 시 next:** L0'가 강도 escalate를 낼 때도 L1(criteria-coverage·scope-drift)을 함께 지시합니다. L1은 분류용이라 비용이 거의 없습니다.
 </script>
 <script>
 (function () {

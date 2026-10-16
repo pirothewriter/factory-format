@@ -19,9 +19,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 1 |
+| ⏳ Pending | 0 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 8 |
+| ✅ Completed | 9 |
 | **Total** | **9** |
 
 ---
@@ -252,7 +252,8 @@ loop-sim에 시나리오 추가: 정상 경로 증거 strength(S2/S2), 테스트
 ## Phase 5: Documentation
 
 ### Task 5.1: README·구현 기록·사양서 마무리 [P2]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-16 11:53
 **Priority:** low
 **Depends On:** 3.2, 4.1
 
@@ -264,6 +265,9 @@ loop-sim에 시나리오 추가: 정상 경로 증거 strength(S2/S2), 테스트
 **Acceptance Criteria:**
 - [ ] README의 명령과 개념이 실제 생성물과 일치합니다.
 - [ ] HTML이 모두 재생성되었습니다.
+
+**Completion Summary:**
+04-implementation(+HTML), 사양서 Implemented·Changelog. README 개념 재작성은 3.2에서 완료
 
 ---
 
