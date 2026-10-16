@@ -425,7 +425,12 @@ def summary(data: dict) -> dict:
         judge = f"{j['level']} {j['answer']}" + (f" ({j['p']:.2f})" if isinstance(j.get("p"), (int, float)) else "")
     else:
         judge = "-"
-    return {"task": data["task"], "title": data.get("title", ""), "check": kind + (f": {data['check']['ref']}" if data["check"].get("ref") else ""),
+    st = data.get("strength") or {}
+    strength_txt = "-"
+    if st:
+        warn = (st.get("recommended") and _rank(st["achieved"]) < _rank(st["recommended"])) or _rank(st["achieved"]) < _rank(st["required"])
+        strength_txt = f"{st['achieved']}/{st['required']}" + (" ⚠" if warn else "")
+    return {"strength": strength_txt, "task": data["task"], "title": data.get("title", ""), "check": kind + (f": {data['check']['ref']}" if data["check"].get("ref") else ""),
             "red_green": rg, "red_check": rc_txt, "fast_s": f"{green['duration_s']}s" if green and "duration_s" in green else "-",
             "judge": judge, "flaky": ", ".join((green or {}).get("flaky") or []) or "-", "green": green}
 
@@ -476,11 +481,11 @@ def render_md(root: pathlib.Path, slug: str) -> str:
              f"- task {len(sums)}개 · 원본: `{EVIDENCE_DIR}/{slug}/`", "",
              "사람은 diff 대신 이 표를 검토합니다. 각 행은 실행 기록(증거 JSON)에서 만들어졌습니다.", "",
              "## task별 요약", "",
-             "| task | 제목 | Check | red → green | red-check | fast 시간 | 판정 단계 | flaky |",
-             "|---|---|---|---|---|---|---|---|"]
+             "| task | 제목 | Check | red → green | red-check | 강도 | fast 시간 | 판정 단계 | flaky |",
+             "|---|---|---|---|---|---|---|---|---|"]
     for s in sums:
         lines.append(f"| {s['task']} | {_cell(s['title'])} | `{_cell(s['check'])}` | {s['red_green']} | {s['red_check']} | "
-                     f"{s['fast_s']} | {_cell(s['judge'])} | {_cell(s['flaky'])} |")
+                     f"{s['strength']} | {s['fast_s']} | {_cell(s['judge'])} | {_cell(s['flaky'])} |")
     lines += ["", "## unit별 gate", ""]
     gate = _gate_rows(tiers)
     lines += (["| unit | tier | 결과 | 시간 | 커밋 |", "|---|---|---|---|---|"] + gate) if gate else ["gate 기록이 없습니다."]
@@ -534,7 +539,12 @@ def brief(root: pathlib.Path, slug: str, task: str) -> str:
              f"Check: {s['check']}" + (f" — 사유: {data['check']['reason']}" if data["check"].get("reason") else ""), "",
              "수용 기준 → check:"]
     lines += [f"  - {c['id']} {c['text']} → {c['check_ref'] or '(지정 없음)'}" for c in data["criteria"]] or ["  (없음)"]
-    lines += ["", f"red → green: {s['red_green']}", f"red-check: {s['red_check']}", "fast 명령:"]
+    lines += ["", f"red → green: {s['red_green']}", f"red-check: {s['red_check']}"]
+    st = data.get("strength")
+    if st:
+        lines.append(f"강도: 달성 {st['achieved']} · 요구 {st['required']}" + (f" · 권장 {st['recommended']}" if st.get("recommended") else ""))
+        lines += [f"  - {r}" for r in st.get("reasons") or []]
+    lines.append("fast 명령:")
     lines += [f"  - {c['name']}: {c['status']} ({c.get('duration_s', '-')}s)" for c in g.get("commands", [])]
     tests = [f["test"] for c in g.get("commands", []) for f in c.get("failures", [])]
     if tests:
@@ -549,9 +559,10 @@ def brief(root: pathlib.Path, slug: str, task: str) -> str:
 def pr_body(root: pathlib.Path, slug: str) -> str:
     tasks, tiers = collect(root, slug)
     sums = [summary(t) for t in tasks]
-    lines = ["## 검증 증거", "", "| task | Check | red → green | red-check | 판정 | flaky |", "|---|---|---|---|---|---|"]
-    lines += [f"| {s['task']} | `{_cell(s['check'])}` | {s['red_green']} | {s['red_check']} | {_cell(s['judge'])} | {_cell(s['flaky'])} |"
-              for s in sums]
+    lines = ["## 검증 증거", "", "| task | Check | red → green | red-check | 강도(달성/요구) | 판정 | flaky |",
+             "|---|---|---|---|---|---|---|"]
+    lines += [f"| {s['task']} | `{_cell(s['check'])}` | {s['red_green']} | {s['red_check']} | {s['strength']} | "
+              f"{_cell(s['judge'])} | {_cell(s['flaky'])} |" for s in sums]
     gate = []
     for t in tiers:
         if t["task"].endswith("-gate"):

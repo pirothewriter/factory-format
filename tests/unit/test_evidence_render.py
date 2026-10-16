@@ -95,3 +95,19 @@ def test_pr_body(factory):
     assert r.returncode == 0
     assert r.stdout.startswith("## 검증 증거") and "| 1.1 |" in r.stdout and "05-evidence.html" in r.stdout
     assert "flaky" in r.stdout and "gate" in r.stdout
+
+
+def test_strength_column_and_brief(factory):
+    # 목적: 05-evidence·PR 요약에 강도(달성/요구) 열, 권장 미달이면 ⚠, brief에 강도와 사유
+    d = evidence.load(evidence.evidence_path(factory, "cart", "1.1"))
+    d["strength"] = {"required": "S3", "achieved": "S2", "recommended": "S4", "reasons": ["risk_paths 접촉 → 요구 S3"]}
+    evidence.save(evidence.evidence_path(factory, "cart", "1.1"), d)
+    md = evidence.render_md(factory, "cart")
+    assert "| 강도 |" in md.split("## task별 요약")[1].splitlines()[2]
+    row = next(l for l in md.splitlines() if l.startswith("| 1.1 "))
+    assert "S2/S3 ⚠" in row
+    assert "S2/S3 ⚠" in evidence.pr_body(factory, "cart")
+    b = evidence.brief(factory, "cart", "1.1")
+    assert "강도: 달성 S2 · 요구 S3 · 권장 S4" in b and "risk_paths 접촉" in b
+    row2 = next(l for l in md.splitlines() if l.startswith("| 1.3 "))
+    assert "| - |" in row2  # 강도 기록 없음

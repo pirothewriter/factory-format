@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/20261016-검증-단계-개념-재정립/02-specification.md
 **Created:** 2026-10-16 11:18
-**Last Updated:** 2026-10-16 11:31
+**Last Updated:** 2026-10-16 11:34
 **Last Decompose:** 2026-10-16 11:18
 
 > 마일스톤 태그
@@ -19,9 +19,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 6 |
+| ⏳ Pending | 5 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 3 |
+| ✅ Completed | 4 |
 | **Total** | **9** |
 
 ---
@@ -152,7 +152,8 @@ bin/verify --by(기본 $FACTORY_ROLE → unknown), 모든 시도에 by 기록. b
 - [ ] placeholder 0개이고, Codex 미러 동일성 테스트가 통과합니다.
 
 ### Task 2.4: 05-evidence·brief에 강도 표시 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-16 11:34
 **Priority:** medium
 **Depends On:** 2.1
 
@@ -163,6 +164,9 @@ bin/verify --by(기본 $FACTORY_ROLE → unknown), 모든 시도에 by 기록. b
 
 **Acceptance Criteria:**
 - [ ] 강도 열·경고 표시와 brief 강도 줄을 스냅샷으로 확인합니다.
+
+**Completion Summary:**
+05-evidence task 표·PR 요약에 강도(달성/요구) 열, 요구 또는 권장 미달이면 ⚠, 기록 없으면 '-'. --brief에 강도와 사유. red 확인: 테스트 구현 전 실패
 
 ---
 
