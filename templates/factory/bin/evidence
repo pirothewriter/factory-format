@@ -101,12 +101,22 @@ def cmd_check(root: pathlib.Path, evidence, a) -> int:
     data = evidence.load(path)
     if data is None:
         raise BootstrapError(f"증거 파일이 없습니다: {path.relative_to(root)} (bin/evidence init → bin/verify)")
-    r = evidence.decide(data, evidence.unit_vcfg(load_cfg(root), data.get("unit")))
+    cfg = load_cfg(root)
+    unit = next((u for u in cfg.get("units", []) if u["id"] == data.get("unit")), None)
+    gate_path = evidence.evidence_path(root, a.slug, f"{data['unit']}-gate") if data.get("unit") else None
+    ctx = {"unit": unit, "gates": {g["id"]: g for g in cfg.get("gates", [])},
+           "gate_evidence": evidence.load(gate_path) if gate_path else None}
+    r = evidence.decide(data, evidence.unit_vcfg(cfg, data.get("unit")), ctx)
+    data = evidence.load(path)
+    data["strength"] = r["strength"]
+    evidence.save(path, data)
     evidence.add_judgment(root, a.slug, a.task, {"level": "L0'", "question": "task-done(evidence)",
                                                   "answer": r["verdict"], "verdict": r["verdict"] if r["verdict"] in ("pass", "fail", "escalate") else "fail",
                                                   "by": "bin/evidence check", "note": r["line"]})
     run_log(root, "verify", {"slug": a.slug, "task": a.task, "level": "L0'", "result": r["verdict"]})
+    st = r["strength"]
     print(f"[{a.task}] {r['line']}")
+    print(f"  강도: 달성 {st['achieved']} · 요구 {st['required']}" + (f" · 권장 {st['recommended']}" if st.get("recommended") else ""))
     for x in r["reasons"]:
         if x:
             print(f"  - {x}")

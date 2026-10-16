@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/20261016-검증-단계-개념-재정립/02-specification.md
 **Created:** 2026-10-16 11:18
-**Last Updated:** 2026-10-16 11:22
+**Last Updated:** 2026-10-16 11:31
 **Last Decompose:** 2026-10-16 11:18
 
 > 마일스톤 태그
@@ -19,9 +19,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 7 |
+| ⏳ Pending | 6 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 2 |
+| ✅ Completed | 3 |
 | **Total** | **9** |
 
 ---
@@ -60,7 +60,8 @@ evidence 스키마: check.kind model, check_author·required_strength·gates·st
 ## Phase 2: Core
 
 ### Task 2.1: oracle 강도 계산과 판정표 7·10행 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-16 11:31
 **Priority:** high
 **Depends On:** 1.1
 
@@ -92,6 +93,9 @@ evidence 스키마: check.kind model, check_author·required_strength·gates·st
 - [ ] 1단계 부족·2단계 부족·충족 각각의 코드와 next 표지가 맞습니다.
 - [ ] 7행이 red-check 행보다 먼저 판정됩니다.
 - [ ] recommended 미달은 코드를 바꾸지 않습니다.
+
+**Completion Summary:**
+evidence.strength(): achieved(e2e pass+API·differential 미승인 0 → S4, e2e/differential/property/model/integration+red-check ok → S3, unit+ok → S2, 테스트 실행만 → S1, 정적·n/a·missing → S0), required=max(선언, floor S2·risk_paths S3·gate 요구 강도), recommended(프론트엔드 unit 변경 → S4, 미달은 경고만). decide()가 1~9행(_decide_rows) 뒤 10행 강도 라우팅(1단계 부족 → 3+L2·LIT, 2단계 이상 → +HUMAN), 7행 작성자 분리(red-check 행보다 먼저). bin/evidence check가 ctx(unit·gates·gate 증거)를 넘기고 strength를 증거에 저장·출력. 동작 변경: advisory·정적 검사만 task는 이제 0이 아니라 3(사람) — 기존 테스트 2건 기대값을 D2에 맞게 수정. red 확인: 21건 중 20건 구현 전 실패
 
 ### Task 2.2: 작성자 기록 — bin/verify --by, FACTORY_ROLE [MVP]
 **Status:** ✅ completed

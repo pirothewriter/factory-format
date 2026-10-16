@@ -37,12 +37,14 @@ def test_explicit_required_without_test_still_errors(factory_sample):
 
 
 def test_decide_uses_unit_override():
-    # 목적: 결정적 판정(L0')이 unit별 check_first를 따름 — advisory unit은 red 기록 없이도 통과 후보
+    # 목적: 결정적 판정(L0')이 unit별 check_first를 따름 — advisory unit은 red 기록이 없어도 1~9행에서 실패하지 않음
     data = {"slug": "s", "task": "1.1", "unit": "api", "check": {"kind": "unit", "ref": "r", "reason": None},
             "criteria": [], "judgments": [],
             "attempts": [{"at": "t", "tier": "fast", "expect": "green", "commands": [{"name": "typecheck", "cmd": "x", "status": "pass"}]}]}
     assert evidence.decide(data, {"check_first": "required", "red_check": True})["code"] == 1
-    assert evidence.decide(data, {"check_first": "advisory", "red_check": False})["code"] == 0
+    # 강도 S0(정적 검사만) → 통과가 아니라 사람 확인으로 올라감(재정립 D2)
+    r = evidence.decide(data, {"check_first": "advisory", "red_check": False})
+    assert r["code"] == 3 and "HUMAN_REQUIRED: strength" in r["next"]
 
 
 def test_red_check_exempt_for_advisory_unit_without_runner(tmp_path, factory_sample):

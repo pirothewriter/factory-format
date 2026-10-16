@@ -240,11 +240,83 @@ def _last(attempts: list[dict], **match) -> dict | None:
     return None
 
 
-def decide(data: dict, vcfg: dict) -> dict:
-    """증거 → {code, verdict, line, reasons, next}. 표의 위에서부터 첫 번째로 맞는 행을 쓴다.
+def _rank(s: str | None) -> int:
+    return STRENGTHS.index(s) if s in STRENGTHS else -1
+
+
+def strength(data: dict, ctx: dict | None = None) -> dict:
+    """oracle 강도 — 달성(achieved)·요구(required)·권장(recommended). 재정립 사양 §2.
+
+    ctx: {"unit": unit 설정, "gates": {gate id: gate}, "gate_evidence": <unit>-gate 증거}
+    """
+    from .verify_runtime import match_any
+
+    ctx = ctx or {}
+    unit = ctx.get("unit") or {}
+    kind = (data.get("check") or {}).get("kind", "missing")
+    green = _last(data.get("attempts") or [], tier="fast", expect="green") or {}
+    rc = (green.get("red_check") or {}).get("result")
+    ran_test = any(c["name"] in ("test", "test_all") and c["status"] in ("pass", "quarantined")
+                   for c in green.get("commands") or [])
+    reasons: list[str] = []
+    if kind == "e2e" and any(e.get("status") == "pass" and e.get("api") for e in data.get("e2e") or []):
+        achieved = "S4"
+    elif kind == "differential" and ((ctx.get("gate_evidence") or {}).get("differential") or {}).get("unapproved") == 0 \
+            and ((ctx.get("gate_evidence") or {}).get("differential") or {}).get("mismatches") is not None:
+        achieved = "S4"
+    elif kind in ("e2e", "differential", "property", "model", "integration") and rc == "ok":
+        achieved = "S3"
+    elif kind == "unit" and rc == "ok":
+        achieved = "S2"
+    elif ran_test and kind not in ("n/a", "missing"):
+        achieved = "S1"
+    else:
+        achieved = "S0"
+    floor = "S2"
+    changed = green.get("changed_files") or []
+    if unit.get("risk_paths") and any(match_any(f, unit["risk_paths"]) for f in changed):
+        floor = "S3"
+        reasons.append("risk_paths 접촉 → 요구 S3")
+    for gid in data.get("gates") or []:
+        g = (ctx.get("gates") or {}).get(gid) or {}
+        if _rank(g.get("required_strength")) > _rank(floor):
+            floor = g["required_strength"]
+            reasons.append(f"gate {gid} → 요구 {floor}")
+    declared = data.get("required_strength")
+    required = declared if _rank(declared) > _rank(floor) else floor
+    recommended = None
+    if unit.get("run") and (unit.get("tests") or {}).get("e2e_tool") and changed:
+        recommended = "S4"
+        if _rank(achieved) < _rank("S4"):
+            reasons.append(f"화면 변경 권장 S4 미달(달성 {achieved}) — E2E check를 권장합니다(경고만)")
+    return {"required": required, "achieved": achieved, "recommended": recommended, "reasons": reasons}
+
+
+def decide(data: dict, vcfg: dict, ctx: dict | None = None) -> dict:
+    """증거 → {code, verdict, line, reasons, next, strength}. 판정표 1~9행 다음 10행(강도 라우팅).
 
     code: 0 통과 후보(L1로) · 1 실패 · 3 escalate · 5 flaky
     """
+    st = strength(data, ctx)
+    r = _decide_rows(data, vcfg)
+    r["strength"] = st
+    r["reasons"] += [x for x in st["reasons"] if x not in r["reasons"]]
+    kind = (data.get("check") or {}).get("kind")
+    if r["code"] != 0 or kind == "refactor":
+        return r
+    gap = _rank(st["required"]) - _rank(st["achieved"])
+    if gap <= 0:
+        return r
+    nxt = [L1_DEFAULT, "L2_REQUIRED: strength", "LIT: strength"]
+    if gap >= 2:
+        nxt.append("HUMAN_REQUIRED: strength")
+    return {**r, "code": 3, "verdict": "escalate", "next": nxt,
+            "line": f"escalate — oracle 강도 부족: 달성 {st['achieved']} < 요구 {st['required']}"
+                    + (" (2단계 이상 — 사람이 증거 확인)" if gap >= 2 else " (L2 리뷰 후 사용자 확인)")}
+
+
+def _decide_rows(data: dict, vcfg: dict) -> dict:
+    """판정표 1~9행(실행 증거 무결성)."""
     kind = (data.get("check") or {}).get("kind", "missing")
     attempts = data.get("attempts") or []
     green = _last(attempts, tier="fast", expect="green")
@@ -282,6 +354,11 @@ def decide(data: dict, vcfg: dict) -> dict:
         return out(0, "pass 후보 — refactor: 기준선 green → 변경 후 green", notes, ["L1: scope-drift"])
     if required and not any(a.get("expect") == "red" and a.get("red") == "ok" for a in attempts):
         return out(1, "fail — check-first 위반: 구현 전 red 기록이 없습니다(bin/verify --expect red)", notes)
+    author = data.get("check_author")
+    if author and not any(a.get("expect") == "red" and a.get("red") == "ok" and a.get("by") == author for a in attempts):
+        by = sorted({a.get("by", "unknown") for a in attempts if a.get("expect") == "red"})
+        return out(1, f"fail — check 작성자 분리 위반: {author}의 red 기록이 없습니다(red 기록 작성자: {', '.join(by) or '없음'})",
+                   notes)
     rc = (green.get("red_check") or {}).get("result")
     if rc == "unsupported":
         return out(3, "escalate — red-check unsupported(테스트·구현이 같은 파일)", notes + [green["red_check"].get("note", "")],
