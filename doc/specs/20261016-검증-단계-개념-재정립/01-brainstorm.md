@@ -3,7 +3,7 @@
 **Slug:** 20261016-검증-단계-개념-재정립
 **Author:** Claude Code
 **Date:** 2026-10-16
-**Status:** Brainstorm — 결정 대기
+**Status:** Brainstorm — 결정 확정 (2026-10-16)
 **Related:** [Addy Osmani, *Agentic Verification*](https://addyo.substack.com/p/agentic-verification), `doc/specs/agentic-verification-loop/` (구현 완료된 1차 반영)
 
 ---
@@ -142,3 +142,15 @@ V1에서 **check를 구현자와 다른 컨텍스트가 씁니다.**
 5. **D5 모델 판정의 권한:** 올리기만 가능(통과 결정권 없음) / 현행
 6. **D6 plan 승인 대상:** 검증 설계 카드(Criteria→Check·강도)를 승인 화면의 중심으로 / 현행
 7. **D7 상태 머신 oracle:** 모델 기반 테스트 제안 / 상태 머신 gate에는 필수 / 범위 밖
+
+### 6.1 확정 결정 (2026-10-16)
+
+| # | 결정 |
+|---|---|
+| D1 | V0~V4 + 검증·판정·리뷰 분리 |
+| D2 | oracle 강도 S0~S4 도입. 달성 강도가 요구보다 낮으면 dark 금지·L2 의무, 2단계 이상 부족하면 사람 확인 |
+| D3 | 기본 요구 강도: 일반 S2 · risk_paths S3 · 상태머신/결제/인증 gate S3 · 화면 변경 S4 권장 |
+| D4 | risk_paths·high 위험 task만 qa-engineer가 check 작성 |
+| D5 | 모델 판정은 올리기(escalate)만 — 통과는 결정적 규칙·강도 규칙·리뷰가 결정 |
+| D6 | plan 승인은 검증 설계 카드(task별 Criteria→Check·강도) 중심, spec은 참고 |
+| D7 | 상태 머신 gate 대상 task에 decompose가 모델 기반 테스트 제안 |
