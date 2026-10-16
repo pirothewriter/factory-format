@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """bin/verify — unit의 fast/gate verify를 worktree에서 실행하고 증거를 남긴다 (L0)
 
-  bin/verify <unit> <slug> --tier fast|gate [--task X.Y] [--expect red|green] [--red-check] [--only <name>]
+  bin/verify <unit> <slug> --tier fast|gate [--task X.Y] [--expect red|green] [--red-check] [--only <name>] [--by <role>]
 
 - 작업 경로는 bin/wt index에서 찾는다(--workdir로 직접 지정 가능). 변경 파일 기준은 task 시작 시점
   (bin/evidence init이 기록한 task_base, 없으면 첫 --expect red 시점) → 없으면 worktree 생성 시점. --base로 직접 지정 가능
@@ -49,6 +49,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--workdir", type=pathlib.Path, help="worktree 대신 이 경로에서 실행(테스트·수동 확인용)")
     ap.add_argument("--base", help="--workdir와 함께: 변경 파일 기준 커밋")
     ap.add_argument("--json", action="store_true", help="attempt JSON을 stdout에 출력")
+    ap.add_argument("--by", default=os.environ.get("FACTORY_ROLE") or "unknown",
+                    help="이 시도를 실행한 역할(check 작성자 분리 판정 근거, 기본: $FACTORY_ROLE 또는 unknown)")
     a = ap.parse_args(argv)
     if getattr(a, "slug", None):
         import unicodedata
@@ -89,6 +91,7 @@ def main(argv: list[str] | None = None) -> int:
             kind = (data.get("check") or {}).get("kind", "missing")
             attempt["red_check"] = red_check.run(root, cfg, unit, a.slug, attempt, kind=kind,
                                                  workdir=workdir or vr.resolve_workdir(root, unit, a.slug)[0])
+        attempt["by"] = a.by
         evidence.append_attempt(root, a.slug, key, attempt, unit=a.unit)
     except BootstrapError as e:
         print(f"✗ {e}", file=sys.stderr)

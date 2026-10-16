@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/20261016-검증-단계-개념-재정립/02-specification.md
 **Created:** 2026-10-16 11:18
-**Last Updated:** 2026-10-16 11:21
+**Last Updated:** 2026-10-16 11:22
 **Last Decompose:** 2026-10-16 11:18
 
 > 마일스톤 태그
@@ -19,9 +19,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 8 |
+| ⏳ Pending | 7 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 1 |
+| ✅ Completed | 2 |
 | **Total** | **9** |
 
 ---
@@ -94,7 +94,8 @@ evidence 스키마: check.kind model, check_author·required_strength·gates·st
 - [ ] recommended 미달은 코드를 바꾸지 않습니다.
 
 ### Task 2.2: 작성자 기록 — bin/verify --by, FACTORY_ROLE [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-16 11:22
 **Priority:** medium
 **Depends On:** 1.1
 
@@ -105,6 +106,9 @@ evidence 스키마: check.kind model, check_author·required_strength·gates·st
 
 **Acceptance Criteria:**
 - [ ] `--by` 와 환경변수, 기본값 `unknown` 이 각각 기록됩니다.
+
+**Completion Summary:**
+bin/verify --by(기본 $FACTORY_ROLE → unknown), 모든 시도에 by 기록. bin/evidence init이 check 작성자와 red 기록 방법 안내. red 확인: 테스트 구현 전 실패
 
 ### Task 2.3: 생성물 재구성 — verification rule, verify·execute·decompose·계약·에이전트 [MVP]
 **Status:** ⏳ pending

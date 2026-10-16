@@ -229,6 +229,8 @@ def main(argv: list[str] | None = None) -> int:
             d = evidence.init(root, a.slug, a.task, task_base=a.base or worktree_head(root, a.slug, a.task))
             print(f"✓ 증거 초기화: {evidence.evidence_path(root, a.slug, a.task).relative_to(root)} "
                   f"(check={d['check']['kind']}, 기준 {len(d['criteria'])}개, 시도 {len(d['attempts'])}건 보존)")
+            if d.get("check_author"):
+                print(f"  check 작성자: {d['check_author']} — red 기록은 `bin/verify … --expect red --by {d['check_author']}` 로 남겨야 합니다")
         elif a.cmd == "check":
             return cmd_check(root, evidence, a)
         elif a.cmd == "render":

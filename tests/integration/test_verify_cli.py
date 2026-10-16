@@ -200,3 +200,17 @@ def test_timeout_kills_and_marks(tmp_path, monkeypatch):
     r = vr.run_command("test", "sleep 5", tmp_path, vr.build_env("s", [], []), timeout=1, reruns=1,
                        out_cfg={}, junit=None, quarantined=set())
     assert r["status"] == "timeout" and "reruns" not in r
+
+
+def test_by_recorded(factory):
+    # 목적: 시도 작성자(--by > $FACTORY_ROLE > unknown)가 증거에 남음 — check 작성자 분리 판정의 근거
+    root, repo, base, cfg = factory
+    set_fast(root, cfg, {"test": "echo 'FAIL x'; exit 1"})
+    run(root, repo, base, "--tier", "fast", "--task", "1.1", "--expect", "red", "--by", "qa-engineer")
+    assert attempts(root)[-1]["by"] == "qa-engineer"
+    r = subprocess.run([sys.executable, str(root / "bin/verify"), "api", "cart", "--workdir", str(repo), "--base", base,
+                        "--tier", "fast", "--task", "1.1", "--expect", "red"], capture_output=True, text=True,
+                       env={"PATH": "/usr/bin:/bin", "FACTORY_ROOT": str(root), "FACTORY_ROLE": "api-engineer"})
+    assert attempts(root)[-1]["by"] == "api-engineer", r.stderr
+    run(root, repo, base, "--tier", "fast", "--task", "1.1", "--expect", "red")
+    assert attempts(root)[-1]["by"] == "unknown"
