@@ -148,6 +148,7 @@ def resolve_workdir(root: pathlib.Path, unit: dict, slug: str) -> tuple[pathlib.
     if not idx_path.is_file():
         raise BootstrapError(f"worktree가 없습니다: {unit['id']}/{slug} (먼저 bin/wt create {unit['id']} {slug})")
     idx = json.loads(idx_path.read_text(encoding="utf-8"))
+    slug = evidence.norm_slug(slug)
     repo = pathlib.Path(unit["repo"]).expanduser().resolve()
     for e in idx.get("worktrees", []):
         if e["repo"] == str(repo) and e["slug"] == slug and pathlib.Path(e["path"]).is_dir():

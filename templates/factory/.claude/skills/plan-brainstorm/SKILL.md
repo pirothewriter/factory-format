@@ -39,7 +39,7 @@ allowed-tools: Read, Grep, Glob, Write, Task, Agent, WebSearch, WebFetch, Bash(g
 
 ### Step 1: Slug 결정 & 준비
 
-1. `doc/specs/*/00-intake.md` 중 이 요청에 해당하는 intake 문서가 있으면 그 slug를 그대로 쓴다. 없으면 task brief로 URL-safe slug를 만든다(예: `fix-chat-scroll-bug`)
+1. `doc/specs/*/00-intake.md` 중 이 요청에 해당하는 intake 문서가 있으면 그 slug를 그대로 쓴다. 없으면 `<오늘 날짜(date +%Y%m%d)>-<task brief의 한글 요약>` 으로 slug를 만든다(규칙: `.claude/rules/work-discipline.md` "spec 디렉토리 이름", 예: `20261016-채팅-스크롤-버그-수정`)
 2. 기능 디렉토리를 만든다: `mkdir -p doc/specs/{slug}`
 3. 시작을 기록한다: `bin/run-log loop_start '{"loop":"plan","slug":"{slug}","step":"brainstorm"}'`
 

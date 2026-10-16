@@ -33,7 +33,7 @@ No specification found. Create one first with /spec:create or /brainstorm:spec
 ```
 Exit the command.
 
-Extract the feature slug from the path (e.g., `doc/specs/fix-chat-scroll-bug/02-specification.md` → slug is `fix-chat-scroll-bug`).
+Extract the feature slug from the path (e.g., `doc/specs/20261016-채팅-스크롤-버그-수정/02-specification.md` → slug is `20261016-채팅-스크롤-버그-수정`).
 
 ### Step 2: Initialize or Load Feedback File
 
@@ -128,7 +128,7 @@ No feedback added. Run /feedback again when you have items to capture.
 /feedback
 
 # Or specify a path explicitly
-/feedback doc/specs/fix-chat-scroll-bug/02-specification.md
+/feedback doc/specs/20261016-채팅-스크롤-버그-수정/02-specification.md
 ```
 
 This will:

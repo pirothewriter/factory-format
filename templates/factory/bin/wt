@@ -27,7 +27,15 @@ import re
 import subprocess
 import sys
 
-SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
+# spec 디렉토리 이름 = slug: <intake 연월일>-<한글 요약> (예: 20261016-채팅-스크롤-버그-수정). 예전 영문 slug도 허용
+SLUG_RE = re.compile(r"^[0-9A-Za-z가-힣][0-9A-Za-z가-힣._-]{0,79}$")
+
+
+def norm_slug(slug: str) -> str:
+    """NFC로 정규화(macOS 등에서 자모가 분리된 NFD 입력이 다른 디렉토리·브랜치가 되지 않게)."""
+    import unicodedata
+
+    return unicodedata.normalize("NFC", slug)
 
 
 class WtError(Exception):
@@ -181,7 +189,7 @@ class Wt:
     # -- commands
     def create(self, uid: str, slug: str) -> pathlib.Path:
         if not SLUG_RE.match(slug):
-            raise WtError(f"slug는 영문·숫자·._- 만 쓸 수 있습니다: {slug!r}")
+            raise WtError(f"slug는 한글·영문·숫자·._- 만 쓸 수 있습니다(공백·/ 불가): {slug!r}")
         u = self.unit(uid)
         repo = self.repo_of(u)
         if git(repo, "rev-parse", "--git-dir", check=False).returncode != 0:
@@ -303,6 +311,12 @@ def main(argv: list[str] | None = None) -> int:
     if cmd not in need or len(rest) != need[cmd]:
         print(f"✗ {USAGE}", file=sys.stderr)
         return 2
+    if len(rest) == 2:
+        rest = [rest[0], norm_slug(rest[1])]
+        if not SLUG_RE.match(rest[1]) or ".." in rest[1]:
+            print(f"✗ slug는 한글·영문·숫자·._- 만 쓸 수 있습니다(공백·/ 불가, 예: 20261016-채팅-스크롤-버그-수정): {rest[1]!r}",
+                  file=sys.stderr)
+            return 2
     root = factory_root()
     try:
         wt = Wt(root, load_cfg(root))

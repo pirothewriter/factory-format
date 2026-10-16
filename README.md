@@ -100,7 +100,7 @@ Python 의존성(PyYAML·Jinja2·jsonschema)은 첫 실행 때 `.venv` 에 자�
 ├─ doc/                      # architecture · dispatch-contract · rubrics · standards(code·testing) · quarantine
 │  ├─ bootstrap/             # 부트스트랩 이력(분석·결정·사용량·verify 리포트·STATUS)
 │  ├─ reports/               # 사람용 HTML
-│  └─ specs/<slug>/          # 작업 산출물 00~05 (md + HTML), 05-evidence = 검증 증거
+│  └─ specs/<slug>/          # 작업 산출물 00~05 (md + HTML), 05-evidence = 검증 증거. slug = <intake 연월일>-<한글 요약> (예: 20261016-채팅-스크롤-버그-수정)
 └─ logs/
    ├─ runs/                  # 판정·dispatch·loop 런 로그 (jsonl)
    └─ evidence/<slug>/       # task별 증거 JSON(red·green·red-check·판정)

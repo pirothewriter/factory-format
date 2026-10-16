@@ -24,7 +24,7 @@ This command breaks down a validated specification into actionable tasks tracked
 2. Select the one with the most recent modification time
 3. Inform the user which file was auto-selected
 
-Extract the feature slug from the path (e.g., `doc/specs/fix-chat-scroll-bug/02-specification.md` → slug is `fix-chat-scroll-bug`).
+Extract the feature slug from the path (e.g., `doc/specs/20261016-채팅-스크롤-버그-수정/02-specification.md` → slug is `20261016-채팅-스크롤-버그-수정`).
 
 ### Step 2: Determine Mode
 

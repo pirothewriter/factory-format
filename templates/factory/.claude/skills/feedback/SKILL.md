@@ -42,7 +42,7 @@ allowed-tools: Read, Write, Edit, Glob, Grep, AskUserQuestion, Task, Agent, Bash
 ```
 종료한다.
 
-경로에서 slug를 추출한다(예: `doc/specs/fix-chat-scroll-bug/02-specification.md` → `fix-chat-scroll-bug`).
+경로에서 slug를 추출한다(예: `doc/specs/20261016-채팅-스크롤-버그-수정/02-specification.md` → `20261016-채팅-스크롤-버그-수정`).
 
 ### Step 2: 전제 조건 확인
 
@@ -273,7 +273,7 @@ FB-{N} 기록 완료 — {즉시 수정 | spec 반영 | 보류 | 범위 밖}
 /feedback 스크롤을 올려도 새 메시지가 오면 맨 아래로 튑니다
 
 # 명세 경로 명시
-/feedback doc/specs/fix-chat-scroll-bug/02-specification.md 새 메시지 알림 배지가 사라지지 않습니다
+/feedback doc/specs/20261016-채팅-스크롤-버그-수정/02-specification.md 새 메시지 알림 배지가 사라지지 않습니다
 ```
 
 수행 내용:

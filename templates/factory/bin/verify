@@ -50,6 +50,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--base", help="--workdir와 함께: 변경 파일 기준 커밋")
     ap.add_argument("--json", action="store_true", help="attempt JSON을 stdout에 출력")
     a = ap.parse_args(argv)
+    if getattr(a, "slug", None):
+        import unicodedata
+
+        a.slug = unicodedata.normalize("NFC", a.slug)  # NFD(자모 분리) 입력도 같은 spec 디렉토리로
     if a.expect == "red" and a.red_check:
         ap.error("--expect red 와 --red-check 는 함께 쓸 수 없습니다")
 

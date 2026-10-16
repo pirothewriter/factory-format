@@ -37,7 +37,7 @@ Execute this structured engineering workflow for brainstorming that enforces com
 
 ### Step 1: Create Task Slug & Setup
 
-1. Create a URL-safe slug from the task brief (e.g., "fix-chat-scroll-bug")
+1. Create the slug as `<YYYYMMDD>-<한글 요약>`: the date the request came in (`date +%Y%m%d`) + a 2–6 word Korean noun phrase joined by hyphens (Korean·English·digits·`-` only, no spaces or `/`, ≤60 chars). e.g. "20261016-채팅-스크롤-버그-수정". If the same slug exists, ask whether to continue it; otherwise append `-2`
 2. Create feature directory: `mkdir -p doc/specs/{slug}`
 
 This directory will contain all documents related to this feature throughout its lifecycle (brainstorming → spec → tasks → implementation).

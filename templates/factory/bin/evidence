@@ -218,6 +218,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("task")
     p.add_argument("json")
     a = ap.parse_args(argv)
+    if getattr(a, "slug", None):
+        import unicodedata
+
+        a.slug = unicodedata.normalize("NFC", a.slug)  # NFD(자모 분리) 입력도 같은 spec 디렉토리로
     root = factory_root()
     evidence, BootstrapError = _lib(root)
     try:

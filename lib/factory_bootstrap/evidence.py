@@ -13,7 +13,8 @@ import tempfile
 
 from .common import BootstrapError, validate
 
-SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
+# spec 디렉토리 이름 = slug: <intake 연월일>-<한글 요약> (예: 20261016-채팅-스크롤-버그-수정). 예전 영문 slug도 허용
+SLUG_RE = re.compile(r"^[0-9A-Za-z가-힣][0-9A-Za-z가-힣._-]{0,79}$")
 # task id(1.2) 또는 unit 단위 tier 증거 키(api-gate)
 KEY_RE = re.compile(r"^(?:\d+(?:\.\d+){0,3}|[a-z0-9][a-z0-9-]{0,63}-(?:fast|gate))$")
 CHECK_KINDS = ("unit", "integration", "e2e", "property", "differential", "refactor", "n/a")
@@ -27,8 +28,15 @@ def now_iso() -> str:
 
 # ------------------------------------------------------------------ 경로
 
+def norm_slug(slug: str) -> str:
+    import unicodedata
+
+    return unicodedata.normalize("NFC", slug or "")
+
+
 def evidence_path(root: pathlib.Path, slug: str, key: str) -> pathlib.Path:
     """slug·key를 검증하고 logs/evidence/<slug>/<key>.json 경로를 돌려준다(경로 탈출 방지)."""
+    slug = norm_slug(slug)
     if not SLUG_RE.match(slug or "") or ".." in slug:
         raise BootstrapError(f"잘못된 slug: {slug!r}")
     if not KEY_RE.match(key or ""):

@@ -12,7 +12,7 @@ plan loop는 **항상 lit**이다. 사용자 승인 없이 tasks로 넘어가지
 
 ## 0. 시작
 
-1. slug를 정한다. intake 산출물(`doc/specs/<slug>/00-intake.md`)이 있으면 그 slug와 분류(유형·위험·unit)를 그대로 쓴다. 없으면 요청에서 URL-safe slug를 만든다
+1. slug를 정한다. intake 산출물(`doc/specs/<slug>/00-intake.md`)이 있으면 그 slug와 분류(유형·위험·unit)를 그대로 쓴다. 없으면 `<오늘 날짜(date +%Y%m%d)>-<요청의 한글 요약>` 으로 slug를 만든다(`.claude/rules/work-discipline.md` "spec 디렉토리 이름")
 2. `bin/run-log loop_start '{"loop":"plan","slug":"<slug>"}'`
 3. 진행 중인 산출물이 있으면(01~03 중 일부 존재) 처음부터 하지 않고 다음 단계부터 재개한다
 

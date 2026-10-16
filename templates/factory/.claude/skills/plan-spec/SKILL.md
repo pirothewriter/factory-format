@@ -53,7 +53,7 @@ clarification이 모두 해결된 brainstorm 문서를 기술 명세로 바꾼�
    ```
    여기서 종료한다.
 
-4. 경로에서 slug를 추출한다(예: `doc/specs/fix-chat-scroll-bug/01-brainstorm.md` → `fix-chat-scroll-bug`)
+4. 경로에서 slug를 추출한다(예: `doc/specs/20261016-채팅-스크롤-버그-수정/01-brainstorm.md` → `20261016-채팅-스크롤-버그-수정`)
 
 ### Step 3: brainstorm 내용 종합
 
@@ -224,7 +224,7 @@ spec 확정은 **plan loop의 사람 승인 지점**이다(항상 lit — `.clau
 /plan-spec
 
 # 경로 명시
-/plan-spec doc/specs/fix-chat-scroll-bug/01-brainstorm.md
+/plan-spec doc/specs/20261016-채팅-스크롤-버그-수정/01-brainstorm.md
 ```
 
 수행 내용:
