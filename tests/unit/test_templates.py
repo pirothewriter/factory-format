@@ -96,7 +96,7 @@ def test_git_workflow_has_gates_and_draft_exception(rendered):
 def test_judge_cascade_reflects_config(rendered):
     # 목적: cascade 규칙에 임계값·escalation 횟수·provider가 factory.yaml 값으로 들어감
     out, cfg = rendered
-    jc = (out / ".claude/rules/judge-cascade.md").read_text()
+    jc = (out / ".claude/rules/verification.md").read_text()
     assert "P ≥ 0.8" in jc and "실패 2회" in jc and "실패 3회" in jc
     assert "openrouter" in jc and "bin/xreview" in jc  # codex on
 
@@ -133,7 +133,7 @@ def test_codex_off_still_renders(tmp_path, factory_sample):
     factory_sample["rules"] = []
     out = tmp_path / "f"
     render.render_tree(factory_sample, out, str(out), "r1", analyses={})
-    jc = (out / ".claude/rules/judge-cascade.md").read_text()
+    jc = (out / ".claude/rules/verification.md").read_text()
     assert "bin/xreview" not in jc
     assert "계약 지점이 없습니다" in (out / "doc/architecture.md").read_text()
 

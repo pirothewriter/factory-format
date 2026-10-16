@@ -62,9 +62,9 @@ def test_decompose_and_contract_and_agents(rendered):
 
 
 def test_cascade_rule_reflects_verification(rendered):
-    # 목적: judge-cascade가 L0'와 재실행 금지, verification 설정값(예산·연속 횟수)을 반영
+    # 목적: verification rule이 L0'와 재실행 금지, verification 설정값(예산·연속 횟수)을 반영
     out, cfg = rendered
-    s = (out / ".claude/rules/judge-cascade.md").read_text()
+    s = (out / ".claude/rules/verification.md").read_text()
     assert "| L0' |" in s and "재실행으로 통과시키지 않습니다" in s
     assert f"{cfg['verification']['fast_budget_sec']}초" in s and f"{cfg['verification']['fast_budget_alert_after']}회" in s
 

@@ -7,17 +7,17 @@
 ```
 [intake] ─ classify(judge) ─▶ 유형·위험·unit 태깅 ─▶ doc/specs/<slug>/00-intake.md
    ▼
-[plan]   brainstorm → 결정 콘솔(01-decisions.html) → spec → tasks          ◀── 사람 승인 (항상 lit)
+[plan]   brainstorm → 결정 콘솔 → spec → tasks → 검증 설계(V0: Criteria→Check·강도·작성자)  ◀── 사람 승인 (항상 lit)
    ▼
-[execute] task별 bin/wt create → bin/evidence init → <unit>-engineer
-           (check 작성 → bin/verify --expect red → 구현 → bin/verify --tier fast)
+[execute] V1 내부 루프: task별 bin/wt create → bin/evidence init → (Check Author면 qa-engineer가 check·red)
+           → <unit>-engineer (check → red → 구현 → bin/verify --tier fast, 재시도로 통과 금지)
    ▼
-[verify] L0 bin/verify --red-check → L0' bin/evidence check → L1 → L2 → L3 → 사람
-           (.claude/rules/judge-cascade.md) ─ 실패 → execute · flaky → 격리 + 사람
+[verify] V2 증거 감사: L0 bin/verify --red-check → L0' bin/evidence check(실행 증거·강도) → L1(분류, 올리기만)
+           → L2 → L3 → 사람 (.claude/rules/verification.md) ─ 실패 → execute · flaky → 격리 + 사람
    ▼ (모든 task 통과)
-[gate]   unit별 bin/verify --tier gate → bin/evidence render (05-evidence)
+[gate]   V3 통합 gate: unit별 bin/verify --tier gate(+E2E·differential) → bin/evidence render (05-evidence)
    ▼
-[pr]     gate 증거 확인 → bin/wt push → gh pr create --draft (본문에 증거 요약)  ◀── merge는 사람 (항상 lit)
+[pr]     V4 출하 판단: gate 증거 확인 → bin/wt push → gh pr create --draft(본문에 증거 요약)  ◀── merge는 사람 (항상 lit)
    ▼
 [feedback] 05-feedback.md → 필요 시 plan/execute 재진입 → 교훈 고정(테스트 > rule > hook)
 [docs-sync] 변경 unit의 문서 갱신

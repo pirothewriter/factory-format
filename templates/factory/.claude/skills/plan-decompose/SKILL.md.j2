@@ -130,6 +130,15 @@ property 도구:
 {% endif %}
 
 {% endif %}
+### 강도와 작성자 — 성공 정의(V0)의 일부
+
+check마다 oracle 강도가 다르다(`.claude/rules/verification.md` "oracle 강도"): S4 E2E·differential > S3 property·model·integration(실제 경계) > S2 구별하는 unit > S1 구별 미확인 > S0 정적 검사만.
+
+- **요구 강도**: 일반 S2, risk_paths를 건드리면 S3, 걸린 gate에 요구 강도가 있으면 그 값{% for g in gates if g.get("required_strength") %}{% if loop.first %}(gate:{% endif %} `{{ g.id }}`={{ g.required_strength }}{% if loop.last %}){% endif %}{% endfor %}. 더 높게 잡을 이유가 있으면 `**Strength:**` 에 적는다(낮게 적어도 floor보다 내려가지 않는다)
+- **목표 강도**: 요구 강도 이상이 되도록 check 종류를 고른다. 위험한 계산은 property, 경계를 넘는 변경은 integration, 사용자 흐름은 E2E
+- **상태 머신**: 상태 전이·조정(reconcile)·sweeper 계열 gate에 걸리는 task는 **모델 기반 테스트**를 제안한다 — `**Check:** model: <상태 집합·허용 전이·불변식을 평문으로>`. 무작위 명령 시퀀스로 모델과 구현을 비교해 반례를 찾는다(fast-check `commands`, Hypothesis `RuleBasedStateMachine`, jqwik 등). 도구가 없으면 의존성 추가 선행 task를 둔다
+- **check 작성자**: risk_paths를 건드리거나 intake 위험이 `high` 면 `**Check Author:** qa-engineer` — qa-engineer가 기준만 보고 check를 쓰고, engineer는 구현만 한다
+
 **Task 구조:**
 - **Phase 1: Foundation** — 핵심 인프라, 셋업, 의존성, unit 간 계약(타입) 정의
 - **Phase 2: Core Implementation** — 주요 기능
@@ -185,7 +194,10 @@ task를 정의한 뒤 무엇을 병렬로 돌릴 수 있는지 분석한다. `.c
 - {명세의 구체 요구사항}
 - {해당하면 코드 예시}
 
-**Check:** {unit|integration|e2e|property|differential}: {테스트 파일 › 테스트 이름 | E2E 흐름 | property 평문}  — 또는 `n/a — 사유` / `refactor — 사유`
+**Check:** {unit|integration|e2e|property|model|differential}: {테스트 파일 › 테스트 이름 | E2E 흐름 | property·모델 평문}  — 또는 `n/a — 사유` / `refactor — 사유`
+**Strength:** 요구 {S2|S3|S4} · 목표 {S2|S3|S4} — {사유: 일반 / risk_paths 접촉 / gate 이름}
+**Gates:** {이 task가 걸리는 🚧 gate id, 없으면 이 줄을 지운다}
+**Check Author:** {risk_paths를 건드리거나 intake 위험이 high면 qa-engineer, 아니면 이 줄을 지운다}
 {% if verification.property != "off" %}
 **Property:** {해당하면 평문 불변식 — 없으면 이 줄을 지운다}
 {% endif %}

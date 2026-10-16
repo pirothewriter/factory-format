@@ -7,4 +7,4 @@
 - **병렬이 기본**입니다(`factory.yaml` `execution.parallel_max` — null이면 상한 없음). 독립 task는 한 메시지에서 동시에 dispatch합니다
 - 같은 unit의 같은 경로를 쓰는 task, 계약(타입) 변경에 의존하는 task는 순차로 실행합니다 → `doc/architecture.md` 의존 패턴
 - dispatch·결과 수신 때마다 `bin/run-log dispatch '{"loop":"execute","slug":"…","unit":"…","role":"…"}'` 로 기록합니다
-- 에이전트의 "완료"는 검증 전까지 완료가 아닙니다 → `.claude/rules/judge-cascade.md`
+- 에이전트의 "완료"는 검증 전까지 완료가 아닙니다 → `.claude/rules/verification.md`

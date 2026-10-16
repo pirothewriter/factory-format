@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/20261016-검증-단계-개념-재정립/02-specification.md
 **Created:** 2026-10-16 11:18
-**Last Updated:** 2026-10-16 11:34
+**Last Updated:** 2026-10-16 11:43
 **Last Decompose:** 2026-10-16 11:18
 
 > 마일스톤 태그
@@ -19,9 +19,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 5 |
+| ⏳ Pending | 4 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 4 |
+| ✅ Completed | 5 |
 | **Total** | **9** |
 
 ---
@@ -115,7 +115,8 @@ evidence.strength(): achieved(e2e pass+API·differential 미승인 0 → S4, e2e
 bin/verify --by(기본 $FACTORY_ROLE → unknown), 모든 시도에 by 기록. bin/evidence init이 check 작성자와 red 기록 방법 안내. red 확인: 테스트 구현 전 실패
 
 ### Task 2.3: 생성물 재구성 — verification rule, verify·execute·decompose·계약·에이전트 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-16 11:43
 **Priority:** high
 **Depends On:** 2.1, 2.2
 
@@ -150,6 +151,9 @@ bin/verify --by(기본 $FACTORY_ROLE → unknown), 모든 시도에 by 기록. b
 - [ ] verify skill의 L1 표에 실패 카운트 증가가 없고, 강도 분기가 있습니다.
 - [ ] execute에 2단계 dispatch와 `--by` 가 있습니다.
 - [ ] placeholder 0개이고, Codex 미러 동일성 테스트가 통과합니다.
+
+**Completion Summary:**
+rules/judge-cascade → rules/verification(용어 4종·V0~V4·S0~S4·요구 강도·판정 라우팅·L0' 판정표·원칙·종료 코드·L1 분류·리뷰, 존댓말), 참조 6곳 교체. verify skill: 'V2 증거 감사'로 재서술, L1 1·3·오류는 L2로(카운트 증가 없음), 강도 escalate(LIT→사용자 확인, HUMAN→사용자 결정). execute: --by, Check Author면 qa-engineer check 작성 → engineer 구현(check 수정 금지) 2단계. plan-decompose: Strength·Gates·Check Author 필드, '강도와 작성자' 절(요구/목표 강도, 상태 머신 model check 제안). dispatch-contract: 'check 작성 dispatch' 절, 리뷰 질문 3에 강도·실제 경계. agent 매크로: engineer 0단계(받은 check 수정 금지), qa check 작성자 역할, reviewer 질문 3 확장. loops 그래프·CLAUDE.md에 V0~V4. red 확인: 신규 4건 구현 전 실패
 
 ### Task 2.4: 05-evidence·brief에 강도 표시 [MVP]
 **Status:** ✅ completed
