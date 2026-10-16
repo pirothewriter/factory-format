@@ -13,10 +13,12 @@ import tempfile
 
 from .common import BootstrapError, validate
 
-SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
+# spec 디렉토리 이름 = slug: <intake 연월일>-<한글 요약> (예: 20261016-채팅-스크롤-버그-수정). 예전 영문 slug도 허용
+SLUG_RE = re.compile(r"^[0-9A-Za-z가-힣][0-9A-Za-z가-힣._-]{0,79}$")
 # task id(1.2) 또는 unit 단위 tier 증거 키(api-gate)
 KEY_RE = re.compile(r"^(?:\d+(?:\.\d+){0,3}|[a-z0-9][a-z0-9-]{0,63}-(?:fast|gate))$")
-CHECK_KINDS = ("unit", "integration", "e2e", "property", "differential", "refactor", "n/a")
+CHECK_KINDS = ("unit", "integration", "e2e", "property", "model", "differential", "refactor", "n/a")
+STRENGTHS = ("S0", "S1", "S2", "S3", "S4")
 EVIDENCE_DIR = "logs/evidence"
 _DASH = r"\s*[—–-]{1,2}\s*"
 
@@ -27,8 +29,15 @@ def now_iso() -> str:
 
 # ------------------------------------------------------------------ 경로
 
+def norm_slug(slug: str) -> str:
+    import unicodedata
+
+    return unicodedata.normalize("NFC", slug or "")
+
+
 def evidence_path(root: pathlib.Path, slug: str, key: str) -> pathlib.Path:
     """slug·key를 검증하고 logs/evidence/<slug>/<key>.json 경로를 돌려준다(경로 탈출 방지)."""
+    slug = norm_slug(slug)
     if not SLUG_RE.match(slug or "") or ".." in slug:
         raise BootstrapError(f"잘못된 slug: {slug!r}")
     if not KEY_RE.match(key or ""):
@@ -108,10 +117,21 @@ def _criteria_checkboxes(body: str) -> list[dict]:
     return out
 
 
+def _strength_field(value: str | None) -> str | None:
+    """'요구 S3 · 목표 S4 — 사유' → 'S3' (요구 강도). 표기가 없으면 첫 S등급."""
+    if not value:
+        return None
+    m = re.search(r"요구\s*(S[0-4])", value) or re.search(r"\b(S[0-4])\b", value)
+    return m.group(1) if m else None
+
+
 def parse_task(md: str, task: str) -> dict:
     title, body = _task_block(md, task)
+    gates = [g.strip().strip("`") for g in re.split(r"[,·\s]+", _field(body, "Gates") or "") if g.strip().strip("`")]
+    author = (_field(body, "Check Author") or "").strip().strip("`") or None
     return {"title": title, "unit": _field(body, "Unit"), "check": parse_check(_field(body, "Check")),
-            "criteria": _criteria_table(body) or _criteria_checkboxes(body)}
+            "criteria": _criteria_table(body) or _criteria_checkboxes(body),
+            "required_strength": _strength_field(_field(body, "Strength")), "gates": gates, "check_author": author}
 
 
 # ------------------------------------------------------------------ 저장
@@ -146,7 +166,7 @@ def init(root: pathlib.Path, slug: str, task: str, task_base: str | None = None)
         raise BootstrapError(f"태스크 파일이 없습니다: {tasks_md.relative_to(root)}")
     t = parse_task(tasks_md.read_text(encoding="utf-8"), task)
     data = load(path) or empty(slug, task)
-    data.update({"unit": t["unit"], "title": t["title"], "check": t["check"], "criteria": t["criteria"]})
+    data.update({k: t[k] for k in ("unit", "title", "check", "criteria", "required_strength", "gates", "check_author")})
     if task_base and not data.get("task_base"):  # 재실행해도 처음 기록한 task 시작 시점을 유지
         data["task_base"] = task_base
     save(path, data)
@@ -220,11 +240,83 @@ def _last(attempts: list[dict], **match) -> dict | None:
     return None
 
 
-def decide(data: dict, vcfg: dict) -> dict:
-    """증거 → {code, verdict, line, reasons, next}. 표의 위에서부터 첫 번째로 맞는 행을 쓴다.
+def _rank(s: str | None) -> int:
+    return STRENGTHS.index(s) if s in STRENGTHS else -1
+
+
+def strength(data: dict, ctx: dict | None = None) -> dict:
+    """oracle 강도 — 달성(achieved)·요구(required)·권장(recommended). 재정립 사양 §2.
+
+    ctx: {"unit": unit 설정, "gates": {gate id: gate}, "gate_evidence": <unit>-gate 증거}
+    """
+    from .verify_runtime import match_any
+
+    ctx = ctx or {}
+    unit = ctx.get("unit") or {}
+    kind = (data.get("check") or {}).get("kind", "missing")
+    green = _last(data.get("attempts") or [], tier="fast", expect="green") or {}
+    rc = (green.get("red_check") or {}).get("result")
+    ran_test = any(c["name"] in ("test", "test_all") and c["status"] in ("pass", "quarantined")
+                   for c in green.get("commands") or [])
+    reasons: list[str] = []
+    if kind == "e2e" and any(e.get("status") == "pass" and e.get("api") for e in data.get("e2e") or []):
+        achieved = "S4"
+    elif kind == "differential" and ((ctx.get("gate_evidence") or {}).get("differential") or {}).get("unapproved") == 0 \
+            and ((ctx.get("gate_evidence") or {}).get("differential") or {}).get("mismatches") is not None:
+        achieved = "S4"
+    elif kind in ("e2e", "differential", "property", "model", "integration") and rc == "ok":
+        achieved = "S3"
+    elif kind == "unit" and rc == "ok":
+        achieved = "S2"
+    elif ran_test and kind not in ("n/a", "missing"):
+        achieved = "S1"
+    else:
+        achieved = "S0"
+    floor = "S2"
+    changed = green.get("changed_files") or []
+    if unit.get("risk_paths") and any(match_any(f, unit["risk_paths"]) for f in changed):
+        floor = "S3"
+        reasons.append("risk_paths 접촉 → 요구 S3")
+    for gid in data.get("gates") or []:
+        g = (ctx.get("gates") or {}).get(gid) or {}
+        if _rank(g.get("required_strength")) > _rank(floor):
+            floor = g["required_strength"]
+            reasons.append(f"gate {gid} → 요구 {floor}")
+    declared = data.get("required_strength")
+    required = declared if _rank(declared) > _rank(floor) else floor
+    recommended = None
+    if unit.get("run") and (unit.get("tests") or {}).get("e2e_tool") and changed:
+        recommended = "S4"
+        if _rank(achieved) < _rank("S4"):
+            reasons.append(f"화면 변경 권장 S4 미달(달성 {achieved}) — E2E check를 권장합니다(경고만)")
+    return {"required": required, "achieved": achieved, "recommended": recommended, "reasons": reasons}
+
+
+def decide(data: dict, vcfg: dict, ctx: dict | None = None) -> dict:
+    """증거 → {code, verdict, line, reasons, next, strength}. 판정표 1~9행 다음 10행(강도 라우팅).
 
     code: 0 통과 후보(L1로) · 1 실패 · 3 escalate · 5 flaky
     """
+    st = strength(data, ctx)
+    r = _decide_rows(data, vcfg)
+    r["strength"] = st
+    r["reasons"] += [x for x in st["reasons"] if x not in r["reasons"]]
+    kind = (data.get("check") or {}).get("kind")
+    if r["code"] != 0 or kind == "refactor":
+        return r
+    gap = _rank(st["required"]) - _rank(st["achieved"])
+    if gap <= 0:
+        return r
+    nxt = [L1_DEFAULT, "L2_REQUIRED: strength", "LIT: strength"]
+    if gap >= 2:
+        nxt.append("HUMAN_REQUIRED: strength")
+    return {**r, "code": 3, "verdict": "escalate", "next": nxt,
+            "line": f"escalate — oracle 강도 부족: 달성 {st['achieved']} < 요구 {st['required']}"
+                    + (" (2단계 이상 — 사람이 증거 확인)" if gap >= 2 else " (L2 리뷰 후 사용자 확인)")}
+
+
+def _decide_rows(data: dict, vcfg: dict) -> dict:
+    """판정표 1~9행(실행 증거 무결성)."""
     kind = (data.get("check") or {}).get("kind", "missing")
     attempts = data.get("attempts") or []
     green = _last(attempts, tier="fast", expect="green")
@@ -262,6 +354,11 @@ def decide(data: dict, vcfg: dict) -> dict:
         return out(0, "pass 후보 — refactor: 기준선 green → 변경 후 green", notes, ["L1: scope-drift"])
     if required and not any(a.get("expect") == "red" and a.get("red") == "ok" for a in attempts):
         return out(1, "fail — check-first 위반: 구현 전 red 기록이 없습니다(bin/verify --expect red)", notes)
+    author = data.get("check_author")
+    if author and not any(a.get("expect") == "red" and a.get("red") == "ok" and a.get("by") == author for a in attempts):
+        by = sorted({a.get("by", "unknown") for a in attempts if a.get("expect") == "red"})
+        return out(1, f"fail — check 작성자 분리 위반: {author}의 red 기록이 없습니다(red 기록 작성자: {', '.join(by) or '없음'})",
+                   notes)
     rc = (green.get("red_check") or {}).get("result")
     if rc == "unsupported":
         return out(3, "escalate — red-check unsupported(테스트·구현이 같은 파일)", notes + [green["red_check"].get("note", "")],
@@ -328,7 +425,12 @@ def summary(data: dict) -> dict:
         judge = f"{j['level']} {j['answer']}" + (f" ({j['p']:.2f})" if isinstance(j.get("p"), (int, float)) else "")
     else:
         judge = "-"
-    return {"task": data["task"], "title": data.get("title", ""), "check": kind + (f": {data['check']['ref']}" if data["check"].get("ref") else ""),
+    st = data.get("strength") or {}
+    strength_txt = "-"
+    if st:
+        warn = (st.get("recommended") and _rank(st["achieved"]) < _rank(st["recommended"])) or _rank(st["achieved"]) < _rank(st["required"])
+        strength_txt = f"{st['achieved']}/{st['required']}" + (" ⚠" if warn else "")
+    return {"strength": strength_txt, "task": data["task"], "title": data.get("title", ""), "check": kind + (f": {data['check']['ref']}" if data["check"].get("ref") else ""),
             "red_green": rg, "red_check": rc_txt, "fast_s": f"{green['duration_s']}s" if green and "duration_s" in green else "-",
             "judge": judge, "flaky": ", ".join((green or {}).get("flaky") or []) or "-", "green": green}
 
@@ -379,11 +481,11 @@ def render_md(root: pathlib.Path, slug: str) -> str:
              f"- task {len(sums)}개 · 원본: `{EVIDENCE_DIR}/{slug}/`", "",
              "사람은 diff 대신 이 표를 검토합니다. 각 행은 실행 기록(증거 JSON)에서 만들어졌습니다.", "",
              "## task별 요약", "",
-             "| task | 제목 | Check | red → green | red-check | fast 시간 | 판정 단계 | flaky |",
-             "|---|---|---|---|---|---|---|---|"]
+             "| task | 제목 | Check | red → green | red-check | 강도 | fast 시간 | 판정 단계 | flaky |",
+             "|---|---|---|---|---|---|---|---|---|"]
     for s in sums:
         lines.append(f"| {s['task']} | {_cell(s['title'])} | `{_cell(s['check'])}` | {s['red_green']} | {s['red_check']} | "
-                     f"{s['fast_s']} | {_cell(s['judge'])} | {_cell(s['flaky'])} |")
+                     f"{s['strength']} | {s['fast_s']} | {_cell(s['judge'])} | {_cell(s['flaky'])} |")
     lines += ["", "## unit별 gate", ""]
     gate = _gate_rows(tiers)
     lines += (["| unit | tier | 결과 | 시간 | 커밋 |", "|---|---|---|---|---|"] + gate) if gate else ["gate 기록이 없습니다."]
@@ -437,7 +539,12 @@ def brief(root: pathlib.Path, slug: str, task: str) -> str:
              f"Check: {s['check']}" + (f" — 사유: {data['check']['reason']}" if data["check"].get("reason") else ""), "",
              "수용 기준 → check:"]
     lines += [f"  - {c['id']} {c['text']} → {c['check_ref'] or '(지정 없음)'}" for c in data["criteria"]] or ["  (없음)"]
-    lines += ["", f"red → green: {s['red_green']}", f"red-check: {s['red_check']}", "fast 명령:"]
+    lines += ["", f"red → green: {s['red_green']}", f"red-check: {s['red_check']}"]
+    st = data.get("strength")
+    if st:
+        lines.append(f"강도: 달성 {st['achieved']} · 요구 {st['required']}" + (f" · 권장 {st['recommended']}" if st.get("recommended") else ""))
+        lines += [f"  - {r}" for r in st.get("reasons") or []]
+    lines.append("fast 명령:")
     lines += [f"  - {c['name']}: {c['status']} ({c.get('duration_s', '-')}s)" for c in g.get("commands", [])]
     tests = [f["test"] for c in g.get("commands", []) for f in c.get("failures", [])]
     if tests:
@@ -452,9 +559,10 @@ def brief(root: pathlib.Path, slug: str, task: str) -> str:
 def pr_body(root: pathlib.Path, slug: str) -> str:
     tasks, tiers = collect(root, slug)
     sums = [summary(t) for t in tasks]
-    lines = ["## 검증 증거", "", "| task | Check | red → green | red-check | 판정 | flaky |", "|---|---|---|---|---|---|"]
-    lines += [f"| {s['task']} | `{_cell(s['check'])}` | {s['red_green']} | {s['red_check']} | {_cell(s['judge'])} | {_cell(s['flaky'])} |"
-              for s in sums]
+    lines = ["## 검증 증거", "", "| task | Check | red → green | red-check | 강도(달성/요구) | 판정 | flaky |",
+             "|---|---|---|---|---|---|---|"]
+    lines += [f"| {s['task']} | `{_cell(s['check'])}` | {s['red_green']} | {s['red_check']} | {s['strength']} | "
+              f"{_cell(s['judge'])} | {_cell(s['flaky'])} |" for s in sums]
     gate = []
     for t in tiers:
         if t["task"].endswith("-gate"):
@@ -834,3 +942,135 @@ def unit_vcfg(cfg: dict, unit_id: str | None) -> dict:
         if u["check_first"] == "advisory" and "test" not in ((u.get("verify") or {}).get("fast") or {}):
             v["red_check"] = False
     return v
+
+
+# ------------------------------------------------------------------ 검증 설계 승인 (V0, 재정립 사양 §6)
+
+DESIGN_JSON = "03-design.json"
+TASK_HEAD_RE = re.compile(r"^###\s+Task\s+(\d+(?:\.\d+)*):", re.M)
+
+
+def task_ids(md: str) -> list[str]:
+    return TASK_HEAD_RE.findall(md)
+
+
+def task_hash(md: str, task: str) -> str:
+    """task 블록(제목+본문)의 해시 — 상태 줄(Status·Started·Completed·Verify Failures·Completion Summary)은 제외."""
+    import hashlib
+
+    title, body = _task_block(md, task)
+    keep = [ln for ln in body.splitlines()
+            if not re.match(r"^\*\*(Status|Started|Completed|Verify Failures|Completion Summary):\*\*", ln)]
+    return hashlib.sha1((title + "\n" + "\n".join(keep).strip()).encode()).hexdigest()[:16]
+
+
+def _design_path(root: pathlib.Path, slug: str) -> pathlib.Path:
+    evidence_path(root, slug, "1")
+    return root / "doc" / "specs" / norm_slug(slug) / DESIGN_JSON
+
+
+def load_design(root: pathlib.Path, slug: str) -> dict:
+    p = _design_path(root, slug)
+    return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {"slug": norm_slug(slug), "tasks": {}}
+
+
+def _tasks_md(root: pathlib.Path, slug: str) -> str:
+    p = root / "doc" / "specs" / norm_slug(slug) / "03-tasks.md"
+    if not p.is_file():
+        raise BootstrapError(f"태스크 파일이 없습니다: doc/specs/{slug}/03-tasks.md")
+    return p.read_text(encoding="utf-8")
+
+
+def design_status(root: pathlib.Path, slug: str, task: str) -> str:
+    """approved · changed(승인 후 내용이 바뀜) · revise(수정 요청) · unapproved."""
+    rec = load_design(root, slug)["tasks"].get(task)
+    if not rec:
+        return "unapproved"
+    if rec.get("status") == "revise":
+        return "revise"
+    return "approved" if rec.get("hash") == task_hash(_tasks_md(root, slug), task) else "changed"
+
+
+def _frontend(unit: dict | None) -> bool:
+    return bool(unit and unit.get("run") and (unit.get("tests") or {}).get("e2e_tool"))
+
+
+def design_console(root: pathlib.Path, slug: str) -> dict:
+    """결정 콘솔 데이터 — 승인되지 않았거나 바뀐 task만 카드로(OQ4)."""
+    from .common import read_yaml
+
+    md = _tasks_md(root, slug)
+    cfg = read_yaml(root / "factory.yaml") if (root / "factory.yaml").is_file() else {}
+    units = {u["id"]: u for u in cfg.get("units", [])}
+    gates = {g["id"]: g for g in cfg.get("gates", [])}
+    items, approved = [], []
+    for tid in task_ids(md):
+        st = design_status(root, slug, tid)
+        t = parse_task(md, tid)
+        if st == "approved":
+            approved.append(f"{tid} {t['title']}")
+            continue
+        unit = units.get(t["unit"] or "")
+        floor = "S2"
+        for g in t["gates"]:
+            gs = (gates.get(g) or {}).get("required_strength")
+            if _rank(gs) > _rank(floor):
+                floor = gs
+        req = t["required_strength"] if _rank(t["required_strength"]) > _rank(floor) else floor
+        lines = [f"**Check:** `{_cell(t['check']['kind'])}" + (f": {_cell(t['check']['ref'])}" if t["check"].get("ref") else "")
+                 + "`" + (f" — {_cell(t['check']['reason'])}" if t["check"].get("reason") else ""),
+                 "", f"**요구 강도:** {req} (선언 {t['required_strength'] or '-'} · gate 하한 {floor} · risk_paths 접촉 시 S3)"]
+        if _frontend(unit):
+            lines.append("**화면 변경:** 프론트엔드 unit — S4 권장(E2E check)")
+        if t["check_author"]:
+            lines.append(f"**check 작성자:** {t['check_author']} (구현자와 분리)")
+        if t["gates"]:
+            lines.append("**걸린 gate:** " + ", ".join(f"`{g}`" + (f"({gates[g]['required_strength']})" if (gates.get(g) or {}).get("required_strength") else "")
+                                                   for g in t["gates"]))
+        lines += ["", "| 기준 | Check |", "|---|---|"] + [f"| {_cell(c['text'])} | `{_cell(c['check_ref'] or '(지정 없음)')}` |"
+                                                       for c in t["criteria"]] if t["criteria"] else ["", "_수용 기준 표가 없습니다_"]
+        note = {"changed": "⚠ 승인 후 내용이 바뀌었습니다 — 다시 확인해 주세요", "revise": "✎ 수정 요청을 반영한 버전입니다"}.get(st)
+        items.append({"id": f"task.{tid}", "title": f"{tid} {t['title']} — unit {t['unit'] or '?'}", "type": "single", "core": True,
+                      "q": "이 task의 성공 정의(어떤 check가 무엇을 얼마나 강하게 검사하는가)가 맞습니까?",
+                      "context_md": (note + "\n\n" if note else "") + "\n".join(lines),
+                      "options": [{"label": "승인", "value": "approve", "recommended": True},
+                                  {"label": "수정 요청", "value": "revise", "desc": "메모에 무엇을 바꿀지 적어 주세요"}],
+                      "custom": False})
+    groups = [{"id": "design", "title": "검증 설계 (V0 — 성공 정의)",
+               "desc": "사람이 diff 대신 검토하는 첫 지점입니다. 기준마다 check가 있는지, 강도가 위험에 맞는지 봅니다."
+                       + (f" 이미 승인됨: {', '.join(approved)}" if approved else ""),
+               "items": items}]
+    return {"runId": f"design-{norm_slug(slug)}", "title": f"검증 설계 승인 — {slug}"[:60], "mode": "decide",
+            "promptHeader": f"[검증 설계 결정] {slug}",
+            "promptIntro": "아래는 검증 설계 승인 결과입니다. 승인된 task만 execute로 넘기고, 수정 요청 task는 plan-decompose로 고친 뒤 다시 승인받아 주세요.",
+            "groups": groups, "actions": ["json", "download", "prompt"]}
+
+
+def design_build(root: pathlib.Path, slug: str) -> tuple[pathlib.Path, int]:
+    from . import console
+
+    data = design_console(root, slug)
+    n = sum(len(g["items"]) for g in data["groups"])
+    d = root / "doc" / "specs" / norm_slug(slug)
+    (d / "03-design-console.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    out = console.build(mode="decide", out=d / "03-design.html", title=data["title"], data=data,
+                        body_md=_tasks_md(root, slug), meta={"path": f"doc/specs/{slug}/03-tasks.md", "key": f"design-{slug}"})
+    return out, n
+
+
+def design_accept(root: pathlib.Path, slug: str, result: dict) -> dict:
+    validate(result, "decisions", defs="result")
+    md = _tasks_md(root, slug)
+    ids = set(task_ids(md))
+    design = load_design(root, slug)
+    for key, dec in result["decisions"].items():
+        tid = key.removeprefix("task.")
+        if tid not in ids:
+            raise BootstrapError(f"03-tasks.md에 없는 task입니다: {key}")
+        if dec.get("value") not in ("approve", "revise"):
+            raise BootstrapError(f"{key}: value는 approve 또는 revise여야 합니다")
+        design["tasks"][tid] = {"status": dec["value"], "hash": task_hash(md, tid), "at": now_iso(),
+                                **({"note": dec["note"]} if dec.get("note") else {})}
+    p = _design_path(root, slug)
+    p.write_text(json.dumps(design, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return design

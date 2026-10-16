@@ -272,7 +272,7 @@ Refine 세션 완료
 /plan-refine
 
 # 경로 명시
-/plan-refine doc/specs/fix-chat-scroll-bug/02-specification.md
+/plan-refine doc/specs/20261016-채팅-스크롤-버그-수정/02-specification.md
 ```
 
 수행 내용:

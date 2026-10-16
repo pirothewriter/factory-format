@@ -29,7 +29,7 @@ This command interactively resolves clarification questions from a brainstorm do
 
 ### Step 2: Extract Slug & Read Document
 
-1. Extract the feature slug from the brainstorm path (e.g., `doc/specs/fix-chat-scroll-bug/01-brainstorm.md` → slug is `fix-chat-scroll-bug`)
+1. Extract the feature slug from the brainstorm path (e.g., `doc/specs/20261016-채팅-스크롤-버그-수정/01-brainstorm.md` → slug is `20261016-채팅-스크롤-버그-수정`)
 
 2. Read the brainstorm document
 
@@ -146,7 +146,7 @@ Run `/brainstorm:spec doc/specs/{slug}/01-brainstorm.md`
 /brainstorm:clarify
 
 # Or specify a path explicitly
-/brainstorm:clarify doc/specs/fix-chat-scroll-bug/01-brainstorm.md
+/brainstorm:clarify doc/specs/20261016-채팅-스크롤-버그-수정/01-brainstorm.md
 ```
 
 This will:

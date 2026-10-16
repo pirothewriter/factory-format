@@ -261,7 +261,7 @@ confirm the specification is ready, or proceed to:
 /spec:refine
 
 # Or specify a path explicitly
-/spec:refine doc/specs/fix-chat-scroll-bug/02-specification.md
+/spec:refine doc/specs/20261016-채팅-스크롤-버그-수정/02-specification.md
 ```
 
 This will:

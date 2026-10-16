@@ -53,6 +53,7 @@
             "e2e",
             "property",
             "differential",
+            "model",
             "refactor",
             "n/a",
             "missing"
@@ -94,6 +95,76 @@
               "string",
               "null"
             ]
+          }
+        }
+      }
+    },
+    "check_author": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "required_strength": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "S0",
+        "S1",
+        "S2",
+        "S3",
+        "S4",
+        null
+      ]
+    },
+    "gates": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "strength": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "required",
+        "achieved"
+      ],
+      "properties": {
+        "required": {
+          "enum": [
+            "S0",
+            "S1",
+            "S2",
+            "S3",
+            "S4"
+          ]
+        },
+        "achieved": {
+          "enum": [
+            "S0",
+            "S1",
+            "S2",
+            "S3",
+            "S4"
+          ]
+        },
+        "recommended": {
+          "enum": [
+            "S0",
+            "S1",
+            "S2",
+            "S3",
+            "S4",
+            null
+          ]
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
           }
         }
       }
@@ -305,6 +376,9 @@
         },
         "budget_exceeded": {
           "type": "boolean"
+        },
+        "by": {
+          "type": "string"
         }
       }
     },

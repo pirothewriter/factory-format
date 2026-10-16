@@ -135,7 +135,7 @@ def test_wt_usage_errors(single):
     root, _ = single
     assert tool(root, "wt", "create", "nope", "x").returncode == 1
     assert tool(root, "wt", "create", "api").returncode == 2
-    assert tool(root, "wt", "create", "api", "../evil").returncode == 1
+    assert tool(root, "wt", "create", "api", "../evil").returncode == 2  # 잘못된 slug는 사용 오류(실행 전 거부)
     assert tool(root, "wt", "bogus").returncode == 2
 
 

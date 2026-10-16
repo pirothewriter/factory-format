@@ -1,0 +1,19 @@
+{
+ "meta": {"promptHeader": "[사양서 결정 확정] 20261016-검증-단계-개념-재정립", "promptIntro": "02-specification.md Open Questions 결정입니다. 반영 후 03-tasks로 분해해 주세요."},
+ "decisions": [
+  {"id": "OQ1", "title": "화면 변경 판별", "core": false, "q": "S4 권장(화면 변경) 대상 task를 어떻게 알아낼까요?",
+   "options": [{"l": "decompose가 **Surface:** ui 로 표시", "rec": true}, {"l": "변경 파일이 프론트엔드 unit(run+E2E 도구)이면 자동 판별"}]},
+  {"id": "OQ2", "title": "integration의 실제 경계 확인", "core": true, "q": "integration check를 S3로 칠 때 '실제 경계(DB·HTTP)를 지난다'를 어떻게 확인할까요?",
+   "options": [{"l": "선언을 믿고 리뷰어 질문 3에서 확인", "rec": true}, {"l": "증거에 경계 표시(uses: db|http)가 있어야 S3"}]},
+  {"id": "OQ3", "title": "강도 1단계 부족 시 처리", "core": true, "q": "달성 강도가 요구보다 1단계 낮을 때 L2 리뷰를 통과하면?",
+   "options": [{"l": "L2 mergeable이면 통과(lit로 사용자 확인)", "rec": true}, {"l": "부족한 강도의 check를 추가하는 task를 자동 생성"}]},
+  {"id": "OQ4", "title": "검증 설계 재승인 범위", "core": false, "q": "decompose가 다시 돌면 무엇을 다시 승인받을까요?",
+   "options": [{"l": "바뀐 task만", "rec": true}, {"l": "매번 전체"}]},
+  {"id": "OQ5", "title": "미승인 task의 L0' 처리", "core": true, "q": "검증 설계가 승인되지 않은 task가 verify까지 오면?",
+   "options": [{"l": "경고만(판정 영향 없음)", "rec": true}, {"l": "실패(1) — 승인 전 구현 금지를 기계적으로"}]}
+ ],
+ "info": [
+  {"id": "I1", "title": "1차 구현 도구 유지", "body": "bin/verify·bin/evidence·red-check·flaky 격리·05-evidence는 그대로 쓰고 판정표에 행을 추가합니다."},
+  {"id": "I2", "title": "rule 파일 이름 변경", "body": "생성물 .claude/rules/judge-cascade.md → verification.md. 참조 6곳을 함께 바꿉니다."}
+ ]
+}

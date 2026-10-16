@@ -146,7 +146,7 @@ details.preview pre{white-space:pre-wrap;background:var(--panel);border:1px soli
   <button class="primary" id="copyPrompt">프롬프트로 복사</button>
 </div></div>
 
-<script id="console-meta" type="application/json">{"title": "factory-format — 소프트웨어 팩토리 부트스트래퍼", "generated": "2026-10-15 09:06", "path": "README.md", "subtitle": "", "key": "README"}</script>
+<script id="console-meta" type="application/json">{"title": "factory-format — 소프트웨어 팩토리 부트스트래퍼", "generated": "2026-10-16 11:51", "path": "README.md", "subtitle": "", "key": "README"}</script>
 <script id="console-data" type="application/json">null</script>
 <script id="body-md" type="text/markdown"># factory-format — 소프트웨어 팩토리 부트스트래퍼
 
@@ -167,25 +167,34 @@ cd <생성한-팩토리-경로> && claude
 - **harness** — 루프가 도는 환경: 역할별 에이전트, 규칙, 🚧 gate, 상태 파일(`doc/specs/<slug>/`)
 - **factory** — 여러 대상 레포를 아우르는 harness + loop 묶음
 - **dark / lit** — loop마다 사람이 볼지(lit) 자동으로 넘길지(dark)를 정합니다. 계획 승인(plan)과 merge(pr)는 항상 lit입니다
-- **검증 루프** — 판정 대상은 에이전트의 "완료" 서술이 아니라 **실행 기록(증거)** 입니다
-  - **check-first:** task마다 실행 가능한 check를 먼저 정하고, 구현 전 실패(red) → 구현 후 통과(green)를 기록합니다
-  - **red-check:** 구현만 되돌린 임시 사본에서 새 테스트가 실패하는지 확인합니다. 통과하면 그 테스트는 아무것도 검사하지 않는 것입니다
-  - **fast / gate:** 매 사이클은 관련 테스트만(예산 60초), PR 전에는 전체·E2E를 돌립니다. 출력은 실패만 짧게, 실행 환경은 고정합니다
-  - **flaky 격리:** 재실행으로 결과가 바뀌면 통과로 치지 않고 `doc/quarantine.md` 에 등록해 사람이 결정합니다
-  - **증거 문서:** 사람은 diff 대신 `05-evidence.html`(PR 본문 요약)을 검토합니다
-  - **강한 oracle:** 순수 함수·위험 경로 계산엔 property(평문 불변식), migration엔 differential(옛 시스템 = oracle, 승인 차이는 사유 필수), 사용자 흐름엔 E2E(`app-drive` 가 앱을 띄워 UI와 API 응답을 함께 기록)
-  - **교훈 고정:** 리뷰 지적·사람에게 넘어간 실패는 회귀 테스트 > rule > hook 순서로 고정합니다(`feedback-resolve`)
-  - **루프 건강도:** fast 시간·flaky·red-check 실패율·재dispatch·판정 단계를 런 요약에 보여주고 개선 task를 제안합니다(`bin/evidence health`)
-- **판정 cascade** — 싼 판정부터 쓰고 불확실할 때만 비싼 판정으로 올립니다
+- **검증** — 품질은 리뷰가 아니라 에이전트가 **스스로 돌리는 검증 루프**에서 나오고, 사람은 diff가 아니라 **증거**를 보고 출하를 결정합니다. 세 가지를 구분합니다: **검증**(실행 가능한 oracle이 증거를 만듦) · **판정**(증거가 충분한지 결정 — 결정적 규칙 먼저) · **리뷰**(새 컨텍스트의 비평). 판단 전용 모델(Jev·Haiku)은 증거를 분류해 **올리기만** 하고 통과를 결정하지 않습니다
+
+  | 단계 | 언제 | 하는 일 |
+  |---|---|---|
+  | V0 성공 정의 | plan | task마다 Criteria→Check·요구 강도·check 작성자. **사람이 검증 설계를 승인**(`bin/evidence design`) |
+  | V1 내부 루프 | execute | check 먼저(red) → 구현(green), `bin/verify --tier fast` 반복. 위험한 task는 qa-engineer가 check를 쓰고 engineer는 구현만 |
+  | V2 증거 감사 | verify | L0 `bin/verify --red-check` → L0' `bin/evidence check`(실행 증거·강도) → L1 분류 → L2 → L3 → 사람 |
+  | V3 통합 gate | PR 전 | `bin/verify --tier gate`(전체·E2E·differential) |
+  | V4 출하 판단 | PR | 사람이 `05-evidence.html`·PR 요약을 보고 merge |
+
+- **oracle 강도** — S4 E2E·differential > S3 property·model(상태 머신)·실제 경계 integration > S2 구별하는 unit(red-check ok) > S1 구별 미확인 > S0 정적 검사만. 요구 강도(일반 S2 · risk_paths S3 · 상태머신/결제/인증 gate S3)보다 낮으면 dark로 통과하지 못하고 리뷰를 거치며, 2단계 이상 낮으면 사람이 증거를 확인합니다. 화면 변경은 S4 권장
+- **검증 장치**
+  - **check-first · red-check:** 구현 전 실패 기록 필수, 구현만 되돌린 사본에서 새 테스트가 실패해야 함(아니면 아무것도 검사하지 않는 테스트)
+  - **fast / gate:** 매 사이클은 관련 테스트만(예산 60초), PR 전에는 전체·E2E. 출력은 실패만 짧게, 실행 환경은 고정
+  - **flaky 격리:** 재실행으로 결과가 바뀌면 통과가 아니라 `doc/quarantine.md` 로 — 사람이 결정
+  - **강한 oracle:** property(평문 불변식), differential(옛 시스템 = oracle, 승인 차이는 사유 필수), E2E(`app-drive` 가 UI와 API 응답을 함께 기록)
+  - **교훈 고정:** 리뷰 지적·사람에게 넘어간 실패는 회귀 테스트 > rule > hook 순서로 고정(`feedback-resolve`)
+  - **루프 건강도:** fast 시간·flaky·red-check 실패율·재dispatch·판정 단계를 런 요약에(`bin/evidence health`)
+- **V2 판정 라우팅** — 싼 판정부터, 모자라면 올립니다
 
   | 단계 | 판정자 | 언제 |
   |---|---|---|
-  | L0 | `bin/verify` — fast tier(테스트·린트·타입) + red-check | 항상 먼저 |
-  | L0' | `bin/evidence check` — 증거 JSON의 결정적 판정(모델 없음) | L0 직후 |
-  | L1 | `bin/judge` — 판단 전용 모델 [Jev](https://openrouter.ai/typesafe/jev-1.13) (없으면 Claude Haiku) | P ≥ 0.8이면 수용 |
-  | L2 | reviewer (Sonnet) | L1이 확신 못 할 때 |
+  | L0 | `bin/verify` — fast tier + red-check | 항상 먼저 |
+  | L0' | `bin/evidence check` — 실행 증거 무결성·강도(모델 없음) | L0 직후 |
+  | L1 | `bin/judge` — [Jev](https://openrouter.ai/typesafe/jev-1.13)·Haiku, **분류만·올리기만** | L0' 통과 후보 |
+  | L2 | reviewer (Sonnet) | L1 escalate · 강도 부족 |
   | L3 | senior-reviewer (Opus) + Codex 교차 리뷰 | 같은 실패 2회 |
-  | 사람 | 사용자 | 같은 실패 3회 |
+  | 사람 | 사용자 | 같은 실패 3회 · 강도 2단계 이상 부족 · flaky |
 
 - **역할별 모델** — lead는 Opus(`opusplan`), 구현은 Sonnet, 탐색·문서는 Haiku, 판정은 Jev처럼 단계마다 다른 모델을 씁니다. 모두 `factory.yaml` 한 곳에서 바꿉니다
 - **질문별 판정 라우팅** — 판단 전용 모델이 약한 질문(다단계 정책 판단)은 `judge.routes` 로 LLM에 보냅니다. 실측 기준선은 `tests/judge/README.md`
@@ -250,7 +259,7 @@ Python 의존성(PyYAML·Jinja2·jsonschema)은 첫 실행 때 `.venv` 에 자�
 ├─ doc/                      # architecture · dispatch-contract · rubrics · standards(code·testing) · quarantine
 │  ├─ bootstrap/             # 부트스트랩 이력(분석·결정·사용량·verify 리포트·STATUS)
 │  ├─ reports/               # 사람용 HTML
-│  └─ specs/<slug>/          # 작업 산출물 00~05 (md + HTML), 05-evidence = 검증 증거
+│  └─ specs/<slug>/          # 작업 산출물 00~05 (md + HTML), 05-evidence = 검증 증거. slug = <intake 연월일>-<한글 요약> (예: 20261016-채팅-스크롤-버그-수정)
 └─ logs/
    ├─ runs/                  # 판정·dispatch·loop 런 로그 (jsonl)
    └─ evidence/<slug>/       # task별 증거 JSON(red·green·red-check·판정)

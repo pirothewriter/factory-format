@@ -32,7 +32,7 @@ brainstorm 문서의 clarification 질문을 사용자와 해결하고, 답으�
 
 ### Step 2: slug 추출 & 문서 읽기
 
-1. 경로에서 slug를 추출한다(예: `doc/specs/fix-chat-scroll-bug/01-brainstorm.md` → `fix-chat-scroll-bug`)
+1. 경로에서 slug를 추출한다(예: `doc/specs/20261016-채팅-스크롤-버그-수정/01-brainstorm.md` → `20261016-채팅-스크롤-버그-수정`)
 2. brainstorm 문서를 읽는다
 3. 핵심 맥락을 뽑는다.
    - **의도와 가정** (1절) — task brief, 영향 unit, 가정, 범위 밖
@@ -234,7 +234,7 @@ Clarification 완료 ✅
 /plan-clarify
 
 # 경로 명시
-/plan-clarify doc/specs/fix-chat-scroll-bug/01-brainstorm.md
+/plan-clarify doc/specs/20261016-채팅-스크롤-버그-수정/01-brainstorm.md
 ```
 
 수행 내용:

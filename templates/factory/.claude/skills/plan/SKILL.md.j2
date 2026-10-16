@@ -1,6 +1,6 @@
 ---
 name: plan
-description: "범위가 열린 요청을 구현하기 전에 사용. plan loop 전체(brainstorm → 결정 → spec → 사람 승인 → tasks)를 순서대로 진행한다. 개별 단계만 필요하면 /plan-brainstorm, /plan-clarify, /plan-spec, /plan-decompose를 직접 쓴다."
+description: "범위가 열린 요청을 구현하기 전에 사용. plan loop 전체(brainstorm → 결정 → spec → tasks → 검증 설계 승인)를 순서대로 진행한다. 개별 단계만 필요하면 /plan-brainstorm, /plan-clarify, /plan-spec, /plan-decompose를 직접 쓴다."
 argument-hint: "<요청 설명 또는 doc/specs/<slug>/00-intake.md>"
 ---
 
@@ -8,11 +8,11 @@ argument-hint: "<요청 설명 또는 doc/specs/<slug>/00-intake.md>"
 
 **입력:** $ARGUMENTS
 
-plan loop는 **항상 lit**이다. 사용자 승인 없이 tasks로 넘어가지 않는다. Osmani의 원칙대로, 수천 줄의 diff 대신 200줄짜리 계획을 사람이 검토하게 하는 지점이다.
+plan loop는 **항상 lit**이다. 사람의 판단은 여기, **성공의 정의**에 쓴다(검증 단계 V0, `.claude/rules/verification.md`). 사람이 꼭 승인해야 하는 것은 spec 문서보다 **검증 설계** — task마다 어떤 check가 어떤 기준을 얼마나 강하게 검사하는가 — 다. 수천 줄의 diff 대신 이 설계를 검토하게 하는 지점이다.
 
 ## 0. 시작
 
-1. slug를 정한다. intake 산출물(`doc/specs/<slug>/00-intake.md`)이 있으면 그 slug와 분류(유형·위험·unit)를 그대로 쓴다. 없으면 요청에서 URL-safe slug를 만든다
+1. slug를 정한다. intake 산출물(`doc/specs/<slug>/00-intake.md`)이 있으면 그 slug와 분류(유형·위험·unit)를 그대로 쓴다. 없으면 `<오늘 날짜(date +%Y%m%d)>-<요청의 한글 요약>` 으로 slug를 만든다(`.claude/rules/work-discipline.md` "spec 디렉토리 이름")
 2. `bin/run-log loop_start '{"loop":"plan","slug":"<slug>"}'`
 3. 진행 중인 산출물이 있으면(01~03 중 일부 존재) 처음부터 하지 않고 다음 단계부터 재개한다
 
@@ -31,19 +31,26 @@ plan loop는 **항상 lit**이다. 사용자 승인 없이 tasks로 넘어가지
 - 산출물: `doc/specs/<slug>/02-specification.md` + `.html`
 - `/spec-validate` 결과가 Not Ready면 `/plan-refine` 으로 보완한다
 
-## 4. 🔆 사람 승인 (lit)
+## 4. spec 확인 (가볍게)
 
-spec HTML 경로를 안내하고 다음 중 하나를 받는다. 승인 전에는 tasks를 만들지 않는다.
+spec HTML 경로를 안내하고 큰 방향만 확인받는다(참고 승인). 세부 검토는 6의 검증 설계에서 한다.
 
-- 승인 → 5로
+- 진행 → 5로
 - 수정 요청 → `/plan-refine` 후 다시 4
 - 중단 → `bin/run-log loop_end '{"loop":"plan","slug":"<slug>","result":"aborted"}'`
 
 ## 5. tasks → `/plan-decompose`
 
-- 산출물: `doc/specs/<slug>/03-tasks.md` + `.html` — 모든 task에 `**Unit:**` 이 있어야 한다
+- 산출물: `doc/specs/<slug>/03-tasks.md` + `.html` — 모든 task에 `**Unit:**`·`**Check:**`·`**Strength:**` 이 있어야 한다
 
-## 6. 마무리
+## 6. 🔆 검증 설계 승인 (V0, lit, 필수)
+
+1. `bin/evidence design <slug>` — 승인되지 않았거나 내용이 바뀐 task만 카드로 만든 `doc/specs/<slug>/03-design.html` 을 띄운다(이미 승인된 task는 다시 묻지 않는다)
+2. 사용자가 카드마다 승인 / 수정 요청(메모)을 고르고 결과 JSON을 붙여넣거나 다운로드한다
+3. `bin/evidence design <slug> --accept <파일|->` 로 `03-design.json` 에 저장한다
+4. 수정 요청 task가 있으면 `/plan-decompose`(Incremental)로 그 task만 고치고 1로 돌아간다. 모든 task가 승인되면 7로
+
+## 7. 마무리
 
 1. `bin/run-log loop_end '{"loop":"plan","slug":"<slug>","result":"approved","tasks":<개수>}'`
 2. 사용자에게 보고한다: spec·tasks HTML 경로, task 수, 병렬 그룹, 다음 단계(`/execute doc/specs/<slug>/03-tasks.md`)

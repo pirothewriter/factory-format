@@ -12,6 +12,8 @@
   bin/evidence quarantine list [--open]
   bin/evidence quarantine resolve <id> --fixed|--accepted [--note N]
   bin/evidence quarantine propose-skip <id> [--workdir DIR]   스택별 skip 패치를 **제안 diff로만** 생성(적용하지 않음)
+  bin/evidence design <slug>                       검증 설계 콘솔(V0) — 승인 안 됐거나 바뀐 task 카드 → 03-design.html
+  bin/evidence design <slug> --accept <file|->     콘솔 결과 JSON을 03-design.json에 저장(task 블록 해시 포함)
   bin/evidence add-e2e <slug> <task> '<json>'      E2E 흐름 결과 기록({"flow","status","screenshots","trace","api":[…]})
   bin/evidence health [--slug S] [--since DAYS] [--json]   루프 건강도(fast 시간·flaky·red-check 실패율·재dispatch·판정 단계)
   bin/evidence differential approve <slug> --input ID --reason R [--old O --new N]   의도한 차이 승인(사유 필수)
@@ -101,12 +103,27 @@ def cmd_check(root: pathlib.Path, evidence, a) -> int:
     data = evidence.load(path)
     if data is None:
         raise BootstrapError(f"증거 파일이 없습니다: {path.relative_to(root)} (bin/evidence init → bin/verify)")
-    r = evidence.decide(data, evidence.unit_vcfg(load_cfg(root), data.get("unit")))
+    cfg = load_cfg(root)
+    unit = next((u for u in cfg.get("units", []) if u["id"] == data.get("unit")), None)
+    gate_path = evidence.evidence_path(root, a.slug, f"{data['unit']}-gate") if data.get("unit") else None
+    ctx = {"unit": unit, "gates": {g["id"]: g for g in cfg.get("gates", [])},
+           "gate_evidence": evidence.load(gate_path) if gate_path else None}
+    r = evidence.decide(data, evidence.unit_vcfg(cfg, data.get("unit")), ctx)
+    try:
+        if evidence.design_status(root, a.slug, a.task) != "approved":
+            r["reasons"].append("design: unapproved")  # 경고만 — 판정 코드는 바꾸지 않는다(OQ5)
+    except BootstrapError:
+        pass
+    data = evidence.load(path)
+    data["strength"] = r["strength"]
+    evidence.save(path, data)
     evidence.add_judgment(root, a.slug, a.task, {"level": "L0'", "question": "task-done(evidence)",
                                                   "answer": r["verdict"], "verdict": r["verdict"] if r["verdict"] in ("pass", "fail", "escalate") else "fail",
                                                   "by": "bin/evidence check", "note": r["line"]})
     run_log(root, "verify", {"slug": a.slug, "task": a.task, "level": "L0'", "result": r["verdict"]})
+    st = r["strength"]
     print(f"[{a.task}] {r['line']}")
+    print(f"  강도: 달성 {st['achieved']} · 요구 {st['required']}" + (f" · 권장 {st['recommended']}" if st.get("recommended") else ""))
     for x in r["reasons"]:
         if x:
             print(f"  - {x}")
@@ -194,6 +211,9 @@ def main(argv: list[str] | None = None) -> int:
     p = q.add_parser("propose-skip")
     p.add_argument("id")
     p.add_argument("--workdir", type=pathlib.Path)
+    p = sub.add_parser("design")
+    p.add_argument("slug")
+    p.add_argument("--accept")
     p = sub.add_parser("add-e2e")
     p.add_argument("slug")
     p.add_argument("task")
@@ -218,6 +238,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("task")
     p.add_argument("json")
     a = ap.parse_args(argv)
+    if getattr(a, "slug", None):
+        import unicodedata
+
+        a.slug = unicodedata.normalize("NFC", a.slug)  # NFD(자모 분리) 입력도 같은 spec 디렉토리로
     root = factory_root()
     evidence, BootstrapError = _lib(root)
     try:
@@ -225,6 +249,12 @@ def main(argv: list[str] | None = None) -> int:
             d = evidence.init(root, a.slug, a.task, task_base=a.base or worktree_head(root, a.slug, a.task))
             print(f"✓ 증거 초기화: {evidence.evidence_path(root, a.slug, a.task).relative_to(root)} "
                   f"(check={d['check']['kind']}, 기준 {len(d['criteria'])}개, 시도 {len(d['attempts'])}건 보존)")
+            st = evidence.design_status(root, a.slug, a.task)
+            if st != "approved":
+                print(f"  ⚠ 검증 설계 {dict(unapproved='미승인', changed='승인 후 변경됨', revise='수정 요청됨')[st]} — "
+                      f"`bin/evidence design {a.slug}` 로 승인받기 전에는 dispatch하지 않습니다")
+            if d.get("check_author"):
+                print(f"  check 작성자: {d['check_author']} — red 기록은 `bin/verify … --expect red --by {d['check_author']}` 로 남겨야 합니다")
         elif a.cmd == "check":
             return cmd_check(root, evidence, a)
         elif a.cmd == "render":
@@ -239,6 +269,20 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"✓ {md.relative_to(root)} · {html.relative_to(root)}")
         elif a.cmd == "quarantine":
             return cmd_quarantine(root, evidence, a)
+        elif a.cmd == "design":
+            if a.accept:
+                raw = sys.stdin.read() if a.accept == "-" else pathlib.Path(a.accept).read_text(encoding="utf-8")
+                try:
+                    res = json.loads(raw.split("---END---")[0])
+                except json.JSONDecodeError as e:
+                    raise BootstrapError(f"결과 JSON이 아닙니다: {e}") from None
+                d = evidence.design_accept(root, a.slug, res)
+                ok = sorted(t for t, r in d["tasks"].items() if r["status"] == "approve")
+                rv = sorted(t for t, r in d["tasks"].items() if r["status"] == "revise")
+                print(f"✓ 검증 설계 기록: 승인 {', '.join(ok) or '-'} · 수정 요청 {', '.join(rv) or '-'} (doc/specs/{a.slug}/03-design.json)")
+            else:
+                out, n = evidence.design_build(root, a.slug)
+                print(f"✓ 검증 설계 콘솔: {out.relative_to(root)} — 카드 {n}개" + (" (모두 승인됨)" if n == 0 else ""))
         elif a.cmd == "add-e2e":
             try:
                 item = json.loads(a.json)

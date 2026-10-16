@@ -227,7 +227,7 @@ Consider these for future iterations.
 /feedback:resolve
 
 # Or specify a path explicitly
-/feedback:resolve doc/specs/fix-chat-scroll-bug/05-feedback.md
+/feedback:resolve doc/specs/20261016-채팅-스크롤-버그-수정/05-feedback.md
 ```
 
 This will:

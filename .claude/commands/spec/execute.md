@@ -49,7 +49,7 @@ No 03-tasks.md found. Run /spec:decompose first to create tasks from a specifica
 ```
 Exit the command.
 
-Extract the feature slug from the path (e.g., `doc/specs/fix-chat-scroll-bug/03-tasks.md` → slug is `fix-chat-scroll-bug`).
+Extract the feature slug from the path (e.g., `doc/specs/20261016-채팅-스크롤-버그-수정/03-tasks.md` → slug is `20261016-채팅-스크롤-버그-수정`).
 
 Derive the specification path: `doc/specs/{slug}/02-specification.md`
 
@@ -336,7 +336,7 @@ To continue: /spec:execute doc/specs/{slug}/03-tasks.md
 /spec:execute
 
 # Or specify a path explicitly
-/spec:execute doc/specs/fix-chat-scroll-bug/03-tasks.md
+/spec:execute doc/specs/20261016-채팅-스크롤-버그-수정/03-tasks.md
 ```
 
 This will:

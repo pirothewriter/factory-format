@@ -45,6 +45,15 @@ Check: {03-tasks.md의 **Check:** 그대로}
 변경 파일 목록 / 미완료·막힌 항목 / 실패한 검증
 ```
 
+## check 작성 dispatch (qa-engineer, V1)
+
+`**Check Author:** qa-engineer` 인 task는 구현 전에 check만 따로 맡깁니다. 같은 에이전트가 기능과 테스트를 함께 쓰면 같은 오해를 공유하기 때문입니다.
+
+- **넣는 것:** 수용 기준(Criteria→Check 표), `**Check:**`·`**Strength:**`, 관련 `doc/feature-map.md` 흐름, 공개 인터페이스(타입·엔드포인트 계약), 작업 경로
+- **넣지 않는 것:** 구현 방향, 기존 구현 코드의 설명, "이렇게 만들 예정" 같은 서술
+- **완료 조건:** check를 쓰고 `bin/verify {unit} {slug} --tier fast --task {X.Y} --expect red --by qa-engineer` 가 red: ok. 구현하지 않습니다
+- **보고:** 작성한 테스트 이름과 각 기준과의 대응, red 출력
+
 ## 리뷰 dispatch (L2·L3)
 
 리뷰어는 **새 컨텍스트**에서 판단합니다. 작성자의 추론에 묶이지 않게 입력을 제한합니다.
@@ -54,7 +63,7 @@ Check: {03-tasks.md의 **Check:** 그대로}
 - **반드시 묻는 질문:**
   1. 이 테스트들은 **그럴듯하지만 틀린 구현**을 구별합니까? 구별하지 못하는 변형(예: 경계값 off-by-one, 오류 경로 누락)을 하나 들어 주세요
   2. 수용 기준 중 check가 실제로 검사하지 않는 것이 있습니까?
-  3. check 면제(n/a·refactor)나 red-check unsupported 사유가 타당합니까?
+  3. check 면제(n/a·refactor)나 red-check unsupported 사유가 타당합니까? 증거의 oracle 강도(달성/요구)가 위험에 맞습니까? integration이라 선언한 check가 실제 경계(DB·HTTP·파일)를 지납니까?
 - 답은 mergeable / fix-then-merge / rework 와 근거(`파일:라인`)로 받습니다. 질문 1에서 변형을 찾으면 fix-then-merge 이상입니다
 
 ## 조사를 넘길 때

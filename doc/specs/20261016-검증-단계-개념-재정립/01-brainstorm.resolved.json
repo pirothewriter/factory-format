@@ -1,0 +1,41 @@
+{
+ "meta": {"promptHeader": "[결정 확정] 20261016-검증-단계-개념-재정립", "promptIntro": "01-brainstorm.md 6절 결정입니다. 이대로 02-specification을 작성해 주세요."},
+ "decisions": [
+  {"id": "D1", "title": "검증 개념 구조", "core": true, "q": "검증 단계를 어떤 틀로 정의할까요?", "ctx": "현재는 L0~L3·사람이 한 사다리('판정 cascade')에 섞여 있습니다.",
+   "options": [
+    {"l": "V0~V4(성공 정의·내부 루프·증거 감사·통합 gate·출하 판단) + 검증/판정/리뷰 분리", "rec": true, "d": "도구는 유지, rule·문서·용어를 재구성. L0~L3은 V2 안의 판정 라우팅으로"},
+    {"l": "현행 cascade 유지, 문서에 글의 정의만 보강"}]},
+  {"id": "D2", "title": "oracle 강도 등급", "core": true, "q": "check마다 S0~S4 강도를 매기고 라우팅에 쓸까요?",
+   "options": [
+    {"l": "도입 + 라우팅 규칙(달성 < 요구면 dark 금지·L2 의무, 2단계 이상 부족하면 사람)", "rec": true},
+    {"l": "기록만(증거·05-evidence에 표시, 라우팅 영향 없음)"},
+    {"l": "도입 안 함"}]},
+  {"id": "D3", "title": "기본 요구 강도", "core": false, "q": "위험별 요구 강도 기본값", "ctx": "S4 E2E·differential / S3 property·실경계 integration·모델 검사 / S2 구별하는 unit / S1 mock·snapshot / S0 정적 검사만",
+   "options": [
+    {"l": "일반 S2 · risk_paths S3 · 상태머신/결제/인증 gate S3 · 화면 변경 S4 권장", "rec": true},
+    {"l": "엄격: 일반 S2 · risk_paths S4 · 화면 변경 S4 필수"},
+    {"l": "느슨: 일반 S1 · risk_paths S2"}]},
+  {"id": "D4", "title": "check 작성자 분리", "core": true, "q": "같은 에이전트가 기능과 테스트를 함께 써 오해를 공유하는 문제를 어떻게 끊을까요?",
+   "options": [
+    {"l": "risk_paths·high 위험 task만 qa-engineer가 check 작성", "rec": true, "d": "비용(dispatch 1회)을 위험한 곳에만"},
+    {"l": "항상 qa-engineer가 check 작성 → engineer 구현"},
+    {"l": "현행(같은 engineer + 리뷰어 질문 1)"}]},
+  {"id": "D5", "title": "모델 판정(Jev·Haiku)의 권한", "core": true, "q": "L1 모델 판정이 통과를 결정할 수 있게 둘까요?",
+   "options": [
+    {"l": "올리기(escalate)만 가능 — 통과는 결정적 규칙·강도 규칙·리뷰가 결정", "rec": true, "d": "글은 LLM을 채점자로 다루지 않습니다"},
+    {"l": "현행(L1 yes면 통과 후보)"}]},
+  {"id": "D6", "title": "plan 승인 대상", "core": false, "q": "사람이 plan에서 무엇을 중심으로 승인할까요?",
+   "options": [
+    {"l": "검증 설계 카드(task별 Criteria→Check·강도) 중심, spec은 참고", "rec": true},
+    {"l": "현행(spec·tasks 문서 승인)"}]},
+  {"id": "D7", "title": "상태 머신 oracle", "core": false, "q": "상태 머신·조정(reconcile) 변경에 모델 기반 테스트를 쓸까요?", "ctx": "fast-check commands, Hypothesis stateful 등 — 무작위 명령 시퀀스로 모델과 구현을 비교해 반례를 찾음",
+   "options": [
+    {"l": "decompose가 제안(상태 머신 gate 대상 task)", "rec": true},
+    {"l": "상태 머신 gate 대상 task에 필수(S3 요구)"},
+    {"l": "범위 밖"}]}
+ ],
+ "info": [
+  {"id": "I1", "title": "유지하는 것", "body": "bin/verify·bin/evidence·red-check·flaky 격리·05-evidence·교훈 고정 등 구현된 도구는 그대로 쓰고, 개념·배치·라우팅만 바꿉니다."},
+  {"id": "I2", "title": "viders 사례", "body": "viders-be 8개 unit은 typecheck·build만 있어 S0입니다. D2를 도입하면 이 unit들의 task는 dark로 통과할 수 없고 리뷰가 의무가 됩니다."}
+ ]
+}

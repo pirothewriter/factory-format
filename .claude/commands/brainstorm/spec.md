@@ -52,7 +52,7 @@ This command transforms a completed brainstorm document (with all clarifications
    ```
    Exit the command.
 
-4. Extract the feature slug from the path (e.g., `doc/specs/fix-chat-scroll-bug/01-brainstorm.md` → slug is `fix-chat-scroll-bug`)
+4. Extract the feature slug from the path (e.g., `doc/specs/20261016-채팅-스크롤-버그-수정/01-brainstorm.md` → slug is `20261016-채팅-스크롤-버그-수정`)
 
 ### Step 3: Synthesize Brainstorm Content
 
@@ -192,7 +192,7 @@ Specification Created ✅
 /brainstorm:spec
 
 # Or specify a path explicitly
-/brainstorm:spec doc/specs/fix-chat-scroll-bug/01-brainstorm.md
+/brainstorm:spec doc/specs/20261016-채팅-스크롤-버그-수정/01-brainstorm.md
 ```
 
 This will:

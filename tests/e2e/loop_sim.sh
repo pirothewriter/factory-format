@@ -50,6 +50,10 @@ u["verify"] = {
     "gate": {"test": 'for t in tests/*.test.sh; do [ -e "$t" ] || continue; sh "$t" || exit 1; done'},
 }
 u["tests"] = {"globs": ["tests/**"]}
+u["risk_paths"] = ["src/payments/**"]
+w = next(u for u in cfg["units"] if u["id"] == "ts-polyrepo-web")
+w["verify"] = {"fast": {"typecheck": "true"}, "gate": {"build": "true"}}   # 테스트 러너 없는 unit(S0)
+w["check_first"] = "advisory"
 open(p, "w", encoding="utf-8").write(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False))
 PYEOF
 mkdir -p "$F/doc/specs/cart"
@@ -78,6 +82,19 @@ cat > "$F/doc/specs/cart/03-tasks.md" <<'MD'
 ### Task 1.4: red 생략 [MVP]
 **Unit:** ts-polyrepo-api
 **Check:** unit: tests/neg.test.sh
+
+### Task 1.5: 웹 문구 [MVP]
+**Unit:** ts-polyrepo-web
+**Check:** unit: (테스트 러너 없음)
+
+### Task 1.6: 결제 수수료 [MVP]
+**Unit:** ts-polyrepo-api
+**Check:** unit: tests/fee.test.sh
+
+### Task 1.7: 결제 한도 [MVP]
+**Unit:** ts-polyrepo-api
+**Check:** unit: tests/limit.test.sh
+**Check Author:** qa-engineer
 MD
 run() { FACTORY_ROOT="$F" "$PY" "$F/bin/$1" "${@:2}"; }
 commit() { git -C "$WT" -c user.email=e2e@test -c user.name=e2e add -A; git -C "$WT" -c user.email=e2e@test -c user.name=e2e commit -q -m "$1"; }
@@ -93,6 +110,8 @@ printf 'add() { echo $(($1 + $2)); }\n' > "$WT/src/sum.sh"
 expect 0 "구현 후 fast + red-check" run verify ts-polyrepo-api cart --tier fast --task 1.1 --red-check
 expect 0 "L0' 판정 통과 후보" run evidence check cart 1.1
 grep -q "L1: criteria-coverage, scope-drift" "$T/last.log" && ok "다음 단계 = L1 criteria-coverage·scope-drift" || fail "L1 지시 없음"
+"$PY" -c "import json,sys; s=json.load(open(sys.argv[1]))['strength']; sys.exit(0 if (s['achieved'],s['required'])==('S2','S2') else 1)" \
+  "$F/logs/evidence/cart/1.1.json" && ok "증거에 강도 기록(S2/S2)" || fail "증거 strength 없음"
 commit "task 1.1"
 
 printf '\n== 부정 1: 항상 통과하는 테스트 (task 1.2)\n'
@@ -122,6 +141,37 @@ printf 'neg() { echo $((0 - $1)); }\n' > "$WT/src/neg.sh"
 expect 0 "fast + red-check 자체는 통과" run verify ts-polyrepo-api cart --tier fast --task 1.4 --red-check
 expect 1 "L0' check-first 위반으로 거부" run evidence check cart 1.4
 grep -q "check-first" "$T/last.log" && ok "사유 = check-first 위반" || fail "check-first 사유 없음"
+git -C "$WT" checkout -q -- . && git -C "$WT" clean -qfd
+
+printf '\n== 강도 1: 테스트 러너 없는 unit (task 1.5, S0)\n'
+expect 0 "bin/wt create (web)" run wt create ts-polyrepo-web cart
+WTW="$(FACTORY_ROOT="$F" "$PY" "$F/bin/wt" path ts-polyrepo-web cart 2>/dev/null)"
+expect 0 "evidence init 1.5" run evidence init cart 1.5
+printf 'export const label = "주문"\n' > "$WTW/src/label.ts"
+expect 0 "fast(typecheck만) + red-check(advisory → exempt)" run verify ts-polyrepo-web cart --tier fast --task 1.5 --red-check
+expect 3 "L0' — 강도 S0 < S2, 사람 확인" run evidence check cart 1.5
+grep -q "HUMAN_REQUIRED: strength" "$T/last.log" && ok "HUMAN_REQUIRED: strength" || fail "HUMAN_REQUIRED 없음"
+git -C "$WTW" checkout -q -- . && git -C "$WTW" clean -qfd
+
+printf '\n== 강도 2: risk_paths 접촉 unit 테스트 (task 1.6, S2 < S3)\n'
+expect 0 "evidence init 1.6" run evidence init cart 1.6
+mkdir -p "$WT/src/payments"
+printf '. src/payments/fee.sh || exit 1\n[ "$(fee 1000)" = 30 ] || { echo "AssertionError: expected 30 got $(fee 1000)"; exit 1; }\n' > "$WT/tests/fee.test.sh"
+expect 0 "red" run verify ts-polyrepo-api cart --tier fast --task 1.6 --expect red --by ts-polyrepo-api-engineer
+printf 'fee() { echo $(($1 * 3 / 100)); }\n' > "$WT/src/payments/fee.sh"
+expect 0 "fast + red-check" run verify ts-polyrepo-api cart --tier fast --task 1.6 --red-check
+expect 3 "L0' — 강도 1단계 부족(lit 승격)" run evidence check cart 1.6
+grep -q "LIT: strength" "$T/last.log" && ! grep -q "HUMAN_REQUIRED" "$T/last.log" && ok "LIT(사람까지는 아님)" || fail "LIT 표지 오류"
+git -C "$WT" checkout -q -- . && git -C "$WT" clean -qfd
+
+printf '\n== 작성자 분리 위반 (task 1.7)\n'
+expect 0 "evidence init 1.7 (Check Author qa-engineer)" run evidence init cart 1.7
+printf '. src/limit.sh || exit 1\n[ "$(limit)" = 100 ] || { echo "AssertionError"; exit 1; }\n' > "$WT/tests/limit.test.sh"
+expect 0 "engineer가 red 기록" run verify ts-polyrepo-api cart --tier fast --task 1.7 --expect red --by ts-polyrepo-api-engineer
+printf 'limit() { echo 100; }\n' > "$WT/src/limit.sh"
+expect 0 "fast + red-check" run verify ts-polyrepo-api cart --tier fast --task 1.7 --red-check
+expect 1 "L0' — 작성자 분리 위반" run evidence check cart 1.7
+grep -q "작성자 분리 위반" "$T/last.log" && ok "사유 = 작성자 분리 위반" || fail "작성자 사유 없음"
 git -C "$WT" checkout -q -- . && git -C "$WT" clean -qfd
 
 printf '\n== gate와 증거 문서\n'

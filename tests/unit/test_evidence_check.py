@@ -71,9 +71,10 @@ def test_order_fail_beats_flaky_and_red():
 
 
 def test_advisory_config_relaxes_check_first():
-    # 목적: check_first=advisory·red_check=false면 red 기록·red-check 없이도 통과 후보
+    # 목적: check_first=advisory·red_check=false면 red 기록·red-check 없이도 1~9행은 통과하지만,
+    #       구별을 확인한 테스트 증거가 없어 강도 S0 → 10행에서 사람 확인으로 올라감(재정립 D2)
     r = evidence.decide(data(attempts=[green(rc=None)]), {"check_first": "advisory", "red_check": False})
-    assert r["code"] == 0
+    assert r["code"] == 3 and r["strength"]["achieved"] == "S0" and "HUMAN_REQUIRED: strength" in r["next"]
 
 
 def test_cli_records_judgment_without_network(tmp_path, monkeypatch):
