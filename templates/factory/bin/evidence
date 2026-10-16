@@ -12,6 +12,8 @@
   bin/evidence quarantine list [--open]
   bin/evidence quarantine resolve <id> --fixed|--accepted [--note N]
   bin/evidence quarantine propose-skip <id> [--workdir DIR]   스택별 skip 패치를 **제안 diff로만** 생성(적용하지 않음)
+  bin/evidence design <slug>                       검증 설계 콘솔(V0) — 승인 안 됐거나 바뀐 task 카드 → 03-design.html
+  bin/evidence design <slug> --accept <file|->     콘솔 결과 JSON을 03-design.json에 저장(task 블록 해시 포함)
   bin/evidence add-e2e <slug> <task> '<json>'      E2E 흐름 결과 기록({"flow","status","screenshots","trace","api":[…]})
   bin/evidence health [--slug S] [--since DAYS] [--json]   루프 건강도(fast 시간·flaky·red-check 실패율·재dispatch·판정 단계)
   bin/evidence differential approve <slug> --input ID --reason R [--old O --new N]   의도한 차이 승인(사유 필수)
@@ -204,6 +206,9 @@ def main(argv: list[str] | None = None) -> int:
     p = q.add_parser("propose-skip")
     p.add_argument("id")
     p.add_argument("--workdir", type=pathlib.Path)
+    p = sub.add_parser("design")
+    p.add_argument("slug")
+    p.add_argument("--accept")
     p = sub.add_parser("add-e2e")
     p.add_argument("slug")
     p.add_argument("task")
@@ -255,6 +260,20 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"✓ {md.relative_to(root)} · {html.relative_to(root)}")
         elif a.cmd == "quarantine":
             return cmd_quarantine(root, evidence, a)
+        elif a.cmd == "design":
+            if a.accept:
+                raw = sys.stdin.read() if a.accept == "-" else pathlib.Path(a.accept).read_text(encoding="utf-8")
+                try:
+                    res = json.loads(raw.split("---END---")[0])
+                except json.JSONDecodeError as e:
+                    raise BootstrapError(f"결과 JSON이 아닙니다: {e}") from None
+                d = evidence.design_accept(root, a.slug, res)
+                ok = sorted(t for t, r in d["tasks"].items() if r["status"] == "approve")
+                rv = sorted(t for t, r in d["tasks"].items() if r["status"] == "revise")
+                print(f"✓ 검증 설계 기록: 승인 {', '.join(ok) or '-'} · 수정 요청 {', '.join(rv) or '-'} (doc/specs/{a.slug}/03-design.json)")
+            else:
+                out, n = evidence.design_build(root, a.slug)
+                print(f"✓ 검증 설계 콘솔: {out.relative_to(root)} — 카드 {n}개" + (" (모두 승인됨)" if n == 0 else ""))
         elif a.cmd == "add-e2e":
             try:
                 item = json.loads(a.json)

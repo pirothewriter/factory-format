@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/20261016-검증-단계-개념-재정립/02-specification.md
 **Created:** 2026-10-16 11:18
-**Last Updated:** 2026-10-16 11:46
+**Last Updated:** 2026-10-16 11:50
 **Last Decompose:** 2026-10-16 11:18
 
 > 마일스톤 태그
@@ -19,9 +19,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 3 |
+| ⏳ Pending | 2 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 6 |
+| ✅ Completed | 7 |
 | **Total** | **9** |
 
 ---
@@ -177,7 +177,8 @@ rules/judge-cascade → rules/verification(용어 4종·V0~V4·S0~S4·요구 강
 ## Phase 3: Extended
 
 ### Task 3.1: 검증 설계 콘솔 — bin/evidence design·accept, 바뀐 task만 재승인 [P2]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-16 11:50
 **Priority:** high
 **Depends On:** 1.1
 
@@ -195,6 +196,9 @@ rules/judge-cascade → rules/verification(용어 4종·V0~V4·S0~S4·요구 강
 - [ ] 카드 데이터가 콘솔 스키마를 통과합니다.
 - [ ] accept 후 승인된 task는 다음 design에 카드로 나오지 않습니다.
 - [ ] task 내용을 바꾸면 그 task만 다시 나옵니다.
+
+**Completion Summary:**
+evidence: task_hash(상태 줄 제외 task 블록 해시), load_design/design_status(approved·changed·revise·unapproved), design_console(미승인·변경 task만 카드 — Check·요구 강도(선언·gate 하한)·화면 변경 자동 판별·check 작성자·gate·기준↔check 표, 승인/수정 요청, 이미 승인된 task는 그룹 설명에), design_build(03-design-console.json + 03-design.html, 03-tasks 본문 포함), design_accept(결과 스키마 검증, 없는 task·잘못된 값 거부, 메모 저장). bin/evidence design [--accept file|-]('---END---' 꼬리 허용). 카드 0개일 때도 빌드됨. red 확인: 3건 중 2건 구현 전 실패(거부 테스트는 하위 명령 부재로 기존에도 2)
 
 ### Task 3.2: plan loop 순서·execute 전제·미승인 경고 [P2]
 **Status:** ⏳ pending

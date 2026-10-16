@@ -942,3 +942,135 @@ def unit_vcfg(cfg: dict, unit_id: str | None) -> dict:
         if u["check_first"] == "advisory" and "test" not in ((u.get("verify") or {}).get("fast") or {}):
             v["red_check"] = False
     return v
+
+
+# ------------------------------------------------------------------ 검증 설계 승인 (V0, 재정립 사양 §6)
+
+DESIGN_JSON = "03-design.json"
+TASK_HEAD_RE = re.compile(r"^###\s+Task\s+(\d+(?:\.\d+)*):", re.M)
+
+
+def task_ids(md: str) -> list[str]:
+    return TASK_HEAD_RE.findall(md)
+
+
+def task_hash(md: str, task: str) -> str:
+    """task 블록(제목+본문)의 해시 — 상태 줄(Status·Started·Completed·Verify Failures·Completion Summary)은 제외."""
+    import hashlib
+
+    title, body = _task_block(md, task)
+    keep = [ln for ln in body.splitlines()
+            if not re.match(r"^\*\*(Status|Started|Completed|Verify Failures|Completion Summary):\*\*", ln)]
+    return hashlib.sha1((title + "\n" + "\n".join(keep).strip()).encode()).hexdigest()[:16]
+
+
+def _design_path(root: pathlib.Path, slug: str) -> pathlib.Path:
+    evidence_path(root, slug, "1")
+    return root / "doc" / "specs" / norm_slug(slug) / DESIGN_JSON
+
+
+def load_design(root: pathlib.Path, slug: str) -> dict:
+    p = _design_path(root, slug)
+    return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {"slug": norm_slug(slug), "tasks": {}}
+
+
+def _tasks_md(root: pathlib.Path, slug: str) -> str:
+    p = root / "doc" / "specs" / norm_slug(slug) / "03-tasks.md"
+    if not p.is_file():
+        raise BootstrapError(f"태스크 파일이 없습니다: doc/specs/{slug}/03-tasks.md")
+    return p.read_text(encoding="utf-8")
+
+
+def design_status(root: pathlib.Path, slug: str, task: str) -> str:
+    """approved · changed(승인 후 내용이 바뀜) · revise(수정 요청) · unapproved."""
+    rec = load_design(root, slug)["tasks"].get(task)
+    if not rec:
+        return "unapproved"
+    if rec.get("status") == "revise":
+        return "revise"
+    return "approved" if rec.get("hash") == task_hash(_tasks_md(root, slug), task) else "changed"
+
+
+def _frontend(unit: dict | None) -> bool:
+    return bool(unit and unit.get("run") and (unit.get("tests") or {}).get("e2e_tool"))
+
+
+def design_console(root: pathlib.Path, slug: str) -> dict:
+    """결정 콘솔 데이터 — 승인되지 않았거나 바뀐 task만 카드로(OQ4)."""
+    from .common import read_yaml
+
+    md = _tasks_md(root, slug)
+    cfg = read_yaml(root / "factory.yaml") if (root / "factory.yaml").is_file() else {}
+    units = {u["id"]: u for u in cfg.get("units", [])}
+    gates = {g["id"]: g for g in cfg.get("gates", [])}
+    items, approved = [], []
+    for tid in task_ids(md):
+        st = design_status(root, slug, tid)
+        t = parse_task(md, tid)
+        if st == "approved":
+            approved.append(f"{tid} {t['title']}")
+            continue
+        unit = units.get(t["unit"] or "")
+        floor = "S2"
+        for g in t["gates"]:
+            gs = (gates.get(g) or {}).get("required_strength")
+            if _rank(gs) > _rank(floor):
+                floor = gs
+        req = t["required_strength"] if _rank(t["required_strength"]) > _rank(floor) else floor
+        lines = [f"**Check:** `{_cell(t['check']['kind'])}" + (f": {_cell(t['check']['ref'])}" if t["check"].get("ref") else "")
+                 + "`" + (f" — {_cell(t['check']['reason'])}" if t["check"].get("reason") else ""),
+                 "", f"**요구 강도:** {req} (선언 {t['required_strength'] or '-'} · gate 하한 {floor} · risk_paths 접촉 시 S3)"]
+        if _frontend(unit):
+            lines.append("**화면 변경:** 프론트엔드 unit — S4 권장(E2E check)")
+        if t["check_author"]:
+            lines.append(f"**check 작성자:** {t['check_author']} (구현자와 분리)")
+        if t["gates"]:
+            lines.append("**걸린 gate:** " + ", ".join(f"`{g}`" + (f"({gates[g]['required_strength']})" if (gates.get(g) or {}).get("required_strength") else "")
+                                                   for g in t["gates"]))
+        lines += ["", "| 기준 | Check |", "|---|---|"] + [f"| {_cell(c['text'])} | `{_cell(c['check_ref'] or '(지정 없음)')}` |"
+                                                       for c in t["criteria"]] if t["criteria"] else ["", "_수용 기준 표가 없습니다_"]
+        note = {"changed": "⚠ 승인 후 내용이 바뀌었습니다 — 다시 확인해 주세요", "revise": "✎ 수정 요청을 반영한 버전입니다"}.get(st)
+        items.append({"id": f"task.{tid}", "title": f"{tid} {t['title']} — unit {t['unit'] or '?'}", "type": "single", "core": True,
+                      "q": "이 task의 성공 정의(어떤 check가 무엇을 얼마나 강하게 검사하는가)가 맞습니까?",
+                      "context_md": (note + "\n\n" if note else "") + "\n".join(lines),
+                      "options": [{"label": "승인", "value": "approve", "recommended": True},
+                                  {"label": "수정 요청", "value": "revise", "desc": "메모에 무엇을 바꿀지 적어 주세요"}],
+                      "custom": False})
+    groups = [{"id": "design", "title": "검증 설계 (V0 — 성공 정의)",
+               "desc": "사람이 diff 대신 검토하는 첫 지점입니다. 기준마다 check가 있는지, 강도가 위험에 맞는지 봅니다."
+                       + (f" 이미 승인됨: {', '.join(approved)}" if approved else ""),
+               "items": items}]
+    return {"runId": f"design-{norm_slug(slug)}", "title": f"검증 설계 승인 — {slug}"[:60], "mode": "decide",
+            "promptHeader": f"[검증 설계 결정] {slug}",
+            "promptIntro": "아래는 검증 설계 승인 결과입니다. 승인된 task만 execute로 넘기고, 수정 요청 task는 plan-decompose로 고친 뒤 다시 승인받아 주세요.",
+            "groups": groups, "actions": ["json", "download", "prompt"]}
+
+
+def design_build(root: pathlib.Path, slug: str) -> tuple[pathlib.Path, int]:
+    from . import console
+
+    data = design_console(root, slug)
+    n = sum(len(g["items"]) for g in data["groups"])
+    d = root / "doc" / "specs" / norm_slug(slug)
+    (d / "03-design-console.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    out = console.build(mode="decide", out=d / "03-design.html", title=data["title"], data=data,
+                        body_md=_tasks_md(root, slug), meta={"path": f"doc/specs/{slug}/03-tasks.md", "key": f"design-{slug}"})
+    return out, n
+
+
+def design_accept(root: pathlib.Path, slug: str, result: dict) -> dict:
+    validate(result, "decisions", defs="result")
+    md = _tasks_md(root, slug)
+    ids = set(task_ids(md))
+    design = load_design(root, slug)
+    for key, dec in result["decisions"].items():
+        tid = key.removeprefix("task.")
+        if tid not in ids:
+            raise BootstrapError(f"03-tasks.md에 없는 task입니다: {key}")
+        if dec.get("value") not in ("approve", "revise"):
+            raise BootstrapError(f"{key}: value는 approve 또는 revise여야 합니다")
+        design["tasks"][tid] = {"status": dec["value"], "hash": task_hash(md, tid), "at": now_iso(),
+                                **({"note": dec["note"]} if dec.get("note") else {})}
+    p = _design_path(root, slug)
+    p.write_text(json.dumps(design, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return design
