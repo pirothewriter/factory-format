@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>검증 단계 개념 재정립</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#fff; --ink:#1b1f24; --muted:#5d6672; --line:#e2e5ea;
+  --accent:#3b5bdb; --accent-soft:#e7ecff; --ok:#2b8a3e; --ok-soft:#e6f4ea;
+  --warn:#c26a00; --warn-soft:#fff3e0; --core:#c92a2a; --core-soft:#ffe9e9;
+  --chip:#eef0f3; --code:#f1f3f5; --shadow:0 1px 2px rgba(0,0,0,.05),0 2px 8px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111418; --panel:#1a1e24; --ink:#e7eaee; --muted:#9aa3ae; --line:#2b313a;
+    --accent:#7c94ff; --accent-soft:#232b45; --ok:#5fcf7a; --ok-soft:#1c2e22;
+    --warn:#ffb454; --warn-soft:#33281a; --core:#ff7b7b; --core-soft:#3a2020;
+    --chip:#262b33; --code:#20252c; --shadow:none;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111418; --panel:#1a1e24; --ink:#e7eaee; --muted:#9aa3ae; --line:#2b313a;
+  --accent:#7c94ff; --accent-soft:#232b45; --ok:#5fcf7a; --ok-soft:#1c2e22;
+  --warn:#ffb454; --warn-soft:#33281a; --core:#ff7b7b; --core-soft:#3a2020;
+  --chip:#262b33; --code:#20252c; --shadow:none;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:28px;max-width:1240px;margin:0 auto;padding:24px 16px 120px}
+nav.toc{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto;font-size:13.5px;border-right:1px solid var(--line);padding-right:12px}
+nav.toc .ttl{font-weight:700;margin-bottom:8px}
+nav.toc a{display:block;color:var(--muted);text-decoration:none;padding:3px 8px;border-radius:6px;line-height:1.4}
+nav.toc a.h3{padding-left:20px;font-size:12.5px}
+nav.toc a:hover{background:var(--chip);color:var(--ink)}
+nav.toc a.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+nav.toc .jump{margin-top:10px;display:block;font-weight:600;color:var(--core)}
+main{min-width:0}
+.hero{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px;box-shadow:var(--shadow);margin-bottom:20px}
+.hero h1{margin:0 0 6px;font-size:24px}
+.hero p{margin:4px 0;color:var(--muted)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:14px}
+.kpi{background:var(--chip);border-radius:10px;padding:10px 12px}
+.kpi b{display:block;font-size:13px;color:var(--muted);font-weight:600}
+.kpi span{font-size:14px}
+.cascade{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:14px;font-size:13px}
+.cascade .s{padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel)}
+.cascade .s.l0{border-color:var(--ok);color:var(--ok)}
+.cascade .s.l1{border-color:var(--accent);color:var(--accent)}
+.cascade .s.h{border-color:var(--core);color:var(--core)}
+.cascade i{color:var(--muted);font-style:normal}
+article.doc{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 28px 24px;box-shadow:var(--shadow)}
+article.doc h1{display:none}
+article.doc h2{font-size:20px;margin:34px 0 10px;padding-top:12px;border-top:1px solid var(--line)}
+article.doc h2:first-of-type{border-top:0}
+article.doc h3{font-size:16.5px;margin:24px 0 8px}
+article.doc h4{font-size:15px;margin:20px 0 6px;color:var(--accent)}
+article.doc table{border-collapse:collapse;width:100%;display:block;overflow-x:auto;font-size:13.5px;margin:10px 0}
+article.doc th,article.doc td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+article.doc th{background:var(--chip)}
+article.doc code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:12.8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+article.doc pre{background:var(--code);border-radius:10px;padding:12px 14px;overflow-x:auto;font-size:12.6px;line-height:1.5}
+article.doc pre code{background:none;padding:0}
+article.doc blockquote{margin:10px 0;padding:6px 14px;border-left:4px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0}
+article.doc a{color:var(--accent)}
+article.doc hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+article.doc li{margin:2px 0}
+section.decide{margin-top:24px}
+section.decide h2{font-size:20px;margin:0 0 4px}
+section.decide>p{color:var(--muted);margin:0 0 12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:12px 0;box-shadow:var(--shadow)}
+.card.unresolved{border-left:4px solid var(--warn)}
+.card.done{border-left:4px solid var(--ok)}
+.card.info{border-left:4px solid var(--muted)}
+.card h3{font-size:16px;margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.num{color:var(--muted);font-weight:600}
+.tag{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--chip);color:var(--muted);font-weight:500}
+.tag.core{background:var(--core-soft);color:var(--core)}
+.q{margin:6px 0 8px}
+.ctx{font-size:13.5px;color:var(--muted);background:var(--chip);border-radius:8px;padding:8px 12px;margin:0 0 10px}
+.opts{display:grid;gap:8px}
+.opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer}
+.opt:hover{border-color:var(--accent)}
+.opt.sel{border-color:var(--accent);background:var(--accent-soft)}
+.opt input{margin-top:5px;accent-color:var(--accent)}
+.opt .l{font-weight:600}
+.opt .d{font-size:13.5px;color:var(--muted)}
+.rec{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--ok-soft);color:var(--ok);margin-left:6px;font-weight:600}
+.custom,.note,textarea.global{width:100%;margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:14px}
+.note{border-style:dashed;background:transparent;min-height:38px;resize:vertical}
+textarea.global{min-height:80px}
+.actionbar{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:10px 16px;z-index:10}
+.actionbar .in{max-width:1240px;margin:0 auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.actionbar button{border:0;padding:9px 14px;border-radius:8px;cursor:pointer;font-weight:600;font-size:14px}
+.primary{background:var(--accent);color:#fff}
+.secondary{background:var(--chip);color:var(--ink)}
+.msg{font-size:13px;color:var(--muted);flex:1;min-width:140px}
+.bar{width:120px;height:8px;background:var(--chip);border-radius:99px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--ok);width:0;transition:width .2s}
+@media (max-width:860px){
+  .layout{grid-template-columns:1fr}
+  nav.toc{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);padding:0 0 12px}
+  article.doc{padding:4px 16px 18px}
+}
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav class="toc" id="toc"><div class="ttl">목차</div></nav>
+  <main>
+    <section class="hero"><h1>검증 단계 개념 재정립 (Agentic Verification 재검토)</h1><p><code>doc/specs/20261016-검증-단계-개념-재정립/01-brainstorm.md</code> · Status: Brainstorm — 결정 대기 · 2026-10-16 · HTML 생성 2026-10-16 11:13</p></section>
+
+    <section class="decide" id="decide">
+      <h2>남은 결정 사항</h2>
+      <p>결정이 필요한 항목입니다. 고른 뒤 하단 버튼으로 복사해 Claude에 붙여넣어 주세요.</p>
+      <div id="cards"></div>
+      <div id="infos"></div>
+      <textarea class="global" id="globalNote" placeholder="문서 전반에 대한 의견 (선택)"></textarea>
+    </section>
+
+    <article class="doc" id="doc"><p>문서를 불러오는 중…</p></article>
+  </main>
+</div>
+
+<div class="actionbar" id="actionbar"><div class="in">
+  <div class="bar"><i id="bar"></i></div>
+  <span class="msg" id="msg"></span>
+  <button class="secondary" id="toDecide">결정 사항으로</button>
+  <button class="secondary" id="copyJson">JSON 복사</button>
+  <button class="primary" id="copyPrompt">프롬프트로 복사</button>
+</div></div>
+
+<script id="spec-md" type="text/markdown"># 검증 단계 개념 재정립 (Agentic Verification 재검토)
+
+**Slug:** 20261016-검증-단계-개념-재정립
+**Author:** Claude Code
+**Date:** 2026-10-16
+**Status:** Brainstorm — 결정 대기
+**Related:** [Addy Osmani, *Agentic Verification*](https://addyo.substack.com/p/agentic-verification), `doc/specs/agentic-verification-loop/` (구현 완료된 1차 반영)
+
+---
+
+## 1) Intent & Assumptions
+
+- **Task brief:** 1차 반영(`agentic-verification-loop`)은 글의 *장치*를 들여왔습니다. check-first, red-check, fast/gate, flaky 격리, 증거 문서가 그것입니다. 하지만 "검증 단계"의 *개념*은 이전의 "판정 cascade" 틀을 그대로 두었습니다. 글의 정의에 맞춰 검증이 무엇인지, 어디서 일어나는지, 누가 소유하는지를 다시 세웁니다.
+- **Assumptions:**
+  - 구현된 도구(`bin/verify`, `bin/evidence`, red-check 등)는 유지하고, 개념과 배치를 바꿉니다.
+  - 이미 생성된 팩토리에는 전파하지 않습니다. 기존 결정 #22를 따릅니다.
+- **Out of scope:**
+  - 판단 전용 모델(Jev) 자체의 교체
+  - CI 연동
+  - 형식 검증 도구(TLA+·Lean)의 정식 통합
+
+## 2) 글이 말하는 검증 — 핵심 정의
+
+| 개념 | 글의 정의 | 근거 문장 |
+|---|---|---|
+| **검증(verification)** | 에이전트가 **스스로 실행하는** 자동 검사입니다. E2E·property·differential, 빠르고 결정적인 스위트가 해당합니다 | "build loops the agent can run itself" |
+| **리뷰(review)** | 사람이 diff를 읽는 일입니다. **줄여야 할 대상**입니다 | "less 'review every line'" |
+| **사람의 판단(judgment)** | 대부분 **앞단**에 둡니다. 성공이 무엇인지 정의하고, 검사를 개선하고, 출하를 결정합니다 | "define what success looks like" · "A human still owns what ships" |
+| **증거 검토** | 사람은 diff가 아니라 검증의 결과를 봅니다 | "review evidence and not just diffs" |
+
+**검증이 일어나는 곳.** 글은 세 곳을 꼽습니다.
+1. **에이전트 내부 루프**가 주 무대입니다. 바꾸고, 돌리고, 출력을 읽고, 다시 합니다. 사람이 보기 *전에* 끝납니다.
+2. **통합 전**에는 무거운 E2E와 differential 검사를 돌립니다.
+3. **사람**은 증거를 검토하고 출하를 결정합니다.
+
+**oracle의 강도.** 글은 암묵적으로 다음 순서를 둡니다.
+- E2E는 속이기 어렵습니다.
+- differential은 옛 시스템이 oracle입니다.
+- property는 "절대 안 되는 것"을 검사합니다.
+- **mock 단위 테스트**가 가장 약합니다. 에이전트와 테스트가 같은 오해를 공유할 수 있기 때문입니다.
+
+**같은 오해 문제.** 같은 에이전트가 기능과 테스트를 함께 쓰면 오해를 공유합니다(댓글에서 제기). 글은 이에 대해 두 가지를 권합니다.
+- 생성된 테스트를 의심합니다.
+- 새 컨텍스트의 리뷰어를 둡니다.
+
+**LLM 판정.** 글은 LLM을 채점자(grader)로 쓰는 방식을 **다루지 않습니다.** 모델의 역할은 다음 두 가지로 언급할 뿐입니다.
+- 별도 리뷰어
+- 상태 머신 모델링과 반례 찾기
+
+## 3) 현재 설계와의 어긋남
+
+| # | 현재 | 글의 개념 | 어긋남 |
+|---|---|---|---|
+| C1 | "판정 cascade(L0 → L0' → L1 Jev → L2 → L3 → 사람)"를 **검증 단계**라고 부릅니다 | 검증은 실행 가능한 oracle입니다. 모델 판정은 검증이 아닙니다 | **검증과 판정이 한 사다리에 섞여 있습니다.** L1(Jev·Haiku)이 검증의 한 단계처럼 보입니다 |
+| C2 | verify loop는 engineer가 "완료"한 **뒤에** 도는 별도 단계입니다 | 검증의 주 무대는 **구현 중 내부 루프**입니다 | verify loop는 실제로는 *증거 감사*입니다. 그런데 문서상으로는 그곳이 "검증하는 곳"으로 되어 있습니다 |
+| C3 | plan에서 사람이 승인하는 대상은 spec·tasks 문서입니다 | 사람의 판단은 **성공의 정의**에 씁니다 | 사람이 실제로 봐야 할 **Criteria→Check 표(검증 설계)** 가 승인 화면의 중심이 아닙니다 |
+| C4 | check 종류(unit·e2e·property…)는 서로 동등합니다. 테스트 명령이 없는 unit은 advisory로 낮추기만 합니다 | oracle마다 **강도가 다릅니다** | typecheck만 있는 unit(viders-be)의 task가 L0' 통과 → L1 → dark 통과로 갈 수 있습니다. **약한 oracle에 맞춰 리뷰를 늘리는 규칙이 없습니다** |
+| C5 | check(테스트)와 구현을 **같은 engineer**가 씁니다 | 같은 오해를 공유하는 테스트가 위험합니다 | red-check는 "테스트가 구현을 구별하는가"만 봅니다. "테스트가 *요구*를 맞게 이해했는가"는 보지 못합니다 |
+| C6 | 상태 머신·동시성 변경은 🚧 gate(사람 승인)만 있습니다 | 상태 머신은 모델로 반례를 찾을 수 있습니다 | viders의 `state-machine-change`·`sweeper-reconcile-change` gate에 붙일 강한 oracle이 없습니다 |
+| C7 | 사람의 증거 검토는 PR 본문 요약입니다 | 같습니다 | 맞습니다(유지) |
+
+## 4) 제안 — 다시 세운 검증 개념
+
+### 4.1 세 가지를 분리합니다
+
+- **검증(verification):** 실행 가능한 oracle이 증거를 만드는 일입니다. 수행자는 에이전트이고, 위치는 내부 루프와 통합 gate입니다.
+- **판정(adjudication):** 증거가 충분한지 결정하는 일입니다. 결정적 규칙이 먼저 하고(L0'), 모자라면 리뷰나 사람으로 올립니다. **모델 판정(Jev·Haiku)은 증거를 분류하고 다음 단계로 보낼 뿐, 통과를 결정하지 않습니다.**
+- **리뷰(review):** 새 컨텍스트에서 비평하는 일입니다. 약한 oracle, 위험 경로, 반복 실패를 보완합니다.
+
+### 4.2 검증 단계 V0~V4 (loop 위치 기준)
+
+| 단계 | 언제·어디 | 누가 | 하는 일 | 산출물 |
+|---|---|---|---|---|
+| **V0 성공 정의** | plan(lit) | 사람 + planner | 기준마다 oracle을 정하고 **강도**를 고릅니다. 사람이 Criteria→Check 표를 승인합니다 | 승인된 검증 설계 |
+| **V1 내부 루프** | execute, 초~분 단위 | 에이전트 | check 작성 → red → 구현 → fast 반복. 재시도로 통과시키지 않습니다 | red→green 증거 |
+| **V2 task 증거 감사** | verify | 결정적 규칙(L0') + 필요하면 리뷰 | 증거의 무결성(red-check·flaky·결정성)과 **oracle 강도 대비 위험**을 봅니다. 모자라면 리뷰로 올립니다 | 판정 기록 |
+| **V3 통합 gate** | PR 전 | 에이전트 | 전체 스위트·E2E·differential(·모델 기반 검사) | gate 증거 |
+| **V4 출하 판단** | PR | 사람 | diff가 아니라 증거를 검토하고 merge 여부를 정합니다 | merge |
+
+현재 L0~L3은 **V2 안의 판정 라우팅**으로 이름과 위치를 옮깁니다. 도구는 그대로 둡니다.
+
+### 4.3 oracle 강도 사다리 S0~S4
+
+| 등급 | oracle | 예 |
+|---|---|---|
+| S4 | 사용자 행동·옛 시스템 대비 | E2E(UI+API 응답), differential |
+| S3 | 불변식·실제 경계 통과 | property, 실제 DB·HTTP를 지나는 integration, 상태 머신 모델 검사 |
+| S2 | 구별하는 단위 테스트 | red-check ok인 unit 테스트 |
+| S1 | 약한 테스트 | mock 위주, snapshot, red-check unsupported·exempt |
+| S0 | 실행 증거 없음 | typecheck·lint·build만 있음, n/a |
+
+**라우팅 규칙 초안**
+- task의 **달성 강도**는 그 task check들의 최고 등급입니다.
+- 위험(risk_paths·domain gate·intake 위험)별 **요구 강도**를 정합니다.
+- 달성 강도가 요구 강도보다 낮으면 다음을 적용합니다.
+  - dark로 통과시키지 않습니다.
+  - L2 리뷰를 의무화합니다.
+  - 요구 강도와 2단계 이상 차이 나면 사람이 증거를 확인합니다.
+- 기본 요구 강도는 다음과 같습니다.
+
+  | 대상 | 요구 강도 |
+  |---|---|
+  | 일반 | S2 |
+  | risk_paths | S3 |
+  | 상태 머신·결제·인증 gate | S3 이상 |
+  | 사용자 화면 변경 | S4 권장 |
+
+### 4.4 같은 오해를 끊습니다 — check 작성자 분리
+
+V1에서 **check를 구현자와 다른 컨텍스트가 씁니다.**
+1. `qa-engineer` 가 수용 기준과 feature map만 보고 check를 쓰고 red를 확인합니다.
+2. engineer가 구현합니다.
+3. red-check가 확인합니다.
+
+이렇게 하면 "테스트가 요구를 잘못 이해했다"를 구현자의 오해와 분리할 수 있습니다. 비용은 dispatch 한 번입니다.
+
+### 4.5 모델 판정의 자리
+
+- **L1(Jev·Haiku):** `criteria-coverage`·`scope-drift` 처럼 *증거 메타데이터*만 분류합니다. **답이 no·unclear이면 올릴 수만 있고, yes여도 L0'나 강도 규칙을 뒤집지 못합니다.**
+- **intake 분류:** 유형·위험 분류는 V0의 입력으로 그대로 씁니다.
+
+## 5) 반영 범위 (결정 후 사양으로)
+
+- 문서·rule: `judge-cascade` → **`verification` rule(V0~V4) + `adjudication`(판정 라우팅)** 으로 재구성합니다. README 개념 절과 CLAUDE.md 요약도 바꿉니다.
+- 증거·판정:
+  - 증거 JSON에 `oracle_strength`(achieved·required)를 넣습니다.
+  - `bin/evidence check` 가 강도 규칙을 적용합니다(escalate·lit 승격).
+- plan:
+  - decompose가 기준마다 oracle과 강도를 적습니다.
+  - plan 승인 화면(결정 콘솔)에 **검증 설계 카드**를 둡니다.
+- execute: check 작성자 분리(설정에 따라).
+- 상태 머신: fast-check `commands`·Hypothesis stateful 기반 **모델 기반 테스트**를 decompose가 제안합니다(설정에 따라).
+
+## 6) Clarification
+
+결정 콘솔(`01-brainstorm.html`)에서 고릅니다.
+
+1. **D1 개념 구조:** V0~V4 + 검증·판정·리뷰 분리를 채택할지, 현행 cascade 이름을 유지할지
+2. **D2 oracle 강도:** S0~S4 등급과 라우팅 규칙을 도입할지, 기록만 할지, 도입하지 않을지
+3. **D3 기본 요구 강도:** 일반 S2 · risk S3, 또는 더 엄격하게, 또는 더 느슨하게
+4. **D4 check 작성자 분리:** 항상 qa-engineer가 작성 / risk·high 위험만 / 현행(같은 engineer + 리뷰어 질문)
+5. **D5 모델 판정의 권한:** 올리기만 가능(통과 결정권 없음) / 현행
+6. **D6 plan 승인 대상:** 검증 설계 카드(Criteria→Check·강도)를 승인 화면의 중심으로 / 현행
+7. **D7 상태 머신 oracle:** 모델 기반 테스트 제안 / 상태 머신 gate에는 필수 / 범위 밖
+</script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script>
+const DECISIONS = [{"id": "D1", "title": "검증 개념 구조", "core": true, "q": "검증 단계를 어떤 틀로 정의할까요?", "ctx": "현재는 L0~L3·사람이 한 사다리('판정 cascade')에 섞여 있습니다.", "options": [{"l": "V0~V4(성공 정의·내부 루프·증거 감사·통합 gate·출하 판단) + 검증/판정/리뷰 분리", "rec": true, "d": "도구는 유지, rule·문서·용어를 재구성. L0~L3은 V2 안의 판정 라우팅으로"}, {"l": "현행 cascade 유지, 문서에 글의 정의만 보강"}]}, {"id": "D2", "title": "oracle 강도 등급", "core": true, "q": "check마다 S0~S4 강도를 매기고 라우팅에 쓸까요?", "options": [{"l": "도입 + 라우팅 규칙(달성 < 요구면 dark 금지·L2 의무, 2단계 이상 부족하면 사람)", "rec": true}, {"l": "기록만(증거·05-evidence에 표시, 라우팅 영향 없음)"}, {"l": "도입 안 함"}]}, {"id": "D3", "title": "기본 요구 강도", "core": false, "q": "위험별 요구 강도 기본값", "ctx": "S4 E2E·differential / S3 property·실경계 integration·모델 검사 / S2 구별하는 unit / S1 mock·snapshot / S0 정적 검사만", "options": [{"l": "일반 S2 · risk_paths S3 · 상태머신/결제/인증 gate S3 · 화면 변경 S4 권장", "rec": true}, {"l": "엄격: 일반 S2 · risk_paths S4 · 화면 변경 S4 필수"}, {"l": "느슨: 일반 S1 · risk_paths S2"}]}, {"id": "D4", "title": "check 작성자 분리", "core": true, "q": "같은 에이전트가 기능과 테스트를 함께 써 오해를 공유하는 문제를 어떻게 끊을까요?", "options": [{"l": "risk_paths·high 위험 task만 qa-engineer가 check 작성", "rec": true, "d": "비용(dispatch 1회)을 위험한 곳에만"}, {"l": "항상 qa-engineer가 check 작성 → engineer 구현"}, {"l": "현행(같은 engineer + 리뷰어 질문 1)"}]}, {"id": "D5", "title": "모델 판정(Jev·Haiku)의 권한", "core": true, "q": "L1 모델 판정이 통과를 결정할 수 있게 둘까요?", "options": [{"l": "올리기(escalate)만 가능 — 통과는 결정적 규칙·강도 규칙·리뷰가 결정", "rec": true, "d": "글은 LLM을 채점자로 다루지 않습니다"}, {"l": "현행(L1 yes면 통과 후보)"}]}, {"id": "D6", "title": "plan 승인 대상", "core": false, "q": "사람이 plan에서 무엇을 중심으로 승인할까요?", "options": [{"l": "검증 설계 카드(task별 Criteria→Check·강도) 중심, spec은 참고", "rec": true}, {"l": "현행(spec·tasks 문서 승인)"}]}, {"id": "D7", "title": "상태 머신 oracle", "core": false, "q": "상태 머신·조정(reconcile) 변경에 모델 기반 테스트를 쓸까요?", "ctx": "fast-check commands, Hypothesis stateful 등 — 무작위 명령 시퀀스로 모델과 구현을 비교해 반례를 찾음", "options": [{"l": "decompose가 제안(상태 머신 gate 대상 task)", "rec": true}, {"l": "상태 머신 gate 대상 task에 필수(S3 요구)"}, {"l": "범위 밖"}]}];
+const INFO = [{"id": "I1", "title": "유지하는 것", "body": "bin/verify·bin/evidence·red-check·flaky 격리·05-evidence·교훈 고정 등 구현된 도구는 그대로 쓰고, 개념·배치·라우팅만 바꿉니다."}, {"id": "I2", "title": "viders 사례", "body": "viders-be 8개 unit은 typecheck·build만 있어 S0입니다. D2를 도입하면 이 unit들의 task는 dark로 통과할 수 없고 리뷰가 의무가 됩니다."}];
+const META = {"promptHeader": "[결정 확정] 20261016-검증-단계-개념-재정립", "promptIntro": "01-brainstorm.md 6절 결정입니다. 이대로 02-specification을 작성해 주세요.", "key": "01-brainstorm", "path": "doc/specs/20261016-검증-단계-개념-재정립/01-brainstorm.md"};
+const KEY = "factory-doc-" + (META.key || "default");
+const esc = t => String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch(e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e) {} };
+
+// --- spec 렌더 + 목차 ---
+const md = document.getElementById("spec-md").textContent.replace(/<\\\/script/gi, m => m.replace("\\", ""));
+const doc = document.getElementById("doc");
+if (window.marked) {
+  doc.innerHTML = marked.parse(md, { gfm: true });
+} else {
+  doc.innerHTML = '<p>마크다운 렌더러를 불러오지 못했습니다(오프라인). 원문을 표시합니다.</p><pre></pre>';
+  doc.querySelector("pre").textContent = md;
+}
+const toc = document.getElementById("toc");
+const slugs = {};
+doc.querySelectorAll("h2, h3").forEach(h => {
+  let s = h.textContent.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "sec";
+  slugs[s] = (slugs[s] || 0) + 1; if (slugs[s] > 1) s += "-" + slugs[s];
+  h.id = s;
+  const a = document.createElement("a");
+  a.href = "#" + s; a.textContent = h.textContent; a.className = h.tagName.toLowerCase();
+  toc.appendChild(a);
+});
+const jump = document.createElement("a"); jump.href = "#decide"; jump.className = "jump"; jump.textContent = "▶ 남은 결정 사항";
+toc.insertBefore(jump, toc.children[1]);
+const links = [...toc.querySelectorAll("a[href^='#']")];
+const io = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  links.forEach(l => l.classList.toggle("active", l.getAttribute("href") === "#" + e.target.id));
+}), { rootMargin: "0px 0px -70% 0px" });
+doc.querySelectorAll("h2, h3").forEach(h => io.observe(h));
+
+// --- 결정 카드 ---
+const resolved = d => !!(state[d.id] && ((state[d.id].sel) || (state[d.id].custom || "").trim()));
+const val = d => { const s = state[d.id] || {}; const v = []; if (s.sel) v.push(s.sel); if ((s.custom||"").trim()) v.push("기타: " + s.custom.trim()); return v.join(" / "); };
+function renderCards(){
+  const root = document.getElementById("cards"); root.innerHTML = "";
+  DECISIONS.forEach(d => {
+    const s = state[d.id] || {};
+    const c = document.createElement("article");
+    c.className = "card " + (resolved(d) ? "done" : "unresolved");
+    c.innerHTML = `<h3><span class="num">${esc(d.id)}</span> ${esc(d.title)} ${d.core ? '<span class="tag core">핵심</span>' : ""}<span class="tag">택1</span></h3>
+      <p class="q">${esc(d.q)}</p>${d.ctx ? `<div class="ctx">${esc(d.ctx)}</div>` : ""}
+      <div class="opts">${d.options.map(o => `<label class="opt ${s.sel === o.l ? "sel" : ""}"><input type="radio" name="${esc(d.id)}" value="${esc(o.l)}" ${s.sel === o.l ? "checked" : ""}>
+        <span><span class="l">${esc(o.l)}</span>${o.rec ? '<span class="rec">추천</span>' : ""}${o.d ? `<div class="d">${esc(o.d)}</div>` : ""}</span></label>`).join("")}</div>
+      <input class="custom" placeholder="직접 입력 (선택)" value="${esc(s.custom || "")}">
+      <textarea class="note" placeholder="메모 (선택)">${esc(s.note || "")}</textarea>`;
+    c.querySelectorAll("input[type=radio]").forEach(r => r.addEventListener("change", () => {
+      (state[d.id] = state[d.id] || {}).sel = r.value;
+      c.querySelectorAll(".opt").forEach(l => l.classList.toggle("sel", l.querySelector("input").checked));
+      upd(c, d);
+    }));
+    c.querySelector(".custom").addEventListener("input", e => { (state[d.id] = state[d.id] || {}).custom = e.target.value; upd(c, d); });
+    c.querySelector(".note").addEventListener("input", e => { (state[d.id] = state[d.id] || {}).note = e.target.value; save(); refresh(); });
+    root.appendChild(c);
+  });
+  document.getElementById("infos").innerHTML = INFO.map(i =>
+    `<article class="card info"><h3><span class="num">${esc(i.id)}</span> ${esc(i.title)} <span class="tag">구현 시 확인 · 결정 불필요</span></h3><p class="q">${esc(i.body)}</p></article>`).join("");
+  refresh();
+}
+function upd(c, d){ c.classList.toggle("done", resolved(d)); c.classList.toggle("unresolved", !resolved(d)); save(); refresh(); }
+function prompt(){
+  const L = [META.promptHeader || "[결정 확정]", META.promptIntro || "", ""];
+  DECISIONS.forEach(d => {
+    L.push(`${d.id} ${d.title}: ${val(d) || "(미결정 — 추천안으로 진행)"}`);
+    const n = ((state[d.id] || {}).note || "").trim(); if (n) L.push(`   메모: ${n}`);
+  });
+  const g = document.getElementById("globalNote").value.trim(); if (g) L.push("", "의견: " + g);
+  return L.join("\n");
+}
+function json(){
+  const o = { doc: META.path || "", decisions: {}, notes: document.getElementById("globalNote").value.trim() };
+  DECISIONS.forEach(d => { o.decisions[d.id] = { title: d.title, value: val(d) || null, note: ((state[d.id] || {}).note || "").trim() || undefined }; });
+  return JSON.stringify(o, null, 2);
+}
+function refresh(){
+  const done = DECISIONS.filter(resolved).length;
+  document.getElementById("bar").style.width = (done / DECISIONS.length * 100) + "%";
+  const coreLeft = DECISIONS.filter(d => d.core && !resolved(d));
+  const ok = !coreLeft.length;
+  ["copyPrompt", "copyJson"].forEach(id => { const b = document.getElementById(id); b.disabled = !ok; b.style.opacity = ok ? 1 : .5; });
+  document.getElementById("msg").textContent = ok
+    ? `${done}/${DECISIONS.length} 결정 · ${done === DECISIONS.length ? "복사해서 붙여넣어 주세요." : "나머지는 추천안으로 진행합니다."}`
+    : `${done}/${DECISIONS.length} 결정 · 핵심 남음: ${coreLeft.map(d => d.id).join(", ")}`;
+}
+async function copy(t, label){
+  try { await navigator.clipboard.writeText(t); }
+  catch(e){ const x = document.createElement("textarea"); x.value = t; document.body.appendChild(x); x.select(); document.execCommand("copy"); x.remove(); }
+  document.getElementById("msg").textContent = `${label} 복사 완료 — Claude Code 채팅에 붙여넣어 주세요.`;
+}
+document.getElementById("copyPrompt").onclick = () => copy(prompt(), "프롬프트");
+document.getElementById("copyJson").onclick = () => copy(json(), "JSON");
+document.getElementById("toDecide").onclick = () => document.getElementById("decide").scrollIntoView();
+const gn = document.getElementById("globalNote");
+try { gn.value = localStorage.getItem(KEY + "-note") || ""; } catch(e) {}
+gn.addEventListener("input", () => { try { localStorage.setItem(KEY + "-note", gn.value); } catch(e) {} });
+if (!DECISIONS.length && !INFO.length) {
+  document.getElementById("decide").style.display = "none";
+  document.getElementById("actionbar").style.display = "none";
+  const j = document.querySelector("nav.toc .jump"); if (j) j.remove();
+} else if (!DECISIONS.length) {
+  document.querySelector("#decide h2").textContent = "참고 사항";
+  document.querySelector("#decide > p").textContent = "결정이 필요한 항목은 없습니다. 구현 시 확인할 사항입니다.";
+  document.getElementById("globalNote").style.display = "none";
+  document.getElementById("actionbar").style.display = "none";
+  const j = document.querySelector("nav.toc .jump"); if (j) j.textContent = "▶ 참고 사항";
+}
+renderCards();
+</script>
+</body>
+</html>
