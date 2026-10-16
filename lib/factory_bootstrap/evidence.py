@@ -17,7 +17,8 @@ from .common import BootstrapError, validate
 SLUG_RE = re.compile(r"^[0-9A-Za-z가-힣][0-9A-Za-z가-힣._-]{0,79}$")
 # task id(1.2) 또는 unit 단위 tier 증거 키(api-gate)
 KEY_RE = re.compile(r"^(?:\d+(?:\.\d+){0,3}|[a-z0-9][a-z0-9-]{0,63}-(?:fast|gate))$")
-CHECK_KINDS = ("unit", "integration", "e2e", "property", "differential", "refactor", "n/a")
+CHECK_KINDS = ("unit", "integration", "e2e", "property", "model", "differential", "refactor", "n/a")
+STRENGTHS = ("S0", "S1", "S2", "S3", "S4")
 EVIDENCE_DIR = "logs/evidence"
 _DASH = r"\s*[—–-]{1,2}\s*"
 
@@ -116,10 +117,21 @@ def _criteria_checkboxes(body: str) -> list[dict]:
     return out
 
 
+def _strength_field(value: str | None) -> str | None:
+    """'요구 S3 · 목표 S4 — 사유' → 'S3' (요구 강도). 표기가 없으면 첫 S등급."""
+    if not value:
+        return None
+    m = re.search(r"요구\s*(S[0-4])", value) or re.search(r"\b(S[0-4])\b", value)
+    return m.group(1) if m else None
+
+
 def parse_task(md: str, task: str) -> dict:
     title, body = _task_block(md, task)
+    gates = [g.strip().strip("`") for g in re.split(r"[,·\s]+", _field(body, "Gates") or "") if g.strip().strip("`")]
+    author = (_field(body, "Check Author") or "").strip().strip("`") or None
     return {"title": title, "unit": _field(body, "Unit"), "check": parse_check(_field(body, "Check")),
-            "criteria": _criteria_table(body) or _criteria_checkboxes(body)}
+            "criteria": _criteria_table(body) or _criteria_checkboxes(body),
+            "required_strength": _strength_field(_field(body, "Strength")), "gates": gates, "check_author": author}
 
 
 # ------------------------------------------------------------------ 저장
@@ -154,7 +166,7 @@ def init(root: pathlib.Path, slug: str, task: str, task_base: str | None = None)
         raise BootstrapError(f"태스크 파일이 없습니다: {tasks_md.relative_to(root)}")
     t = parse_task(tasks_md.read_text(encoding="utf-8"), task)
     data = load(path) or empty(slug, task)
-    data.update({"unit": t["unit"], "title": t["title"], "check": t["check"], "criteria": t["criteria"]})
+    data.update({k: t[k] for k in ("unit", "title", "check", "criteria", "required_strength", "gates", "check_author")})
     if task_base and not data.get("task_base"):  # 재실행해도 처음 기록한 task 시작 시점을 유지
         data["task_base"] = task_base
     save(path, data)

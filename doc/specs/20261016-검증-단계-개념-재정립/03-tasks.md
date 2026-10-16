@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/20261016-검증-단계-개념-재정립/02-specification.md
 **Created:** 2026-10-16 11:18
-**Last Updated:** 2026-10-16 11:18
+**Last Updated:** 2026-10-16 11:21
 **Last Decompose:** 2026-10-16 11:18
 
 > 마일스톤 태그
@@ -19,9 +19,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 9 |
+| ⏳ Pending | 8 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 0 |
+| ✅ Completed | 1 |
 | **Total** | **9** |
 
 ---
@@ -29,7 +29,8 @@
 ## Phase 1: Foundation
 
 ### Task 1.1: 스키마·파서 — model 종류, Strength·Gates·Check Author, by, gate 요구 강도 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-16 11:21
 **Priority:** high
 **Depends On:** none
 
@@ -50,6 +51,9 @@
 - [ ] 새 필드 3종과 model 종류가 파싱됩니다. 필드가 없으면 null 또는 빈 값입니다.
 - [ ] 키워드 gate는 S3이 되고, 그 밖의 gate는 값이 없으며, 사람이 적은 값은 유지됩니다.
 - [ ] 스키마가 잘못된 강도 값(S5 등)을 거부합니다.
+
+**Completion Summary:**
+evidence 스키마: check.kind model, check_author·required_strength·gates·strength, attempt.by. factory 스키마: gates[].required_strength(S0~S4). parse_task/init: **Strength:**(요구 S등급)·**Gates:**·**Check Author:**. compose.default_gate_strength: 상태머신·결제·인증 키워드 gate → S3, 명시값 유지. red 확인: 8건 구현 전 실패
 
 ---
 

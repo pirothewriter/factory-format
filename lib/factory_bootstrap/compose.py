@@ -173,6 +173,18 @@ def feature_map_rows(decisions: dict, analyses: dict[str, dict]) -> list[dict]:
     return [{**f, "unit": uid} for uid, a in analyses.items() if not a.get("analysis_failed") for f in a.get("feature_map") or []]
 
 
+GATE_S3_KEYWORDS = re.compile(r"state|machine|reconcile|sweeper|payment|billing|결제|환불|auth|인증|login|secret|token", re.I)
+
+
+def default_gate_strength(gate: dict) -> dict:
+    """상태머신·결제·인증 계열 gate는 요구 강도 S3(D3). 사람이 적은 값은 유지한다."""
+    if not gate.get("required_strength"):
+        text = " ".join(str(gate.get(k, "")) for k in ("id", "title", "trigger"))
+        if GATE_S3_KEYWORDS.search(text):
+            gate["required_strength"] = "S3"
+    return gate
+
+
 def effective_check_first(cfg: dict, unit: dict) -> str:
     return unit.get("check_first") or (cfg.get("verification") or {}).get("check_first", "required")
 
@@ -363,7 +375,7 @@ def compose(intake: dict, proposal: dict, final: dict, env: dict, units: list[di
     domain = _list(_value(dec, "domain", []))
     pick = lambda typ: {d["id"] for d in domain if isinstance(d, dict) and d.get("type") == typ}  # noqa: E731
     gates = [{"id": g, "title": t, "trigger": tr, "source": "common"} for g, t, tr in COMMON_GATES]
-    gates += [{**{k: g[k] for k in ("id", "title", "trigger", "rationale")}, "source": "domain"}
+    gates += [default_gate_strength({**{k: g[k] for k in ("id", "title", "trigger", "rationale")}, "source": "domain"})
               for g in proposal["gates"] if g["id"] in pick("gate")]
 
     cfg = {
