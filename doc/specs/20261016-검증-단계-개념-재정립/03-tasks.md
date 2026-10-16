@@ -2,7 +2,7 @@
 
 **Spec:** doc/specs/20261016-검증-단계-개념-재정립/02-specification.md
 **Created:** 2026-10-16 11:18
-**Last Updated:** 2026-10-16 11:43
+**Last Updated:** 2026-10-16 11:46
 **Last Decompose:** 2026-10-16 11:18
 
 > 마일스톤 태그
@@ -19,9 +19,9 @@
 
 | Status | Count |
 |--------|-------|
-| ⏳ Pending | 4 |
+| ⏳ Pending | 3 |
 | 🔄 In Progress | 0 |
-| ✅ Completed | 5 |
+| ✅ Completed | 6 |
 | **Total** | **9** |
 
 ---
@@ -219,7 +219,8 @@ rules/judge-cascade → rules/verification(용어 4종·V0~V4·S0~S4·요구 강
 ## Phase 4: Testing
 
 ### Task 4.1: loop-sim 확장과 E2E 단언 [MVP]
-**Status:** ⏳ pending
+**Status:** ✅ completed
+**Completed:** 2026-10-16 11:46
 **Priority:** high
 **Depends On:** 2.3
 
@@ -234,6 +235,9 @@ rules/judge-cascade → rules/verification(용어 4종·V0~V4·S0~S4·요구 강
 **Acceptance Criteria:**
 - [ ] loop-sim의 추가 시나리오가 기대한 종료 코드를 냅니다.
 - [ ] E2E 5종과 CI가 통과합니다.
+
+**Completion Summary:**
+loop-sim에 시나리오 추가: 정상 경로 증거 strength(S2/S2), 테스트 러너 없는 web unit(S0) → L0' 3 + HUMAN_REQUIRED, risk_paths(src/payments) 접촉 unit 테스트(S2<S3) → 3 + LIT(사람 아님), Check Author qa-engineer인데 engineer가 red 기록 → 1(작성자 분리 위반). bootstrap E2E 5종에 verification rule 존재·judge-cascade 부재 단언. 전체 429 passed
 
 ---
 

@@ -68,6 +68,8 @@ for sc in "${SCENARIOS[@]}"; do
     [ -e "$F/$f" ] || fail "$f 없음"
   done
   grep -q '| fast\.' "$F/doc/bootstrap/verify-report.md" && ok "DoD가 fast tier 실행" || fail "verify 리포트에 fast tier 없음"
+  [ -f "$F/.claude/rules/verification.md" ] && [ ! -e "$F/.claude/rules/judge-cascade.md" ] \
+    && ok "verification rule(V0~V4), judge-cascade 없음" || fail "verification rule 구성 오류"
   # 시나리오별 단언
   if [ "$sc" != ts-web-e2e ]; then
     [ ! -d "$F/.claude/skills/app-drive" ] && ok "run 없음 → app-drive 없음" || fail "run이 없는데 app-drive가 생김"
