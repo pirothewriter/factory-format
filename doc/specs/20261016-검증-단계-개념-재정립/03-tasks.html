@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tasks: 검증 단계 개념 재정립</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#fff; --ink:#1b1f24; --muted:#5d6672; --line:#e2e5ea;
+  --accent:#3b5bdb; --accent-soft:#e7ecff; --ok:#2b8a3e; --ok-soft:#e6f4ea;
+  --warn:#c26a00; --warn-soft:#fff3e0; --core:#c92a2a; --core-soft:#ffe9e9;
+  --mvp:#3b5bdb; --p2:#0b7285; --p3:#862e9c;
+  --chip:#eef0f3; --code:#f1f3f5; --shadow:0 1px 2px rgba(0,0,0,.05),0 2px 8px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111418; --panel:#1a1e24; --ink:#e7eaee; --muted:#9aa3ae; --line:#2b313a;
+    --accent:#7c94ff; --accent-soft:#232b45; --ok:#5fcf7a; --ok-soft:#1c2e22;
+    --warn:#ffb454; --warn-soft:#33281a; --core:#ff7b7b; --core-soft:#3a2020;
+    --mvp:#7c94ff; --p2:#3bc9db; --p3:#da77f2;
+    --chip:#262b33; --code:#20252c; --shadow:none;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111418; --panel:#1a1e24; --ink:#e7eaee; --muted:#9aa3ae; --line:#2b313a;
+  --accent:#7c94ff; --accent-soft:#232b45; --ok:#5fcf7a; --ok-soft:#1c2e22;
+  --warn:#ffb454; --warn-soft:#33281a; --core:#ff7b7b; --core-soft:#3a2020;
+  --mvp:#7c94ff; --p2:#3bc9db; --p3:#da77f2;
+  --chip:#262b33; --code:#20252c; --shadow:none;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:24px 16px 80px}
+.hero{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px;box-shadow:var(--shadow)}
+.hero h1{margin:0 0 4px;font-size:24px}
+.hero p{margin:3px 0;color:var(--muted);font-size:13.5px}
+.hero code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:12.5px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:14px}
+.stat{background:var(--chip);border-radius:10px;padding:10px 12px}
+.stat b{display:block;font-size:12.5px;color:var(--muted);font-weight:600}
+.stat span{font-size:22px;font-weight:700}
+.progress{margin-top:12px;height:10px;border-radius:99px;background:var(--chip);overflow:hidden;display:flex}
+.progress i{display:block;height:100%}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:6px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:middle}
+.toolbar{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line);margin-top:16px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:5px 11px;border-radius:999px;cursor:pointer;font-size:13px}
+.chips button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.toolbar input[type=search]{flex:1;min-width:180px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-size:14px}
+.toolbar .tbtn{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:6px 11px;border-radius:8px;cursor:pointer;font-size:13px}
+h2.sec{font-size:19px;margin:28px 0 8px}
+.graphbox{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;overflow-x:auto;box-shadow:var(--shadow)}
+.graphbox svg{display:block}
+.graphbox .hint{font-size:12.5px;color:var(--muted);margin:0 4px 8px}
+svg .node rect{fill:var(--panel);stroke:var(--line);stroke-width:1.5}
+svg .node text{fill:var(--ink);font-size:11.5px}
+svg .node .id{font-weight:700}
+svg .node.mvp rect{stroke:var(--mvp)} svg .node.p2 rect{stroke:var(--p2)} svg .node.p3 rect{stroke:var(--p3)}
+svg .node.done rect{fill:var(--ok-soft)} svg .node.prog rect{fill:var(--warn-soft)}
+svg .node.dim{opacity:.25}
+svg .node{cursor:pointer}
+svg .edge{stroke:var(--muted);stroke-opacity:.45;fill:none;stroke-width:1.2}
+svg .edge.hl{stroke:var(--accent);stroke-opacity:1;stroke-width:2}
+.phase h3{font-size:17px;margin:22px 0 6px;display:flex;align-items:center;gap:8px}
+.phase h3 small{color:var(--muted);font-weight:500;font-size:13px}
+details.task{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:12px;margin:8px 0;box-shadow:var(--shadow)}
+details.task.mvp{border-left-color:var(--mvp)} details.task.p2{border-left-color:var(--p2)} details.task.p3{border-left-color:var(--p3)}
+details.task.flash{outline:2px solid var(--accent)}
+details.task summary{list-style:none;cursor:pointer;padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+details.task summary::-webkit-details-marker{display:none}
+.tid{font-weight:700;color:var(--muted);min-width:34px}
+.ttitle{font-weight:600;flex:1;min-width:200px}
+.tag{font-size:11.5px;padding:1px 8px;border-radius:999px;background:var(--chip);color:var(--muted);white-space:nowrap}
+.tag.mvp{background:var(--accent-soft);color:var(--mvp)} .tag.p2{color:var(--p2)} .tag.p3{color:var(--p3)}
+.tag.high{background:var(--core-soft);color:var(--core)} .tag.medium{background:var(--warn-soft);color:var(--warn)}
+.tag.st-pending{} .tag.st-progress{background:var(--warn-soft);color:var(--warn)} .tag.st-done{background:var(--ok-soft);color:var(--ok)}
+.tbody{padding:0 18px 16px;border-top:1px solid var(--line)}
+.deps{font-size:13px;color:var(--muted);margin:10px 0 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.deps a{color:var(--accent);text-decoration:none;background:var(--accent-soft);padding:0 7px;border-radius:6px}
+.md table{border-collapse:collapse;width:100%;display:block;overflow-x:auto;font-size:13.5px;margin:8px 0}
+.md th,.md td{border:1px solid var(--line);padding:5px 9px;text-align:left;vertical-align:top}
+.md th{background:var(--chip)}
+.md code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:12.6px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.md pre{background:var(--code);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:12.4px;line-height:1.5}
+.md pre code{background:none;padding:0}
+.md li{margin:2px 0}
+.md blockquote{margin:8px 0;padding:6px 12px;border-left:4px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0}
+.md input[type=checkbox]{accent-color:var(--ok)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 20px 14px;box-shadow:var(--shadow)}
+.empty{color:var(--muted);padding:20px;text-align:center}
+@media (max-width:600px){.hero h1{font-size:20px}.ttitle{min-width:140px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="hero" id="hero"></section>
+
+  <div class="toolbar">
+    <div class="chips" id="msChips" role="group" aria-label="마일스톤"></div>
+    <div class="chips" id="stChips" role="group" aria-label="상태"></div>
+    <input type="search" id="q" placeholder="검색 (제목·파일·내용)">
+    <button class="tbtn" id="expand">모두 펼치기</button>
+  </div>
+
+  <h2 class="sec">의존성 그래프</h2>
+  <div class="graphbox">
+    <p class="hint">왼쪽에서 오른쪽으로 진행합니다. 노드를 누르면 해당 태스크로 이동하고 선행·후행 관계가 강조됩니다. 테두리 색은 마일스톤입니다.</p>
+    <div id="graph"></div>
+  </div>
+
+  <h2 class="sec">태스크</h2>
+  <div id="list"></div>
+
+  <h2 class="sec" id="par">병렬화 전략</h2>
+  <div class="panel md" id="parallel"></div>
+</div>
+
+<script id="tasks-data" type="application/json">{"title": "Tasks: 검증 단계 개념 재정립 (V0~V4 · oracle 강도 · 판정 분리)", "meta": {"Spec": "doc/specs/20261016-검증-단계-개념-재정립/02-specification.md", "Created": "2026-10-16 11:18", "Last Updated": "2026-10-16 11:18", "Last Decompose": "2026-10-16 11:18"}, "note": "> 마일스톤 태그\n> - **[MVP]**: 사양서 Phase 1 (개념·판정 핵심)\n> - **[P2]**: 사양서 Phase 2 (V0 승인·상태 머신·문서)\n>\n> 모든 태스크에 공통으로 적용하는 완료 조건이 있습니다.\n> - 실패할 수 있는 테스트를 먼저 쓰고, 구현 전에 실패하는 것을 확인합니다. 확인 결과는 Completion Summary에 적습니다.\n> - 기존 테스트 전체, E2E 5종, loop-sim이 계속 통과합니다.\n> - 생성물을 바꾸면 Codex 미러가 같은지 확인하는 테스트도 통과합니다.\n> - md를 바꾸면 HTML도 다시 생성합니다.", "phases": [{"name": "Phase 1: Foundation"}, {"name": "Phase 2: Core"}, {"name": "Phase 3: Extended"}, {"name": "Phase 4: Testing"}, {"name": "Phase 5: Documentation"}], "tasks": [{"id": "1.1", "title": "스키마·파서 — model 종류, Strength·Gates·Check Author, by, gate 요구 강도", "milestone": "MVP", "phase": "Phase 1: Foundation", "status": "pending", "priority": "high", "depends": [], "body": "**Description:**\n- `schemas/evidence.schema.json`\n  - `check.kind` 에 `model` 을 추가합니다.\n  - 최상위에 `check_author`(string|null), `required_strength`(S0~S4|null), `gates`(string[]), `strength`({required, achieved, recommended, reasons})를 추가합니다.\n  - attempt에 `by` 를 추가합니다.\n- `schemas/factory.schema.json`: `gates[].required_strength`(enum S0~S4, 선택)를 추가합니다.\n- `evidence.parse_task` / `init`\n  - `**Strength:** 요구 S3 · 목표 S4 — 사유` → `required_strength`\n  - `**Gates:** a, b` → `gates`\n  - `**Check Author:** qa-engineer` → `check_author`\n  - check 종류 `model` 을 인식합니다.\n- `compose`: domain gate의 id·title·trigger에 키워드(`state|machine|reconcile|sweeper|payment|billing|결제|환불|auth|인증|login|secret|token`)가 있으면 `required_strength: S3` 을 기본으로 넣습니다. 사람이 적은 값은 덮어쓰지 않습니다.\n\n**Acceptance Criteria:**\n- [ ] 새 필드 3종과 model 종류가 파싱됩니다. 필드가 없으면 null 또는 빈 값입니다.\n- [ ] 키워드 gate는 S3이 되고, 그 밖의 gate는 값이 없으며, 사람이 적은 값은 유지됩니다.\n- [ ] 스키마가 잘못된 강도 값(S5 등)을 거부합니다."}, {"id": "2.1", "title": "oracle 강도 계산과 판정표 7·10행", "milestone": "MVP", "phase": "Phase 2: Core", "status": "pending", "priority": "high", "depends": ["1.1"], "body": "**Description:**\n사양서 §2·§3을 구현합니다.\n- `evidence.strength(data, cfg)` → `{required, achieved, recommended, reasons}`\n  - achieved는 §2.1 표를 따릅니다.\n    - e2e: pass이고 api 기록이 있으면 S4\n    - differential: `<unit>-gate` 의 `unapproved == 0` 이면 S4\n    - property·model·integration: red-check ok이면 S3\n    - unit: red-check ok이면 S2\n    - unsupported·exempt·refactor: S1\n    - 정적 검사만, n/a, missing: S0\n  - required = max(declared, floor). floor는 S2이고, `changed_files ∩ risk_paths` 이거나 task gates 중 required_strength가 있으면 그 값입니다.\n  - recommended: task unit이 프론트엔드 unit(run + tests.e2e_tool)이고 변경 파일이 있으면 S4입니다(OQ1).\n- 판정표에 두 행을 추가합니다.\n  - **7행:** check_author가 있는데 red 시도의 `by` 가 다르면 1(작성자 분리 위반)\n  - **10행:** 강도 라우팅\n    - achieved ≥ required → 0\n    - 1단계 부족 → 3, `L2_REQUIRED: strength` + `LIT: strength`\n    - 2단계 이상 부족 → 3, `L2_REQUIRED: strength` + `HUMAN_REQUIRED: strength`\n- recommended 미달은 reasons에 경고만 남깁니다.\n- 결과를 증거 `strength` 에 기록합니다. `bin/evidence check` 가 저장합니다.\n- n/a(4행)·refactor(5행)도 strength를 기록합니다(S0·S1).\n\n**Acceptance Criteria:**\n- [ ] S0~S4 각 조건을 표 기반 테스트로 확인합니다.\n- [ ] floor 계산: risk_paths 교집합, gate 강도, declared가 floor보다 낮은 경우.\n- [ ] 1단계 부족·2단계 부족·충족 각각의 코드와 next 표지가 맞습니다.\n- [ ] 7행이 red-check 행보다 먼저 판정됩니다.\n- [ ] recommended 미달은 코드를 바꾸지 않습니다."}, {"id": "2.2", "title": "작성자 기록 — bin/verify --by, FACTORY_ROLE", "milestone": "MVP", "phase": "Phase 2: Core", "status": "pending", "priority": "medium", "depends": ["1.1"], "body": "**Description:**\n- `bin/verify --by <role>` 옵션을 추가합니다. 기본값은 `$FACTORY_ROLE`, 없으면 `unknown` 입니다.\n- attempt에 `by` 를 기록합니다.\n- `bin/evidence init` 이 check_author를 출력에 표시합니다.\n\n**Acceptance Criteria:**\n- [ ] `--by` 와 환경변수, 기본값 `unknown` 이 각각 기록됩니다."}, {"id": "2.3", "title": "생성물 재구성 — verification rule, verify·execute·decompose·계약·에이전트", "milestone": "MVP", "phase": "Phase 2: Core", "status": "pending", "priority": "high", "depends": ["2.1", "2.2"], "body": "**Description:**\n사양서 §1·§4·§5·§8을 반영합니다.\n- **rule 교체**\n  - `rules/judge-cascade.md.j2` → `rules/verification.md.j2` 로 바꿉니다.\n  - 담을 내용: 용어 4종, V0~V4 표, 강도 사다리, 요구 강도, 판정 라우팅(L0·L0'·L1·L2·L3·사람), \"모델 판정은 올리기만\"\n  - 참조 6곳과 Codex 미러를 고칩니다.\n- **verify skill**\n  - V2 증거 감사로 재서술합니다.\n  - L1 결과 1·3·오류는 모두 L2로 보내고, 실패 카운트는 올리지 않습니다.\n  - 강도 escalate를 처리합니다.\n    - 1단계 부족: L2 → mergeable이면 lit로 사용자 확인 후 통과(OQ3)\n    - 2단계 이상 부족: L2와 사람\n- **execute**: check_author 대상 task는 두 단계로 dispatch합니다.\n  1. qa-engineer가 기준·feature map만 보고 check를 작성하고 `--expect red --by qa-engineer` 로 기록합니다.\n  2. engineer가 구현합니다. check는 고치지 않고, 고쳐야 하면 보고합니다.\n  - 일반 dispatch에는 `--by <role>` 을 붙입니다.\n- **plan-decompose**\n  - `**Strength:**`·`**Gates:**`·`**Check Author:**` 필드와 기준을 넣습니다(risk_paths·high 위험 → qa-engineer).\n  - 상태 머신 gate 대상 task에는 `model:` check를 제안합니다(D7).\n- **dispatch-contract**: \"check 작성 dispatch\" 절을 추가합니다. 구현 지시와 구현 설명은 넣지 않습니다.\n- **_macros/agent.j2**\n  - qa-engineer: check 작성 역할을 명시합니다.\n  - engineer: 받은 check를 고치지 않습니다.\n  - reviewer: 질문 3에 강도·integration 경계 확인을 추가합니다(OQ2).\n- **CLAUDE.md·loops 개념 요약**: V0~V4로 바꿉니다.\n\n**Acceptance Criteria:**\n- [ ] 렌더 결과에 judge-cascade 참조가 0개이고, verification rule에 V0~V4·S0~S4·\"올리기만\"이 있습니다.\n- [ ] verify skill의 L1 표에 실패 카운트 증가가 없고, 강도 분기가 있습니다.\n- [ ] execute에 2단계 dispatch와 `--by` 가 있습니다.\n- [ ] placeholder 0개이고, Codex 미러 동일성 테스트가 통과합니다."}, {"id": "2.4", "title": "05-evidence·brief에 강도 표시", "milestone": "MVP", "phase": "Phase 2: Core", "status": "pending", "priority": "medium", "depends": ["2.1"], "body": "**Description:**\n- 05-evidence task 표에 `강도` 열(달성/요구, 권장 미달이면 ⚠)을 추가합니다.\n- PR 본문 요약에도 같은 열을 넣습니다.\n- `--brief` 에 강도와 사유를 넣습니다.\n\n**Acceptance Criteria:**\n- [ ] 강도 열·경고 표시와 brief 강도 줄을 스냅샷으로 확인합니다."}, {"id": "3.1", "title": "검증 설계 콘솔 — bin/evidence design·accept, 바뀐 task만 재승인", "milestone": "P2", "phase": "Phase 3: Extended", "status": "pending", "priority": "high", "depends": ["1.1"], "body": "**Description:**\n사양서 §6을 구현합니다.\n- `bin/evidence design <slug>`\n  - `03-tasks.md` 의 task마다 카드를 만듭니다. 카드에는 Criteria→Check 표, 요구/목표 강도와 사유, check_author, gates, 화면 변경 여부(자동)가 들어갑니다.\n  - 선택지는 \"승인 / 수정 요청\"입니다.\n  - 결정 콘솔 데이터를 만들고 `03-design.html` 을 생성합니다.\n- `--accept <json|->`: 결과를 `03-design.json` 에 병합합니다. 저장 내용은 task id별 상태·시각·메모·**task 블록 해시**입니다.\n- **재승인 범위(OQ4)**: 다음에 design을 만들 때는 해시가 바뀐 task와 미승인 task만 카드로 만들고, 나머지는 \"승인됨\" 정보로 표시합니다.\n- `evidence.design_status(root, slug, task)` → approved / changed / unapproved\n\n**Acceptance Criteria:**\n- [ ] 카드 데이터가 콘솔 스키마를 통과합니다.\n- [ ] accept 후 승인된 task는 다음 design에 카드로 나오지 않습니다.\n- [ ] task 내용을 바꾸면 그 task만 다시 나옵니다."}, {"id": "3.2", "title": "plan loop 순서·execute 전제·미승인 경고", "milestone": "P2", "phase": "Phase 3: Extended", "status": "pending", "priority": "medium", "depends": ["3.1", "2.3"], "body": "**Description:**\n- **plan skill**: loop 순서를 brainstorm → clarify → spec(가벼운 확인) → decompose → **검증 설계 승인(lit, 필수)** 로 바꿉니다.\n- **plan-decompose**: 마지막 단계에 `bin/evidence design` 을 넣습니다.\n- **execute**: 미승인 task는 dispatch하지 않습니다.\n- **미승인 경고(OQ5)**\n  - `bin/evidence init` 이 미승인·변경 task에 경고를 출력합니다.\n  - L0' reasons에 `design: unapproved` 를 남기되 판정 코드는 바꾸지 않습니다.\n- **README 개념 절**: V0~V4로 바꿉니다.\n\n**Acceptance Criteria:**\n- [ ] 렌더된 plan·execute·decompose에 승인 단계와 전제가 있습니다.\n- [ ] 미승인이면 init 경고와 L0' reasons가 나오고, 코드는 그대로입니다."}, {"id": "4.1", "title": "loop-sim 확장과 E2E 단언", "milestone": "MVP", "phase": "Phase 4: Testing", "status": "pending", "priority": "high", "depends": ["2.3"], "body": "**Description:**\n- **loop-sim 추가 시나리오**\n  - 정적 검사만 하는 advisory unit task → L0' 3 + `HUMAN_REQUIRED`\n  - risk_paths를 건드리는 unit 테스트(S2 < S3) → 3 + `LIT`\n  - check_author가 qa-engineer인데 engineer가 red를 기록 → 1\n  - 정상 경로의 증거에 strength가 기록됨\n- **E2E 5종**: verification rule이 존재하고 judge-cascade가 없는지 단언합니다.\n\n**Acceptance Criteria:**\n- [ ] loop-sim의 추가 시나리오가 기대한 종료 코드를 냅니다.\n- [ ] E2E 5종과 CI가 통과합니다."}, {"id": "5.1", "title": "README·구현 기록·사양서 마무리", "milestone": "P2", "phase": "Phase 5: Documentation", "status": "pending", "priority": "low", "depends": ["3.2", "4.1"], "body": "**Description:**\n- README의 개념·판정 표를 V0~V4와 강도 사다리로 바꿉니다.\n- `04-implementation.md`(+HTML)를 작성합니다.\n- 사양서 Status를 Implemented로 바꾸고 Changelog를 정리합니다.\n\n**Acceptance Criteria:**\n- [ ] README의 명령과 개념이 실제 생성물과 일치합니다.\n- [ ] HTML이 모두 재생성되었습니다."}], "parallel": "### Parallel Group 1\n- Task 1.1\n\n### Parallel Group 2 (1.1 완료 후)\n- Task 2.1: 강도·판정표\n- Task 2.2: --by\n- Task 3.1: 설계 콘솔(독립)\n\n### Sequential\n- 2.1·2.2 → 2.3 → 4.1\n- 2.1 → 2.4\n- 3.1 + 2.3 → 3.2 → 5.1", "path": "doc/specs/20261016-검증-단계-개념-재정립/03-tasks.md", "generated": "2026-10-16 11:18"}</script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script>
+const DATA = JSON.parse(document.getElementById("tasks-data").textContent);
+const esc = t => String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const unesc = s => s.replace(/<\\\/script/gi, m => m.replace("\\", ""));
+const mdr = s => window.marked ? marked.parse(unesc(s), { gfm: true }) : `<pre>${esc(unesc(s))}</pre>`;
+const T = DATA.tasks;
+const byId = Object.fromEntries(T.map(t => [t.id, t]));
+const msCls = m => ({ MVP: "mvp", P2: "p2", P3: "p3" }[m] || "");
+const stCls = s => s === "completed" ? "done" : s === "in_progress" ? "progress" : "pending";
+const stLabel = { pending: "⏳ 대기", in_progress: "🔄 진행 중", completed: "✅ 완료" };
+T.forEach(t => t.dependents = T.filter(x => x.depends.includes(t.id)).map(x => x.id));
+
+// hero
+const cnt = s => T.filter(t => t.status === s).length;
+const msCnt = m => T.filter(t => t.milestone === m).length;
+const msDone = m => T.filter(t => t.milestone === m && t.status === "completed").length;
+const pct = n => (n / T.length * 100) + "%";
+document.getElementById("hero").innerHTML = `
+  <h1>${esc(DATA.title)}</h1>
+  <p>원본 <code>${esc(DATA.path)}</code> · 사양서 <code>${esc(DATA.meta.Spec || "")}</code></p>
+  <p>Last Updated ${esc(DATA.meta["Last Updated"] || "")} · Last Decompose ${esc(DATA.meta["Last Decompose"] || "")} · HTML 생성 ${esc(DATA.generated)}</p>
+  <div class="stats">
+    <div class="stat"><b>전체</b><span>${T.length}</span></div>
+    <div class="stat"><b>⏳ 대기</b><span>${cnt("pending")}</span></div>
+    <div class="stat"><b>🔄 진행 중</b><span>${cnt("in_progress")}</span></div>
+    <div class="stat"><b>✅ 완료</b><span>${cnt("completed")}</span></div>
+    ${["MVP","P2","P3"].map(m => `<div class="stat"><b><span class="dot" style="background:var(--${msCls(m)})"></span>${m}</b><span>${msDone(m)}/${msCnt(m)}</span></div>`).join("")}
+  </div>
+  <div class="progress"><i style="width:${pct(cnt("completed"))};background:var(--ok)"></i><i style="width:${pct(cnt("in_progress"))};background:var(--warn)"></i></div>
+  <div class="legend"><span><span class="dot" style="background:var(--ok)"></span>완료</span><span><span class="dot" style="background:var(--warn)"></span>진행 중</span>
+    <span>마일스톤: <span class="dot" style="background:var(--mvp)"></span>MVP(사양서 Phase 1) <span class="dot" style="background:var(--p2)"></span>P2 <span class="dot" style="background:var(--p3)"></span>P3 — MVP를 모두 끝낸 뒤 P2, P3 순서로 진행</span></div>
+  ${DATA.note ? `<div class="md" style="margin-top:10px">${mdr(DATA.note)}</div>` : ""}`;
+
+// filters
+let fMs = "ALL", fSt = "ALL", fQ = "";
+const mkChips = (el, items, get, set) => {
+  el.innerHTML = items.map(([v, l]) => `<button data-v="${v}" aria-pressed="${get() === v}">${l}</button>`).join("");
+  el.querySelectorAll("button").forEach(b => b.onclick = () => { set(b.dataset.v); el.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); apply(); });
+};
+mkChips(document.getElementById("msChips"), [["ALL","전체"],["MVP","MVP"],["P2","P2"],["P3","P3"]], () => fMs, v => fMs = v);
+mkChips(document.getElementById("stChips"), [["ALL","모든 상태"],["pending","대기"],["in_progress","진행 중"],["completed","완료"]], () => fSt, v => fSt = v);
+document.getElementById("q").addEventListener("input", e => { fQ = e.target.value.trim().toLowerCase(); apply(); });
+const visible = t => (fMs === "ALL" || t.milestone === fMs) && (fSt === "ALL" || t.status === fSt) &&
+  (!fQ || (t.id + " " + t.title + " " + t.body).toLowerCase().includes(fQ));
+
+// list
+function renderList(){
+  const root = document.getElementById("list"); root.innerHTML = "";
+  DATA.phases.forEach(ph => {
+    const tasks = T.filter(t => t.phase === ph.name);
+    const sec = document.createElement("section"); sec.className = "phase"; sec.dataset.phase = ph.name;
+    sec.innerHTML = `<h3>${esc(ph.name)} <small>${tasks.length}개</small></h3>`;
+    tasks.forEach(t => {
+      const d = document.createElement("details");
+      d.className = "task " + msCls(t.milestone); d.id = "task-" + t.id; d.dataset.id = t.id;
+      d.innerHTML = `<summary><span class="tid">${esc(t.id)}</span><span class="ttitle">${esc(t.title)}</span>
+        <span class="tag ${msCls(t.milestone)}">${esc(t.milestone)}</span>
+        <span class="tag ${esc(t.priority)}">${esc(t.priority)}</span>
+        <span class="tag st-${stCls(t.status)}">${stLabel[t.status] || esc(t.status)}</span></summary>
+        <div class="tbody">
+          <div class="deps">선행: ${t.depends.length ? t.depends.map(x => `<a href="#task-${x}" data-go="${x}">${x}</a>`).join("") : "없음"}
+            &nbsp;·&nbsp; 후행: ${t.dependents.length ? t.dependents.map(x => `<a href="#task-${x}" data-go="${x}">${x}</a>`).join("") : "없음"}</div>
+          <div class="md">${mdr(t.body)}</div>
+        </div>`;
+      sec.appendChild(d);
+    });
+    root.appendChild(sec);
+  });
+  root.querySelectorAll("a[data-go]").forEach(a => a.onclick = e => { e.preventDefault(); go(a.dataset.go); });
+}
+function go(id){
+  const d = document.getElementById("task-" + id); if (!d) return;
+  d.open = true; d.scrollIntoView({ block: "start" });
+  d.classList.add("flash"); setTimeout(() => d.classList.remove("flash"), 1400);
+  highlight(id);
+}
+
+// graph (longest-path layering)
+const level = {};
+const lv = id => { if (level[id] != null) return level[id]; const t = byId[id]; level[id] = 0;
+  level[id] = t.depends.length ? 1 + Math.max(...t.depends.filter(x => byId[x]).map(lv)) : 0; return level[id]; };
+T.forEach(t => lv(t.id));
+const NW = 168, NH = 40, GX = 46, GY = 12, PAD = 12;
+const cols = {}; T.forEach(t => (cols[level[t.id]] = cols[level[t.id]] || []).push(t));
+Object.values(cols).forEach(c => c.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true })));
+const pos = {};
+Object.entries(cols).forEach(([l, c]) => c.forEach((t, i) => pos[t.id] = { x: PAD + l * (NW + GX), y: PAD + i * (NH + GY) }));
+const W = PAD * 2 + (Math.max(...Object.keys(cols).map(Number)) + 1) * (NW + GX) - GX;
+const H = PAD * 2 + Math.max(...Object.values(cols).map(c => c.length)) * (NH + GY) - GY;
+const short = s => s.length > 17 ? s.slice(0, 16) + "…" : s;
+function renderGraph(){
+  let edges = "", nodes = "";
+  T.forEach(t => t.depends.forEach(d => { if (!pos[d]) return;
+    const a = pos[d], b = pos[t.id], x1 = a.x + NW, y1 = a.y + NH / 2, x2 = b.x, y2 = b.y + NH / 2, mx = (x1 + x2) / 2;
+    edges += `<path class="edge" data-from="${d}" data-to="${t.id}" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}"/>`; }));
+  T.forEach(t => { const p = pos[t.id];
+    const sc = t.status === "completed" ? "done" : t.status === "in_progress" ? "prog" : "";
+    nodes += `<g class="node ${msCls(t.milestone)} ${sc}" data-id="${t.id}" transform="translate(${p.x},${p.y})">
+      <title>${esc(t.id + " " + t.title)}</title><rect width="${NW}" height="${NH}" rx="8"/>
+      <text x="8" y="16" class="id">${esc(t.id)} · ${esc(t.milestone)}</text><text x="8" y="31">${esc(short(t.title))}</text></g>`; });
+  document.getElementById("graph").innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="태스크 의존성 그래프">${edges}${nodes}</svg>`;
+  document.querySelectorAll("svg .node").forEach(n => n.onclick = () => go(n.dataset.id));
+}
+function related(id){
+  const s = new Set([id]);
+  const up = x => byId[x].depends.forEach(d => { if (byId[d] && !s.has(d)) { s.add(d); up(d); } });
+  const down = x => byId[x].dependents.forEach(d => { if (!s.has(d)) { s.add(d); down(d); } });
+  up(id); down(id); return s;
+}
+function highlight(id){
+  const s = related(id);
+  document.querySelectorAll("svg .node").forEach(n => n.classList.toggle("dim", !s.has(n.dataset.id)));
+  document.querySelectorAll("svg .edge").forEach(e => e.classList.toggle("hl", s.has(e.dataset.from) && s.has(e.dataset.to)));
+}
+
+function apply(){
+  let shown = 0;
+  document.querySelectorAll("details.task").forEach(d => { const v = visible(byId[d.dataset.id]); d.style.display = v ? "" : "none"; if (v) shown++; });
+  document.querySelectorAll("section.phase").forEach(s => s.style.display = [...s.querySelectorAll("details.task")].some(d => d.style.display !== "none") ? "" : "none");
+  document.querySelectorAll("svg .node").forEach(n => n.classList.toggle("dim", !visible(byId[n.dataset.id])));
+  document.querySelectorAll("svg .edge").forEach(e => e.classList.remove("hl"));
+  let em = document.getElementById("emptyMsg");
+  if (!shown) { if (!em) { em = document.createElement("p"); em.id = "emptyMsg"; em.className = "empty"; em.textContent = "조건에 맞는 태스크가 없습니다."; document.getElementById("list").appendChild(em); } }
+  else if (em) em.remove();
+}
+let expanded = false;
+document.getElementById("expand").onclick = e => {
+  expanded = !expanded;
+  document.querySelectorAll("details.task").forEach(d => { if (d.style.display !== "none") d.open = expanded; });
+  e.target.textContent = expanded ? "모두 접기" : "모두 펼치기";
+};
+
+renderList(); renderGraph();
+document.getElementById("parallel").innerHTML = mdr(DATA.parallel || "_없음_");
+apply();
+if (location.hash.startsWith("#task-")) go(location.hash.slice(6));
+</script>
+</body>
+</html>

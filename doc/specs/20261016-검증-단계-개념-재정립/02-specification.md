@@ -1,6 +1,6 @@
 # 검증 단계 개념 재정립 (V0~V4 · oracle 강도 · 판정 분리)
 
-**Status:** Draft — Open Questions 결정 대기
+**Status:** Approved — Open Questions 결정 반영 (2026-10-16)
 **Author:** Claude Code
 **Date:** 2026-10-16
 **Related:**
@@ -118,7 +118,7 @@ floor    = S2(기본) · S3(changed_files ∩ risk_paths ≠ ∅) · S3(task **G
   - 사람이 `factory.yaml` 에서 바꿀 수 있습니다.
 - **task가 걸린 gate:** decompose가 `**Gates:** <gate-id …>` 로 적습니다.
 - **화면 변경(S4 권장):**
-  - task가 `**Surface:** ui` 이면 권장 S4입니다.
+  - task의 unit이 **프론트엔드 unit** 이고 변경 파일이 있으면 권장 S4입니다. 프론트엔드 unit은 `run` 이 있고 `tests.e2e_tool` 이 있는 unit으로, 자동 판별합니다(OQ1).
   - 달성 강도가 S4보다 낮으면 05-evidence와 L0' 출력에 **권장 미달 경고만** 냅니다. 라우팅은 바뀌지 않습니다.
 
 #### 2.3 라우팅 규칙
@@ -187,7 +187,7 @@ decompose는 task의 `**Gates:**` 에 `required_strength: S3` 인 상태머신 �
 
 - **설계 콘솔 생성:** `bin/evidence design <slug>` 가 `03-tasks.md` 에서 결정 콘솔 데이터를 만들고 `bin/console --mode decide` 로 `03-design.html` 을 띄웁니다.
 - **카드 = task 하나:**
-  - 표시 내용: Criteria→Check 표, 요구/목표 강도와 사유, check 작성자, 걸린 gate, Surface
+  - 표시 내용: Criteria→Check 표, 요구/목표 강도와 사유, check 작성자, 걸린 gate, 화면 변경 여부(자동 판별)
   - 선택지: "승인 / 수정 요청(메모)"
 - **결과 저장:** 붙여넣거나 다운로드한 결과를 `bin/evidence design <slug> --accept <json>` 이 `doc/specs/<slug>/03-design.json` 으로 저장합니다. 승인한 task id와 시각, 수정 요청 메모가 들어갑니다.
 - **수정 요청 처리:** 수정 요청 task가 있으면 plan-decompose가 그 task만 고쳐 다시 콘솔을 띄웁니다.
@@ -203,7 +203,7 @@ decompose는 task의 `**Gates:**` 에 `required_strength: S3` 인 상태머신 �
   - `check.kind` 에 `model` 을 추가합니다.
   - `check_author`, `strength{required,achieved,recommended,reasons}`, attempt의 `by` 를 추가합니다.
 - `schemas/factory.schema.json`: `gates[].required_strength`(`S0`~`S4`)를 추가합니다.
-- `evidence.parse_task`: `**Strength:**`, `**Gates:**`, `**Surface:**`, `**Check Author:**` 를 파싱합니다.
+- `evidence.parse_task`: `**Strength:**`, `**Gates:**`, `**Check Author:**` 를 파싱합니다. 화면 변경은 unit 설정으로 판별하므로 필드가 없습니다(OQ1).
 - `compose`: domain gate에 키워드로 `required_strength` 기본값을 채웁니다.
 
 ### 8. 생성물 문서
@@ -211,7 +211,7 @@ decompose는 task의 `**Gates:**` 에 `required_strength: S3` 인 상태머신 �
 | 파일 | 변경 |
 |---|---|
 | `rules/verification.md.j2` (신규, judge-cascade 대체) | 용어, V0~V4, 강도 사다리, 판정 라우팅(L0·L0'·L1·L2·L3·사람), 모델 판정 권한 |
-| `skills/plan-decompose` | `**Strength:**`·`**Gates:**`·`**Surface:**`·`**Check Author:**` 필드와 기준, 모델 기반 테스트 제안, 마지막에 검증 설계 승인 |
+| `skills/plan-decompose` | `**Strength:**`·`**Gates:**`·`**Check Author:**` 필드와 기준, 모델 기반 테스트 제안, 마지막에 검증 설계 승인 |
 | `skills/plan` | loop 순서에 검증 설계 승인을 넣고, spec 승인은 가볍게 |
 | `skills/execute` | 설계 승인 확인, 작성자 분리 2단계 dispatch, `--by` |
 | `skills/verify` | V2 구조로 재서술, L1은 올리기만, 강도 escalate 처리 |
@@ -240,28 +240,20 @@ decompose는 task의 `**Gates:**` 에 `required_strength: S3` 인 상태머신 �
 
 ## Open Questions
 
-결정 콘솔(`02-specification.html`)에서 확정합니다.
+### Resolved (2026-10-16)
 
-1. **OQ1 — 화면 변경 판별**
-   - 추천: decompose가 `**Surface:** ui` 를 직접 표시합니다.
-   - 대안: 변경 파일이 프론트엔드 unit(`run` 있음 + E2E 도구)이면 자동으로 판별합니다.
-2. **OQ2 — integration의 "실제 경계" 확인**
-   - 추천: 선언을 믿고 리뷰어 질문 3에서 확인합니다.
-   - 대안: S3로 치려면 증거에 경계 표시(예: `uses: db|http`)를 요구합니다.
-3. **OQ3 — 강도 1단계 부족 시 L2 리뷰 통과의 의미**
-   - 추천: L2 mergeable이면 통과(lit로 사용자 확인)입니다.
-   - 대안: 부족한 강도의 check를 추가하는 task를 자동 생성합니다.
-4. **OQ4 — 검증 설계 재승인 범위**
-   - 추천: Incremental decompose로 바뀐 task만 다시 승인받습니다.
-   - 대안: 매번 전체를 승인받습니다.
-5. **OQ5 — 미승인 task의 L0' 처리**
-   - 추천: 경고만 하고 판정은 바꾸지 않습니다.
-   - 대안: 미승인이면 1(실패)입니다.
+| # | 결정 | 반영 |
+|---|---|---|
+| OQ1 | 화면 변경은 자동 판별: task unit이 프론트엔드 unit(run + E2E 도구)이면 권장 S4 (`**Surface:**` 필드 없음) | §2.2, §6, §7 |
+| OQ2 | integration의 실제 경계는 선언을 믿고 리뷰어 질문 3에서 확인 | §2.1, §8 |
+| OQ3 | 강도 1단계 부족 → L2 mergeable이면 통과(lit로 사용자 확인) | §2.3 |
+| OQ4 | 검증 설계 재승인은 바뀐 task만(task 블록 해시로 판별) | §6 |
+| OQ5 | 미승인 task는 L0'에서 경고만(판정 영향 없음) | §6 |
 
 ## Implementation Phases
 
 **Phase 1 (개념·판정 핵심)**
-- 스키마·파서(`model`, Strength·Gates·Surface·Check Author, `by`)
+- 스키마·파서(`model`, Strength·Gates·Check Author, `by`)
 - 강도 계산·floor·라우팅
 - 판정표 7·10행
 - L1 올리기만
@@ -279,3 +271,8 @@ decompose는 task의 `**Gates:**` 에 `required_strength: S3` 인 상태머신 �
 ## Changelog
 
 ### 2026-10-16 — 초안 (01-brainstorm 결정 D1~D7 반영)
+
+### 2026-10-16 — Open Questions 결정 반영
+
+- OQ1은 추천안과 다르게 결정했습니다. `**Surface:**` 필드 대신 unit 설정(run + E2E 도구)으로 화면 변경을 자동 판별합니다.
+- 나머지 OQ2~OQ5는 추천안대로 확정했습니다.
