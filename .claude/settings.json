@@ -14,18 +14,22 @@
       "Bash(grep:*)",
       "Bash(find:*)",
       "Bash(python3:*)",
+      "Bash(python:*)",
+      "Bash(py:*)",
       "Bash(./bootstrap.sh:*)",
       "Bash(pytest:*)",
-      "Bash(.venv/bin/*:*)"
+      "Bash(.venv/bin/*:*)",
+      "Bash(.venv/Scripts/*:*)"
     ],
     "deny": [
-      ".env",
-      ".env.*",
-      "**/*.key",
-      "**/*.pem",
-      "secrets/**",
-      "credentials/**",
-      ".git/**"
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./**/*.key)",
+      "Read(./**/*.pem)",
+      "Read(./secrets/**)",
+      "Read(./credentials/**)",
+      "Edit(./.git/**)",
+      "Write(./.git/**)"
     ]
   }
 }
