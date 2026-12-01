@@ -52,13 +52,20 @@ def test_agent_frontmatter_has_model_and_effort(rendered):
     assert "Edit" not in fm["tools"] and "Write" not in fm["tools"]
 
 
-def test_settings_json_valid_without_hooks_or_deny(rendered):
-    # 목적: settings.json이 유효 JSON이고, 지시문 위주 정책(#15)대로 hooks·deny가 기본 없음
+def test_settings_json_gate_guard_and_deny(rendered):
+    # 목적: settings.json이 유효 JSON이고, 🚧 gate를 hook(gate-guard)·deny로 기계적으로 강제(하네스 보강 1.2 — #15 지시문 위주 정책 대체)
     out, cfg = rendered
     s = json.loads((out / ".claude/settings.json").read_text())
     assert s["model"] == "opusplan"
     assert s["env"]["ANTHROPIC_DEFAULT_OPUS_MODEL"] == "claude-opus-5-5"
-    assert "hooks" not in s and "deny" not in s["permissions"]
+    pre = s["hooks"]["PreToolUse"][0]
+    assert pre["matcher"] == "Bash|Edit|Write|MultiEdit|NotebookEdit"
+    assert pre["hooks"][0]["command"] == '"$CLAUDE_PROJECT_DIR"/bin/gate-guard'
+    assert "SubagentStop" not in s["hooks"]  # logging.hooks 기본 off
+    deny = s["permissions"]["deny"]
+    assert {"Bash(git push:*)", "Bash(gh pr merge:*)", "Read(./**/.env)"} <= set(deny)
+    assert "Read(//abs/path/acme-api/**/.env)" in deny
+    assert (out / "bin/gate-guard").is_file()
     assert "Bash(pnpm tsc --noEmit:*)" in s["permissions"]["allow"]
     assert "Bash(gh pr create --draft:*)" in s["permissions"]["allow"]
     allow = s["permissions"]["allow"]
@@ -239,7 +246,7 @@ def test_option_rendering_on_off(tmp_path, factory_sample):
     out = tmp_path / "off"
     render.render_tree(factory_sample, out, str(out), "r1", analyses={})
     s = json.loads((out / ".claude/settings.json").read_text())
-    assert "hooks" not in s and "teammateMode" not in s and "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS" not in s["env"]
+    assert set(s["hooks"]) == {"PreToolUse"} and "teammateMode" not in s and "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS" not in s["env"]
     assert json.loads((out / ".mcp.json.example").read_text())["mcpServers"] == {}
     assert "claude.ai Artifact" not in (out / "CLAUDE.md").read_text()
 

@@ -140,7 +140,12 @@ def check_structure(root: pathlib.Path) -> tuple[list[str], list[str]]:
     except (BootstrapError, OSError) as e:
         errors.append(f"factory.yaml: {e}")
     try:
-        json.loads((root / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        settings = json.loads((root / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        pre = (settings.get("hooks") or {}).get("PreToolUse") or []
+        if not any("gate-guard" in (h.get("command") or "") for m in pre for h in m.get("hooks") or []):
+            warnings.append(".claude/settings.json: PreToolUse에 bin/gate-guard hook이 없습니다 — 🚧 gate가 지시문으로만 지켜집니다")
+        elif not (root / "bin" / "gate-guard").is_file():
+            errors.append("bin/gate-guard 없음 — settings.json의 PreToolUse hook이 실패합니다")
     except (OSError, ValueError) as e:
         errors.append(f".claude/settings.json: {e}")
     agents = {}

@@ -404,6 +404,13 @@
           "rationale": {
             "type": "string"
           },
+          "block": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "bin/gate-guard가 Bash 명령 문자열에 re.search로 대조해 막을 정규식"
+          },
           "required_strength": {
             "enum": [
               "S0",

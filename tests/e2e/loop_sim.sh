@@ -191,6 +191,19 @@ grep -q "L2_REQUIRED: test-integrity" "$T/last.log" && grep -q "테스트 파일
   && ok "L2_REQUIRED: test-integrity + 삭제 사유" || fail "test-integrity 사유 없음"
 git -C "$WT" checkout -q -- . && git -C "$WT" clean -qfd
 
+printf '\n== 🚧 gate 기계적 강제 (PreToolUse hook)\n'
+hook() { printf '%s' "$1" | FACTORY_ROOT="$F" "$PY" "$F/bin/gate-guard"; }
+"$PY" -c "import json,sys; h=json.load(open(sys.argv[1]))['hooks']['PreToolUse']; sys.exit(0 if any('gate-guard' in x['command'] for m in h for x in m['hooks']) else 1)" \
+  "$F/.claude/settings.json" && ok "settings.json PreToolUse에 gate-guard" || fail "gate-guard hook 등록 없음"
+expect 2 "git push 직접 실행 차단" hook '{"tool_name":"Bash","tool_input":{"command":"git push origin main"}}'
+grep -q "bin/wt push" "$T/last.log" && ok "대안(bin/wt push) 안내" || fail "대안 안내 없음"
+expect 2 "gh pr merge 차단" hook '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 1 --squash"}}'
+expect 2 "대상 레포 원본 Edit 차단" hook "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$REPO/src/x.ts\"}}"
+expect 0 "worktree 안 Edit 허용" hook "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$WT/src/x.ts\"}}"
+expect 0 "bin/wt push 허용" hook '{"tool_name":"Bash","tool_input":{"command":"bin/wt push ts-polyrepo-api cart"}}'
+expect 0 "draft PR 생성 허용" hook '{"tool_name":"Bash","tool_input":{"command":"gh pr create --draft --title t --body b"}}'
+grep -q '"gate_block"' "$F"/logs/runs/*.jsonl && ok "막힌 시도가 런 로그(gate_block)에 기록" || fail "gate_block 기록 없음"
+
 printf '\n== gate와 증거 문서\n'
 expect 0 "gate tier (unit 전체)" run verify ts-polyrepo-api cart --tier gate
 expect 0 "evidence render" run evidence render cart
