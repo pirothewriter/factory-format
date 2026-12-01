@@ -526,18 +526,116 @@ def _gate_rows(tiers: list[dict]) -> list[str]:
     return rows
 
 
+# 사람이 diff에서 직접 봐야 하는 표면 — 되돌리기 어렵거나 다른 시스템과 맞물리는 변경 (하네스 보강 2.2)
+CONTRACT_PATTERNS = [
+    ("migration", re.compile(r"(^|/)(migrations?|db/migrate|alembic/versions|flyway|liquibase)/|(^|/)V\d+__.+\.sql$|\.sql$")),
+    ("schema", re.compile(r"(^|/)schema\.prisma$|\.proto$|\.graphqls?$|\.gql$|(^|/)schemas?/.+\.(json|ya?ml)$")),
+    ("public-api", re.compile(r"(^|/)(openapi|swagger)[^/]*\.(json|ya?ml)$|(^|/)api/.+\.(ya?ml|json)$")),
+    ("dependency", re.compile(r"(^|/)(package\.json|pyproject\.toml|requirements[^/]*\.txt|build\.gradle(\.kts)?|pom\.xml|go\.mod|Cargo\.toml)$")),
+    ("ci-config", re.compile(r"(^|/)\.github/workflows/|(^|/)\.gitlab-ci\.yml$|(^|/)Dockerfile$|(^|/)docker-compose[^/]*\.ya?ml$")),
+]
+SURFACE_LABEL = {"migration": "DB 마이그레이션", "schema": "스키마·계약", "public-api": "공개 API 정의",
+                 "dependency": "의존성", "ci-config": "CI·배포 설정"}
+
+
+def _changed(t: dict) -> list[str]:
+    g = _last(t.get("attempts") or [], tier="fast", expect="green") or {}
+    return g.get("changed_files") or []
+
+
+def surfaces(tasks: list[dict]) -> list[tuple[str, str, str]]:
+    """(task, 파일, 종류) — 계약·스키마·마이그레이션·의존성·CI 변경."""
+    out = []
+    for t in tasks:
+        for f in _changed(t):
+            kind = next((k for k, rx in CONTRACT_PATTERNS if rx.search(f)), None)
+            if kind:
+                out.append((t["task"], f, kind))
+    return out
+
+
+def top_level(t: dict) -> str | None:
+    js = sorted(t.get("judgments") or [], key=lambda j: LEVEL_RANK.get(j["level"], -1))
+    return js[-1]["level"] if js else None
+
+
+def unreviewed(tasks: list[dict]) -> list[tuple[str, str | None, list[str]]]:
+    """(task, 최고 판정 단계, 변경 파일) — 리뷰어(L2 이상)·사람이 보지 않고 결정적 검사·L1만 거친 task."""
+    return [(t["task"], top_level(t), _changed(t)) for t in tasks
+            if LEVEL_RANK.get(top_level(t) or "", -1) < LEVEL_RANK["L2"] and _changed(t)]
+
+
+def trajectory(t: dict) -> str:
+    """시도 순서를 한 줄로 — red ✓ → fast ✗✗✓ → red-check ok → 🛑 … (작성자 서술 없이 실행 기록만)."""
+    parts, fast = [], ""
+    for a in t.get("attempts") or []:
+        if a.get("expect") == "red":
+            if fast:
+                parts.append(f"fast {fast}")
+                fast = ""
+            parts.append("red " + ("✓" if a.get("red") == "ok" else "✗(통과해 버림)"))
+        elif a.get("tier") == "fast":
+            st = {c["status"] for c in a.get("commands") or []}
+            fast += "✗" if st & {"fail", "timeout"} else "≈" if "flaky" in st else "✓"
+            rc = (a.get("red_check") or {}).get("result")
+            if rc:
+                parts.append(f"fast {fast}")
+                fast = ""
+                parts.append(f"red-check {rc}")
+            if (a.get("test_integrity") or {}).get("result") == "weakened":
+                parts.append("⚠ 테스트 약화")
+    if fast:
+        parts.append(f"fast {fast}")
+    lv = top_level(t)
+    if lv:
+        parts.append(f"판정 {lv}")
+    return " → ".join(parts) or "기록 없음"
+
+
 def render_md(root: pathlib.Path, slug: str) -> str:
     tasks, tiers = collect(root, slug)
     sums = [summary(t) for t in tasks]
     lines = [f"# 검증 증거 — {slug}", "", f"- 생성: {dt.datetime.now():%Y-%m-%d %H:%M}",
              f"- task {len(sums)}개 · 원본: `{EVIDENCE_DIR}/{slug}/`", "",
              "사람은 diff 대신 이 표를 검토합니다. 각 행은 실행 기록(증거 JSON)에서 만들어졌습니다.", "",
-             "## task별 요약", "",
+             "## 출하 판단 전에 적기", "",
+             "결과 표를 보기 전에 한 줄 적습니다 — 이 변경이 **여전히 실패할 수 있는 곳**은 어디인가? "
+             "아래 표가 그 지점을 검사하는지 확인합니다.", "",
+             "- 예상 실패 지점: ", "",
+             "## 사람이 직접 볼 곳", ""]
+    sf = surfaces(tasks)
+    if sf:
+        lines += ["되돌리기 어렵거나 다른 시스템과 맞물리는 변경입니다. 테스트 통과와 별개로 **diff를 직접 읽습니다**.", "",
+                  "| 종류 | 파일 | task |", "|---|---|---|"]
+        lines += [f"| {SURFACE_LABEL[k]} | `{_cell(f)}` | {tk} |" for tk, f, k in sf]
+    else:
+        lines.append("- 스키마·마이그레이션·공개 API·의존성·CI 변경: 없음")
+    weak = [(t["task"], f) for t in tasks
+            for f in ((_last(t.get("attempts") or [], tier="fast", expect="green") or {}).get("test_integrity") or {}).get("findings") or []]
+    if weak:
+        from .test_integrity import describe
+
+        lines += ["", "**테스트 약화** — 삭제·약화된 기존 테스트입니다. 사유가 리뷰에서 확인됐는지 봅니다.", ""]
+        lines += [f"- {tk}: {_cell(describe(f))}" for tk, f in weak]
+    nr = unreviewed(tasks)
+    lines += ["", "**사람·리뷰어가 읽지 않은 변경** — 결정적 검사와 L1 분류만 거쳐 통과한 task입니다. "
+              "여기의 코드는 아무도 읽지 않았습니다.", ""]
+    if nr:
+        lines += ["| task | 최고 판정 | 변경 파일 |", "|---|---|---|"]
+        lines += [f"| {tk} | {lv or '-'} | " + _cell(", ".join(fs[:8]) + (f" 외 {len(fs) - 8}개" if len(fs) > 8 else "")) + " |"
+                  for tk, lv, fs in nr]
+    else:
+        lines.append("- 없음 — 모든 변경 task가 L2 리뷰 이상을 거쳤습니다")
+    lines += ["", "## task별 요약", "",
              "| task | 제목 | Check | red → green | red-check | 강도 | fast 시간 | 판정 단계 | flaky |",
              "|---|---|---|---|---|---|---|---|---|"]
     for s in sums:
         lines.append(f"| {s['task']} | {_cell(s['title'])} | `{_cell(s['check'])}` | {s['red_green']} | {s['red_check']} | "
                      f"{s['strength']} | {s['fast_s']} | {_cell(s['judge'])} | {_cell(s['flaky'])} |")
+    if tasks:
+        lines += ["", "## 진행 궤적", "", "에이전트의 설명이 아니라 실행 기록에서 만든 순서입니다. ✗가 길면 같은 접근을 반복한 것입니다.", "",
+                  "| task | 궤적 |", "|---|---|"]
+        lines += [f"| {t['task']} | {_cell(trajectory(t))} |" for t in tasks]
     lines += ["", "## unit별 gate", ""]
     gate = _gate_rows(tiers)
     lines += (["| unit | tier | 결과 | 시간 | 커밋 |", "|---|---|---|---|---|"] + gate) if gate else ["gate 기록이 없습니다."]
@@ -625,6 +723,12 @@ def pr_body(root: pathlib.Path, slug: str) -> str:
     lines.append(f"- **flaky:** {', '.join(flaky) if flaky else '없음'}")
     les = _lessons(root, slug)
     lines.append(f"- **고정된 교훈:** {len(les)}건" if les else "- **고정된 교훈:** 없음")
+    sf = surfaces(tasks)
+    lines.append("- **직접 볼 곳(스키마·마이그레이션·API·의존성·CI):** "
+                 + (", ".join(f"`{f}`" for _, f, _ in sf[:10]) + (f" 외 {len(sf) - 10}개" if len(sf) > 10 else "") if sf else "없음"))
+    nr = unreviewed(tasks)
+    lines.append("- **사람·리뷰어가 읽지 않은 변경:** "
+                 + (", ".join(f"task {tk}" for tk, _, _ in nr) + " — 결정적 검사와 L1 분류만 거침" if nr else "없음"))
     lines += ["", f"증거 전문(팩토리): `{root}/doc/specs/{slug}/05-evidence.html`"]
     return "\n".join(lines) + "\n"
 

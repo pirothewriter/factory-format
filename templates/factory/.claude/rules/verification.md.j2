@@ -104,4 +104,4 @@ bin/judge --question prompts/judge/task-done.md --state <state.json>            
 
 ## 기록
 
-모든 판정은 증거 파일(`logs/evidence/<slug>/<task>.json`)과 `logs/runs/` 에 남습니다. 사람은 `doc/specs/<slug>/05-evidence.html` 로 검토합니다.
+모든 판정은 증거 파일(`logs/evidence/<slug>/<task>.json`)과 `logs/runs/` 에 남습니다. 사람은 `doc/specs/<slug>/05-evidence.html` 로 검토합니다. 문서는 **출하 판단 전 예측 칸 → 사람이 직접 볼 곳(스키마·마이그레이션·공개 API·의존성·CI) → 테스트 약화 → 사람·리뷰어가 읽지 않은 변경 → task 요약 → 진행 궤적** 순서입니다. 사람이 직접 볼 곳은 테스트 통과와 별개로 diff를 읽습니다
