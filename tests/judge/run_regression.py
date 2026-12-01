@@ -31,7 +31,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "lib"))
 from factory_bootstrap import console, render  # noqa: E402
 
-CASES = pathlib.Path(__file__).resolve().parent / "cases"
+CASES = ROOT / "templates" / "factory" / "evals" / "judge"  # 생성된 팩토리에도 evals/judge/ 로 복사된다(bin/judge-eval)
 TEMPLATES = ROOT / "templates" / "factory"
 
 

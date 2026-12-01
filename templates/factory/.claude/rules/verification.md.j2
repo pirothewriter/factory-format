@@ -80,6 +80,7 @@ bin/judge --question prompts/judge/task-done.md --state <state.json>            
 
 - state에는 `criteria`·`checks`·`test_names`·`diff_summary`·`request` 만 넣습니다. **원문 소스 전체를 넣지 않습니다**
 - P ≥ {{ judge.accept_threshold }} 이고 답이 `unclear` 가 아닐 때만 그대로 진행합니다(래퍼가 판정)
+- **판정자 eval:** 판정자 설정(wrapper·routes·임계값·질문 문구)이 `evals/judge/baseline.json` 지문과 다르면 `bin/judge` 는 모든 답을 escalate로 바꿉니다. `bin/factory-sync`(또는 `bin/judge-eval --accept`)로 eval을 통과시키면 풀립니다
 - 결과는 `bin/evidence add-judgment <slug> <X.Y> '{"level":"L1","question":"…","answer":"…","p":…}'`
 {% if judge.routes is defined and judge.routes %}
 

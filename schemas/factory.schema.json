@@ -149,6 +149,25 @@
             }
           }
         },
+        "eval": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "판정자 eval(bin/judge-eval) — 판정자 설정이 바뀌면 evals/judge 사례를 통과해야 쓴다",
+          "properties": {
+            "on_change": {
+              "enum": [
+                "required",
+                "warn",
+                "off"
+              ]
+            },
+            "threshold": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            }
+          }
+        },
         "routes": {
           "type": "object",
           "description": "질문 id별 provider 라우팅(예: 다단계 정책 판단은 LLM으로). bin/judge --provider가 없을 때 적용",

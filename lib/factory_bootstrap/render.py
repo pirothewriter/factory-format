@@ -26,7 +26,7 @@ WHEN_RE = re.compile(r"^\{#\s*when:\s*(.+?)\s*#\}\s*\n")
 TOKENS = {"__role__": ("roster", "role", "role"), "__unit__": ("units", "unit", "id"),
           "__rule__": ("rules", "rule", "id"), "__skill__": ("skills", "skill", "id")}
 # 팩토리 bin/* 이 재사용하는 시드 모듈 (→ <factory>/.factory/lib/factory_bootstrap/)
-RUNTIME_MODULES = ["common.py", "compose.py", "console.py", "models.py", "check.py", "reports.py", "evidence.py", "verify_runtime.py", "red_check.py", "test_integrity.py",
+RUNTIME_MODULES = ["common.py", "compose.py", "console.py", "models.py", "check.py", "reports.py", "evidence.py", "verify_runtime.py", "red_check.py", "test_integrity.py", "judge_eval.py",
                    "detectors/__init__.py"]
 HISTORY_FILES = ["intake.json", "manifest.json", "units.json", "proposal.json", "decisions.json",
                  "decisions-console.json", "usage.jsonl", "env.json"]
@@ -143,6 +143,12 @@ def render_tree(cfg: dict, staging: pathlib.Path, factory_path: str, run_id: str
             if out_rel.startswith("bin/"):
                 dst.chmod(dst.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
             written.append(out_rel)
+    if (staging / "prompts" / "judge").is_dir():
+        # 판정자 eval 기준선 — 생성 시점 설정을 신뢰하고, 이후 바뀌면 bin/judge-eval을 통과해야 한다(하네스 보강 1.3)
+        from . import judge_eval
+
+        judge_eval.write_baseline(staging, judge_eval.fingerprint(staging, cfg), "bootstrap")
+        written.append(judge_eval.BASELINE)
     return written
 
 
