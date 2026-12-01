@@ -221,6 +221,11 @@
         "red_check": {
           "type": "boolean"
         },
+        "max_review_rounds": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "같은 task의 L2·L3 리뷰가 통과하지 못한 횟수 상한(기본 3). 닿으면 REWORK_REQUIRED"
+        },
         "attempt_budget": {
           "type": [
             "integer",

@@ -244,6 +244,68 @@ def loop_guard(data: dict, vcfg: dict) -> list[dict]:
     return out
 
 
+# ------------------------------------------------------------------ 리뷰 라운드·rework (하네스 보강 2.3)
+
+DEFAULT_MAX_REVIEW_ROUNDS = 3
+REVIEW_PASS = ("mergeable", "pass", "yes")
+REWORK_CAUSES = {"context": "맥락 부족(문서·계약·예시가 없었음)", "capability": "능력 부족(모델·도구로 안 됨)",
+                 "structure": "구조 문제(코드 구조가 변경을 어렵게 함)", "spec": "명세 문제(기준이 틀렸거나 모호함)"}
+
+
+def review_rounds(data: dict) -> int:
+    """이번 시도(마지막 rework 이후)에서 L2·L3 리뷰가 통과시키지 않은 횟수."""
+    return sum(1 for j in data.get("judgments") or []
+               if j.get("level") in ("L2", "L3") and str(j.get("answer", "")).lower() not in REVIEW_PASS)
+
+
+def rework(root: pathlib.Path, slug: str, task: str, *, cause: str, reason: str, workdir: pathlib.Path) -> dict:
+    """task를 처음부터 다시 — worktree를 task 시작 시점으로 되돌리고, 시도·판정을 보관한 뒤 비운다.
+
+    다른 task의 커밋이 task_base 뒤에 있으면 거부한다(그것까지 지우지 않게).
+    """
+    import subprocess
+
+    if cause not in REWORK_CAUSES:
+        raise BootstrapError(f"--cause는 {', '.join(REWORK_CAUSES)} 중 하나입니다")
+    if not reason.strip():
+        raise BootstrapError("--reason(무엇이 없어서 실패했나)이 필요합니다")
+    path = evidence_path(root, slug, task)
+    data = load(path)
+    if data is None:
+        raise BootstrapError(f"증거 파일이 없습니다: {slug}/{task}")
+    base = task_base(data)
+    if not base:
+        raise BootstrapError("task 시작 시점(task_base)을 몰라 되돌릴 수 없습니다 — bin/evidence init을 먼저 실행했어야 합니다")
+
+    def git(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", *args], cwd=workdir, capture_output=True, text=True)
+
+    head = git("rev-parse", "HEAD").stdout.strip() or None
+    later = git("rev-list", f"{base}..HEAD").stdout.split()
+    if later:
+        raise BootstrapError(f"task 시작 뒤에 커밋 {len(later)}개가 있습니다 — 다른 task의 작업일 수 있어 자동으로 되돌리지 않습니다. "
+                             "사용자에게 확인하세요")
+    for args in (("reset", "--hard", base), ("clean", "-fd")):
+        r = git(*args)
+        if r.returncode != 0:
+            raise BootstrapError(f"git {' '.join(args)} 실패: {(r.stderr or r.stdout).strip()}")
+    data.setdefault("reworks", []).append({"at": now_iso(), "cause": cause, "reason": reason.strip(), "from_head": head,
+                                           "attempts": data.get("attempts") or [], "judgments": data.get("judgments") or []})
+    data["attempts"], data["judgments"] = [], []
+    data.pop("strength", None)
+    save(path, data)
+    fb = root / "doc" / "specs" / slug / "05-feedback.md"
+    fb.parent.mkdir(parents=True, exist_ok=True)
+    text = fb.read_text(encoding="utf-8") if fb.is_file() else f"# Feedback — {slug}\n"
+    if "## Rework 기록" not in text:
+        text = text.rstrip("\n") + "\n\n## Rework 기록\n\n| 일시 | task | 원인 | 무엇이 없어서 실패했나 | 다음 조치 |\n|---|---|---|---|---|\n"
+    nxt = {"context": "doc·계약·예시 보강 후 재시도", "capability": "역할 모델·도구 변경 또는 사람에게",
+           "structure": "선행 리팩터링 task 추가", "spec": "plan-refine으로 명세 수정"}[cause]
+    text = text.rstrip("\n") + f"\n| {now_iso()} | {task} | {REWORK_CAUSES[cause]} | {_cell(reason.strip())} | {nxt} |\n"
+    fb.write_text(text, encoding="utf-8")
+    return data
+
+
 # ------------------------------------------------------------------ 격리 목록 (doc/quarantine.md)
 
 QUARANTINE_DOC = "doc/quarantine.md"
@@ -341,6 +403,12 @@ def decide(data: dict, vcfg: dict, ctx: dict | None = None) -> dict:
     st = strength(data, ctx)
     r = _decide_rows(data, vcfg)
     r["strength"] = st
+    rounds, max_rounds = review_rounds(data), int(vcfg.get("max_review_rounds") or DEFAULT_MAX_REVIEW_ROUNDS)
+    if rounds >= max_rounds:  # 하네스 보강 2.3 — 고치기를 반복하지 말고 접근을 바꾼다
+        return {**r, "code": 3, "verdict": "escalate", "next": ["REWORK_REQUIRED: review-rounds"],
+                "reasons": r["reasons"] + [f"L2·L3 리뷰 미통과 {rounds}회(상한 {max_rounds})"],
+                "line": f"escalate — 리뷰를 {rounds}번 통과하지 못했습니다: 더 고치지 말고 rework "
+                        f"(bin/evidence rework {data.get('slug')} {data.get('task')} --cause … --reason …)"}
     r["reasons"] += [x for x in st["reasons"] if x not in r["reasons"]]
     kind = (data.get("check") or {}).get("kind")
     ti = (_last(data.get("attempts") or [], tier="fast", expect="green") or {}).get("test_integrity") or {}

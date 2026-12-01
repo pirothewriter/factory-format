@@ -18,6 +18,9 @@
   bin/evidence health [--slug S] [--since DAYS] [--json]   루프 건강도(fast 시간·flaky·red-check 실패율·재dispatch·판정 단계)
   bin/evidence differential approve <slug> --input ID --reason R [--old O --new N]   의도한 차이 승인(사유 필수)
   bin/evidence differential record <slug> --unit U --report FILE   하네스 결과를 승인 목록과 대조해 gate 증거에 기록
+  bin/evidence rework <slug> <task> --cause context|capability|structure|spec --reason R
+                                                   task를 처음부터 — worktree를 task 시작 시점으로 되돌리고 시도·판정 보관,
+                                                   05-feedback.md 'Rework 기록'에 원인. task 시작 뒤 커밋이 있으면 거부
   bin/evidence outcome <slug> success|flawed|blocked|manual [--note N]   런 결과 분류 기록(health 지표의 기준)
                                                    success 출하 가능 · flawed 통과했지만 결함 발견 · blocked 막혀 중단 · manual 사람이 직접 마무리
 
@@ -52,10 +55,8 @@ def _lib(root: pathlib.Path):
     return evidence, BootstrapError
 
 
-def worktree_head(root: pathlib.Path, slug: str, task: str) -> str | None:
-    """task의 unit worktree HEAD(task 시작 시점). worktree가 아직 없으면 None — 첫 red 시도의 HEAD로 대신한다."""
-    import subprocess
-
+def task_workdir(root: pathlib.Path, slug: str, task: str) -> pathlib.Path | None:
+    """task의 unit worktree 경로. worktree가 없거나 unit이 미지정이면 None."""
     try:
         import yaml
         from factory_bootstrap import evidence, verify_runtime as vr
@@ -65,10 +66,20 @@ def worktree_head(root: pathlib.Path, slug: str, task: str) -> str | None:
         cfg = yaml.safe_load((root / "factory.yaml").read_text(encoding="utf-8"))
         unit = next(u for u in cfg["units"] if u["id"] == uid)
         wd, _ = vr.resolve_workdir(root, unit, slug)
-        r = subprocess.run(["git", "rev-parse", "HEAD"], cwd=wd, capture_output=True, text=True)
-        return r.stdout.strip() if r.returncode == 0 else None
+        return wd
     except Exception:  # noqa: BLE001 — worktree 없음·unit 미지정은 정상 경로
         return None
+
+
+def worktree_head(root: pathlib.Path, slug: str, task: str) -> str | None:
+    """task의 unit worktree HEAD(task 시작 시점). worktree가 아직 없으면 None — 첫 red 시도의 HEAD로 대신한다."""
+    import subprocess
+
+    wd = task_workdir(root, slug, task)
+    if wd is None:
+        return None
+    r = subprocess.run(["git", "rev-parse", "HEAD"], cwd=wd, capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else None
 
 
 def load_cfg(root: pathlib.Path) -> dict:
@@ -239,6 +250,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("slug")
     p.add_argument("task")
     p.add_argument("json")
+    p = sub.add_parser("rework")
+    p.add_argument("slug")
+    p.add_argument("task")
+    p.add_argument("--cause", required=True, choices=["context", "capability", "structure", "spec"])
+    p.add_argument("--reason", required=True, help="무엇이 없어서 실패했나(맥락·능력·구조·명세)")
     p = sub.add_parser("outcome")
     p.add_argument("slug")
     p.add_argument("result", choices=["success", "flawed", "blocked", "manual"])
@@ -317,6 +333,17 @@ def main(argv: list[str] | None = None) -> int:
                 for m in r["unapproved_items"][:30]:
                     print(f"  ✗ {m.get('input')}: old={str(m.get('old'))[:80]} new={str(m.get('new'))[:80]}")
                 return 1 if r["unapproved"] else 0
+        elif a.cmd == "rework":
+            wd = task_workdir(root, a.slug, a.task)
+            if wd is None:
+                raise BootstrapError("task의 worktree를 찾을 수 없습니다(bin/wt path <unit> <slug>)")
+            d = evidence.rework(root, a.slug, a.task, cause=a.cause, reason=a.reason, workdir=wd)
+            n = len(d["reworks"][-1]["attempts"])
+            print(f"✓ rework [{a.task}] — worktree를 task 시작 시점으로 되돌리고 시도 {n}건을 보관했습니다(rework {len(d['reworks'])}회째)")
+            print(f"  원인: {evidence.REWORK_CAUSES[a.cause]} — doc/specs/{a.slug}/05-feedback.md 'Rework 기록'")
+            print("  다음: 원인을 먼저 해소(문서·계약·명세·선행 task)한 뒤 check부터 다시 시작합니다(red 기록 필요)")
+            run_log(root, "escalation", {"slug": a.slug, "task": a.task, "to": "lead", "reason": "rework",
+                                         "cause": a.cause})
         elif a.cmd == "outcome":
             evidence.evidence_path(root, a.slug, "1")  # slug 검증
             run_log(root, "outcome", {"slug": a.slug, "outcome": a.result, **({"note": a.note} if a.note else {})})

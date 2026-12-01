@@ -118,7 +118,7 @@ def check_tokens(toks: list[str], repos: list[pathlib.Path]) -> tuple[str, str] 
                 return "history-rewrite", "force push·원격 브랜치 삭제는 사람만 합니다"
             return "remote-create", "git push 직접 실행은 막혀 있습니다 — worktree 브랜치는 `bin/wt push <unit> <slug>` 로 올립니다"
         if sub == "reset" and _has_flag(rest, "--hard", "--merge", "--keep"):
-            return "history-rewrite", "reset --hard는 사람 승인 gate입니다 — rework는 `bin/wt rework <unit> <slug>` 를 씁니다"
+            return "history-rewrite", "reset --hard는 사람 승인 gate입니다 — rework는 `bin/evidence rework <slug> <task> --cause … --reason …` 를 씁니다"
         if sub == "clean" and _has_flag(rest, "--force", short="f"):
             return "history-rewrite", "git clean -f는 사람 승인 gate입니다"
         if sub == "branch" and ("-D" in rest or "--delete" in rest and "--force" in rest):

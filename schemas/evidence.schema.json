@@ -125,6 +125,46 @@
         "type": "string"
       }
     },
+    "reworks": {
+      "type": "array",
+      "description": "rework 기록 — 버린 시도·판정을 보관하고 attempts·judgments를 비운다",
+      "items": {
+        "type": "object",
+        "required": [
+          "at",
+          "cause",
+          "reason"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "cause": {
+            "enum": [
+              "context",
+              "capability",
+              "structure",
+              "spec"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "from_head": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "attempts": {
+            "type": "array"
+          },
+          "judgments": {
+            "type": "array"
+          }
+        }
+      }
+    },
     "budget": {
       "type": [
         "integer",

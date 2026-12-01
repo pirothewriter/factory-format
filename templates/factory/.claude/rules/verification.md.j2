@@ -100,6 +100,15 @@ bin/judge --question prompts/judge/task-done.md --state <state.json>            
 - `HUMAN_REQUIRED` 면 리뷰 결과와 증거를 사용자에게 보여주고 결정을 받습니다
 - 실패 카운트가 {{ judge.escalation.l3_after_failures }}에 닿으면 `senior-reviewer`{% if harness.codex %}, risk_paths를 건드렸으면 `bin/xreview <unit> <slug>` 도 — **둘 중 하나라도 fail이면 fail**{% endif %}. {{ judge.escalation.human_after_failures }}에 닿으면 멈추고 사용자에게 보고합니다
 
+**지적 심각도와 rework**
+
+- 리뷰 지적은 `P0|P1|P2` 입니다(`doc/rubrics/review.md`). **P0만 막습니다** — P1은 고치거나 사유를 적고 보류(PR 본문 "남은 지적"), P2는 기록만 합니다
+- 같은 task의 L2·L3 리뷰가 `verification.max_review_rounds`({{ verification.max_review_rounds | default(3) }})번 통과하지 못하면 `bin/evidence check` 가 `REWORK_REQUIRED` 를 냅니다. 리뷰어가 `rework` 로 판정해도 같습니다. 이때는 더 고치지 않고:
+  1. **무엇이 없어서 실패했는지** 정합니다 — `context`(문서·계약·예시) · `capability`(모델·도구) · `structure`(코드 구조) · `spec`(명세)
+  2. `bin/evidence rework <slug> <X.Y> --cause <원인> --reason "<한 문장>"` — worktree를 task 시작 시점으로 되돌리고 시도·판정을 보관합니다(05-feedback.md에 기록). task 시작 뒤 커밋이 있으면 거부되니 사용자에게 묻습니다
+  3. 원인을 먼저 해소합니다(문서 보강·선행 리팩터링 task·`plan-refine`·역할 모델 변경). 그다음 check부터 다시 시작합니다
+- `🛑 BUDGET_STOP`·`🛑 NO_PROGRESS` 가 나온 task도 같은 판단을 합니다 — 재시도보다 rework가 쌉니다
+
 실패 카운트는 `03-tasks.md` 의 task에 `**Verify Failures:** n` 으로 기록합니다. flaky는 카운트를 올리지 않고 task를 `⛔ blocked (flaky)` 로 둡니다.
 
 ## 기록

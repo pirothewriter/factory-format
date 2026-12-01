@@ -220,6 +220,10 @@ grep -q "🛑 NO_PROGRESS \[1.9\]" "$T/last.log" && ok "같은 diff·같은 실�
 printf 'div() { echo 1; }\n' > "$WT/src/div.sh"
 expect 1 "다른 구현 — 3번째 시도(예산 2 초과)" run verify ts-polyrepo-api cart --tier fast --task 1.9
 grep -q "🛑 BUDGET_STOP \[1.9\]" "$T/last.log" && ! grep -q "NO_PROGRESS" "$T/last.log" && ok "예산 초과 → BUDGET_STOP(진전은 있음)" || fail "BUDGET_STOP 표시 오류"
+expect 0 "rework — 처음부터(원인 기록)" run evidence rework cart 1.9 --cause spec --reason "나눗셈 반올림 규칙이 명세에 없음"
+[ ! -e "$WT/src/div.sh" ] && [ ! -e "$WT/tests/div.test.sh" ] && ok "worktree가 task 시작 시점으로" || fail "rework 후 파일이 남음"
+grep -q "나눗셈 반올림 규칙" "$F/doc/specs/cart/05-feedback.md" && ok "05-feedback.md Rework 기록" || fail "Rework 기록 없음"
+expect 1 "rework 뒤 red 없이 판정 — check-first부터 다시" run evidence check cart 1.9
 expect 0 "런 결과 기록(blocked)" run evidence outcome cart blocked --note "loop-sim"
 expect 0 "health" run evidence health --slug cart
 grep -q "blocked 1" "$T/last.log" && grep -q "예산 초과 1 · 진전 없음 1" "$T/last.log" && ok "health에 런 결과·정지 집계" || fail "health 런 지표 없음"
