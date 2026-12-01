@@ -302,6 +302,17 @@ def decide(data: dict, vcfg: dict, ctx: dict | None = None) -> dict:
     r["strength"] = st
     r["reasons"] += [x for x in st["reasons"] if x not in r["reasons"]]
     kind = (data.get("check") or {}).get("kind")
+    ti = (_last(data.get("attempts") or [], tier="fast", expect="green") or {}).get("test_integrity") or {}
+    if ti.get("result") == "weakened" and vcfg.get("test_integrity", True):
+        from .test_integrity import describe
+
+        found = [describe(f) for f in ti["findings"]]
+        if r["code"] == 0 and kind != "refactor":
+            return {**r, "code": 3, "verdict": "escalate",
+                    "reasons": r["reasons"] + found,
+                    "next": [L1_DEFAULT, "L2_REQUIRED: test-integrity", "LIT: test-integrity"],
+                    "line": f"escalate — 기존 테스트 약화 감지 {len(found)}건: dark 통과 불가, L2 리뷰가 사유를 확인합니다"}
+        r["reasons"] += [f"테스트 약화(경고): {x}" for x in found]
     if r["code"] != 0 or kind == "refactor":
         return r
     gap = _rank(st["required"]) - _rank(st["achieved"])

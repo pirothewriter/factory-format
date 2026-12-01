@@ -202,6 +202,10 @@
         "red_check": {
           "type": "boolean"
         },
+        "test_integrity": {
+          "type": "boolean",
+          "description": "기존 테스트 약화(삭제·assertion 감소·skip/only 추가) 감지 — 기본 true"
+        },
         "flaky": {
           "type": "object",
           "additionalProperties": false,

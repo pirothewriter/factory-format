@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 생성된 팩토리 안에서 검증 루프를 결정적으로 한 바퀴 돈다 (LLM·네트워크 없음).
 #   worktree → 증거 초기화 → check 작성·red → 구현 → fast+red-check → L0' 판정 → gate → 05-evidence
-# 부정 시나리오: 항상 통과하는 테스트(non-discriminating), flaky, red 기록 생략 — 각각 반드시 거부되어야 한다.
+# 부정 시나리오: 항상 통과하는 테스트(non-discriminating), flaky, red 기록 생략, 기존 테스트 삭제 — 각각 반드시 거부되어야 한다.
 set -euo pipefail
 SEED="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PY="$SEED/.venv/bin/python"
@@ -95,6 +95,10 @@ cat > "$F/doc/specs/cart/03-tasks.md" <<'MD'
 **Unit:** ts-polyrepo-api
 **Check:** unit: tests/limit.test.sh
 **Check Author:** qa-engineer
+
+### Task 1.8: 뺄셈 [MVP]
+**Unit:** ts-polyrepo-api
+**Check:** unit: tests/sub.test.sh
 MD
 run() { FACTORY_ROOT="$F" "$PY" "$F/bin/$1" "${@:2}"; }
 commit() { git -C "$WT" -c user.email=e2e@test -c user.name=e2e add -A; git -C "$WT" -c user.email=e2e@test -c user.name=e2e commit -q -m "$1"; }
@@ -172,6 +176,19 @@ printf 'limit() { echo 100; }\n' > "$WT/src/limit.sh"
 expect 0 "fast + red-check" run verify ts-polyrepo-api cart --tier fast --task 1.7 --red-check
 expect 1 "L0' — 작성자 분리 위반" run evidence check cart 1.7
 grep -q "작성자 분리 위반" "$T/last.log" && ok "사유 = 작성자 분리 위반" || fail "작성자 사유 없음"
+git -C "$WT" checkout -q -- . && git -C "$WT" clean -qfd
+
+printf '\n== 부정 4: 기존 테스트 삭제로 약화 (task 1.8)\n'
+expect 0 "evidence init 1.8" run evidence init cart 1.8
+printf '. src/sub.sh || exit 1\n[ "$(sub 3 1)" = 2 ] || { echo "AssertionError"; exit 1; }\n' > "$WT/tests/sub.test.sh"
+expect 0 "red" run verify ts-polyrepo-api cart --tier fast --task 1.8 --expect red
+printf 'sub() { echo $(($1 - $2)); }\n' > "$WT/src/sub.sh"
+rm "$WT/tests/sum.test.sh"
+expect 0 "fast + red-check 자체는 통과" run verify ts-polyrepo-api cart --tier fast --task 1.8 --red-check
+grep -q "테스트 약화 감지" "$T/last.log" && ok "verify 출력에 테스트 약화 경고" || fail "verify 약화 경고 없음"
+expect 3 "L0' — 테스트 약화로 escalate(dark 불가)" run evidence check cart 1.8
+grep -q "L2_REQUIRED: test-integrity" "$T/last.log" && grep -q "테스트 파일 삭제: tests/sum.test.sh" "$T/last.log" \
+  && ok "L2_REQUIRED: test-integrity + 삭제 사유" || fail "test-integrity 사유 없음"
 git -C "$WT" checkout -q -- . && git -C "$WT" clean -qfd
 
 printf '\n== gate와 증거 문서\n'

@@ -359,6 +359,56 @@
             }
           }
         },
+        "test_integrity": {
+          "type": "object",
+          "required": [
+            "result",
+            "findings"
+          ],
+          "properties": {
+            "result": {
+              "enum": [
+                "ok",
+                "weakened",
+                "unsupported"
+              ]
+            },
+            "findings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "file"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "test-file-deleted",
+                      "tests-removed",
+                      "asserts-reduced",
+                      "skip-added",
+                      "only-added",
+                      "snapshots-rewritten"
+                    ]
+                  },
+                  "file": {
+                    "type": "string"
+                  },
+                  "before": {
+                    "type": "integer"
+                  },
+                  "after": {
+                    "type": "integer"
+                  }
+                }
+              }
+            },
+            "note": {
+              "type": "string"
+            }
+          }
+        },
         "flaky": {
           "type": "array",
           "items": {

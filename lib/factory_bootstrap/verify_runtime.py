@@ -255,6 +255,11 @@ def verify_tier(root: pathlib.Path, cfg: dict, unit: dict, slug: str, tier: str,
                "quarantined": [f["test"] for r in results if r["status"] == "quarantined" for f in r.get("failures", [])]}
     if expect == "red":
         attempt["red"] = "ok" if any(r["status"] != "pass" for r in results) else "unexpected-pass"
+    if tier == "fast" and expect == "green" and vcfg.get("test_integrity", True) and changed is not None \
+            and ((workdir / ".git").exists() or _in_git(workdir)):
+        from . import test_integrity
+
+        attempt["test_integrity"] = test_integrity.run(workdir, base_sha, globs)
     budget = vcfg.get("fast_budget_sec")
     if tier == "fast" and expect == "green" and budget:
         attempt["budget_exceeded"] = attempt["duration_s"] > budget
@@ -322,8 +327,14 @@ def render_table(unit_id: str, attempt: dict) -> str:
     if rc:
         lines.append(f"  red-check: {rc['result']}" + (f" ({rc.get('failure_kind')})" if rc.get("failure_kind") else "")
                      + (f" — {rc['note']}" if rc.get("note") else ""))
+    ti = attempt.get("test_integrity")
+    if ti and ti.get("result") == "weakened":
+        from .test_integrity import describe
+
+        lines.append("  ⚠ 테스트 약화 감지 — dark로 통과하지 못하고 L2 리뷰로 갑니다")
+        lines += [f"      - {describe(f)}" for f in ti["findings"][:10]]
     if attempt.get("flaky"):
-        lines.append(f"  flaky: {', '.join(attempt['flaky'])} — 통과로 치지 않습니다(doc/quarantine.md 등록 대상)")
+        lines.append(f"  flaky:{', '.join(attempt['flaky'])} — 통과로 치지 않습니다(doc/quarantine.md 등록 대상)")
     if attempt.get("budget_exceeded"):
         lines.append("  ⚠ fast tier 예산 초과")
     return "\n".join(lines)
