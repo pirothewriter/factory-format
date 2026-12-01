@@ -244,6 +244,48 @@ def loop_guard(data: dict, vcfg: dict) -> list[dict]:
     return out
 
 
+# ------------------------------------------------------------------ zone 지도 (하네스 보강 2.5)
+
+def zone_of(unit: dict, path: str) -> str:
+    """red(risk_paths) > yellow > green > zones.default(기본 green)."""
+    from .verify_runtime import match_any
+
+    z = unit.get("zones") or {}
+    if unit.get("risk_paths") and match_any(path, unit["risk_paths"]):
+        return "red"
+    if z.get("yellow") and match_any(path, z["yellow"]):
+        return "yellow"
+    if z.get("green") and match_any(path, z["green"]):
+        return "green"
+    return z.get("default") or "green"
+
+
+def touched_zones(unit: dict, files: list[str]) -> dict[str, list[str]]:
+    """{zone: [파일]} — 테스트 파일은 zone 판정에서 뺀다(테스트를 고치는 것은 동작 변경이 아님)."""
+    from .verify_runtime import match_any
+
+    globs = (unit.get("tests") or {}).get("globs") or []
+    out: dict[str, list[str]] = {}
+    for f in files:
+        if globs and match_any(f, globs):
+            continue
+        out.setdefault(zone_of(unit, f), []).append(f)
+    return out
+
+
+def characterized(data: dict, unit: dict) -> bool:
+    """현재 동작을 고정한 기록 — 테스트 파일만 바뀐 상태에서 fast green이 통과한 시도가 있는가."""
+    from .verify_runtime import match_any
+
+    globs = (unit.get("tests") or {}).get("globs") or []
+    for a in data.get("attempts") or []:
+        files = a.get("changed_files") or []
+        if a.get("tier") == "fast" and a.get("expect", "green") == "green" and files and globs \
+                and all(match_any(f, globs) for f in files) and all(c["status"] == "pass" for c in a.get("commands") or []):
+            return True
+    return False
+
+
 # ------------------------------------------------------------------ 리뷰 라운드·rework (하네스 보강 2.3)
 
 DEFAULT_MAX_REVIEW_ROUNDS = 3
@@ -424,6 +466,13 @@ def decide(data: dict, vcfg: dict, ctx: dict | None = None) -> dict:
         r["reasons"] += [f"테스트 약화(경고): {x}" for x in found]
     if r["code"] != 0 or kind == "refactor":
         return r
+    unit = (ctx or {}).get("unit") or {}
+    zones = touched_zones(unit, _changed(data))
+    if "yellow" in zones and not characterized(data, unit):  # 하네스 보강 2.5
+        return {**r, "code": 3, "verdict": "escalate",
+                "next": [L1_DEFAULT, "CHARACTERIZE: zone-yellow", "LIT: zone-yellow"],
+                "reasons": r["reasons"] + [f"yellow zone 접촉: {', '.join(zones['yellow'][:5])}"],
+                "line": "escalate — yellow zone을 바꿨는데 현재 동작을 고정한 기록(characterization: 테스트만 바꾼 green)이 없습니다"}
     gap = _rank(st["required"]) - _rank(st["achieved"])
     if gap <= 0:
         return r

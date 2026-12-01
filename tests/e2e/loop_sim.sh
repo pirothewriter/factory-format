@@ -51,6 +51,7 @@ u["verify"] = {
 }
 u["tests"] = {"globs": ["tests/**"]}
 u["risk_paths"] = ["src/payments/**"]
+u["zones"] = {"yellow": ["src/legacy/**"]}
 w = next(u for u in cfg["units"] if u["id"] == "ts-polyrepo-web")
 w["verify"] = {"fast": {"typecheck": "true"}, "gate": {"build": "true"}}   # 테스트 러너 없는 unit(S0)
 w["check_first"] = "advisory"
@@ -104,6 +105,10 @@ cat > "$F/doc/specs/cart/03-tasks.md" <<'MD'
 **Unit:** ts-polyrepo-api
 **Check:** unit: tests/div.test.sh
 **Budget:** attempts 2
+
+### Task 1.10: 레거시 할인 [MVP]
+**Unit:** ts-polyrepo-api
+**Check:** unit: tests/disc.test.sh
 MD
 run() { FACTORY_ROOT="$F" "$PY" "$F/bin/$1" "${@:2}"; }
 commit() { git -C "$WT" -c user.email=e2e@test -c user.name=e2e add -A; git -C "$WT" -c user.email=e2e@test -c user.name=e2e commit -q -m "$1"; }
@@ -227,6 +232,29 @@ expect 1 "rework 뒤 red 없이 판정 — check-first부터 다시" run evidenc
 expect 0 "런 결과 기록(blocked)" run evidence outcome cart blocked --note "loop-sim"
 expect 0 "health" run evidence health --slug cart
 grep -q "blocked 1" "$T/last.log" && grep -q "예산 초과 1 · 진전 없음 1" "$T/last.log" && ok "health에 런 결과·정지 집계" || fail "health 런 지표 없음"
+git -C "$WT" checkout -q -- . && git -C "$WT" clean -qfd
+
+printf '\n== yellow zone — characterization 선행 (task 1.10)\n'
+mkdir -p "$WT/src/legacy"
+printf 'disc() { echo $(($1 - 1)); }\n' > "$WT/src/legacy/disc.sh"
+commit "legacy 코드(기존)"
+expect 0 "evidence init 1.10" run evidence init cart 1.10
+printf '. src/legacy/disc.sh || exit 1\n[ "$(disc 10)" = 8 ] || { echo "AssertionError: expected 8"; exit 1; }\n' > "$WT/tests/disc.test.sh"
+expect 0 "red(새 동작 check: 10 → 8)" run verify ts-polyrepo-api cart --tier fast --task 1.10 --expect red
+printf 'disc() { echo $(($1 - 2)); }\n' > "$WT/src/legacy/disc.sh"
+expect 0 "구현 + red-check" run verify ts-polyrepo-api cart --tier fast --task 1.10 --red-check
+expect 3 "L0' — yellow zone인데 characterization 없음" run evidence check cart 1.10
+grep -q "CHARACTERIZE: zone-yellow" "$T/last.log" && ok "CHARACTERIZE 지시" || fail "CHARACTERIZE 없음"
+git -C "$WT" checkout -q -- . && git -C "$WT" clean -qfd
+expect 0 "rework로 기록 정리" run evidence rework cart 1.10 --cause structure --reason "레거시 동작을 먼저 고정하지 않음"
+printf '. src/legacy/disc.sh || exit 1\n[ "$(disc 5)" = 4 ] || { echo "AssertionError"; exit 1; }\n' > "$WT/tests/disc_char.test.sh"
+expect 0 "characterization — 테스트만 바꾼 green" run verify ts-polyrepo-api cart --tier fast --task 1.10
+printf '. src/legacy/disc.sh || exit 1\n[ "$(disc 10)" = 8 ] || { echo "AssertionError: expected 8"; exit 1; }\n' > "$WT/tests/disc.test.sh"
+printf '. src/legacy/disc.sh || exit 1\n[ "$(disc 5)" = 3 ] || { echo "AssertionError"; exit 1; }\n' > "$WT/tests/disc_char.test.sh"
+expect 0 "red(새 동작)" run verify ts-polyrepo-api cart --tier fast --task 1.10 --expect red
+printf 'disc() { echo $(($1 - 2)); }\n' > "$WT/src/legacy/disc.sh"
+expect 0 "구현 + red-check" run verify ts-polyrepo-api cart --tier fast --task 1.10 --red-check
+expect 0 "L0' 통과 후보(characterization 있음)" run evidence check cart 1.10
 git -C "$WT" checkout -q -- . && git -C "$WT" clean -qfd
 
 printf '\n== gate와 증거 문서\n'

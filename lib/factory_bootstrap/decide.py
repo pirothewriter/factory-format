@@ -306,7 +306,8 @@ def report_body(intake: dict, units: list[dict], analyses: dict[str, dict]) -> s
         if v:
             lines += ["", "**verify**", ""] + [f"- {k}: `{x}`" for k, x in v.items()]
         sections = [
-            ("위험 경로", [f"`{r['glob']}` — {r['reason']}" for r in a.get("risk_paths", [])]),
+            ("위험 경로 (red zone)", [f"`{r['glob']}` — {r['reason']}" for r in a.get("risk_paths", [])]),
+            ("주의 경로 (yellow zone — 바꾸기 전 현재 동작 고정)", [f"`{r['glob']}` — {r['reason']}" for r in a.get("yellow_paths", [])]),
             ("계약 지점", [f"{c['with_unit']} · {c['kind']} · `{c['location']}` — {c['note']}" for c in a.get("contracts", [])]),
             ("경계 규칙", list(a.get("structure", {}).get("boundaries", []))),
             ("함정 후보", list(a.get("gotcha_candidates", []))),

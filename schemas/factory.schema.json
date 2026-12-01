@@ -680,8 +680,35 @@
         },
         "risk_paths": {
           "type": "array",
+          "description": "red zone — 잘못 바꾸면 비용이 큰 경로(요구 강도 S3, lit 승격, check 작성자 분리)",
           "items": {
             "type": "string"
+          }
+        },
+        "zones": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "zone 지도(하네스 보강 2.5). red는 risk_paths. yellow는 characterization 테스트 선행, green은 dark 가능",
+          "properties": {
+            "yellow": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "green": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "default": {
+              "enum": [
+                "green",
+                "yellow"
+              ],
+              "description": "어느 zone에도 맞지 않는 경로의 zone(기본 green)"
+            }
           }
         },
         "tests": {
