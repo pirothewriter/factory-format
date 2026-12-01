@@ -255,8 +255,10 @@ def verify_tier(root: pathlib.Path, cfg: dict, unit: dict, slug: str, tier: str,
                "quarantined": [f["test"] for r in results if r["status"] == "quarantined" for f in r.get("failures", [])]}
     if expect == "red":
         attempt["red"] = "ok" if any(r["status"] != "pass" for r in results) else "unexpected-pass"
-    if tier == "fast" and expect == "green" and vcfg.get("test_integrity", True) and changed is not None \
-            and ((workdir / ".git").exists() or _in_git(workdir)):
+    in_git = (workdir / ".git").exists() or _in_git(workdir)
+    if in_git:
+        attempt["diff_sha"] = diff_sha(workdir, base_sha, changed)
+    if tier == "fast" and expect == "green" and vcfg.get("test_integrity", True) and in_git:
         from . import test_integrity
 
         attempt["test_integrity"] = test_integrity.run(workdir, base_sha, globs)
@@ -264,6 +266,22 @@ def verify_tier(root: pathlib.Path, cfg: dict, unit: dict, slug: str, tier: str,
     if tier == "fast" and expect == "green" and budget:
         attempt["budget_exceeded"] = attempt["duration_s"] > budget
     return attempt
+
+
+def diff_sha(workdir: pathlib.Path, base_sha: str | None, changed: list[str]) -> str:
+    """작업 내용 지문 — base 대비 diff + 변경 파일 내용. 같은 지문에서 같은 실패면 진전 없음(NO_PROGRESS)."""
+    import hashlib
+
+    h = hashlib.sha256()
+    if base_sha:
+        h.update(subprocess.run(["git", "diff", "--no-color", base_sha], cwd=workdir, capture_output=True).stdout)
+    for f in sorted(changed):
+        h.update(f.encode("utf-8"))
+        try:
+            h.update((workdir / f).read_bytes())
+        except OSError:
+            pass
+    return h.hexdigest()[:16]
 
 
 def _in_git(p: pathlib.Path) -> bool:

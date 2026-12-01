@@ -18,6 +18,8 @@
   bin/evidence health [--slug S] [--since DAYS] [--json]   루프 건강도(fast 시간·flaky·red-check 실패율·재dispatch·판정 단계)
   bin/evidence differential approve <slug> --input ID --reason R [--old O --new N]   의도한 차이 승인(사유 필수)
   bin/evidence differential record <slug> --unit U --report FILE   하네스 결과를 승인 목록과 대조해 gate 증거에 기록
+  bin/evidence outcome <slug> success|flawed|blocked|manual [--note N]   런 결과 분류 기록(health 지표의 기준)
+                                                   success 출하 가능 · flawed 통과했지만 결함 발견 · blocked 막혀 중단 · manual 사람이 직접 마무리
 
 종료 코드: 0 성공·통과 후보 · 1 실패 · 3 escalate(다음 단계는 출력의 next)·skip 위치 특정 불가 · 5 flaky
            · 2 사용 오류(잘못된 slug/task, 스키마 위반, 파일 없음)
@@ -237,6 +239,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("slug")
     p.add_argument("task")
     p.add_argument("json")
+    p = sub.add_parser("outcome")
+    p.add_argument("slug")
+    p.add_argument("result", choices=["success", "flawed", "blocked", "manual"])
+    p.add_argument("--note", default="")
     a = ap.parse_args(argv)
     if getattr(a, "slug", None):
         import unicodedata
@@ -311,6 +317,10 @@ def main(argv: list[str] | None = None) -> int:
                 for m in r["unapproved_items"][:30]:
                     print(f"  ✗ {m.get('input')}: old={str(m.get('old'))[:80]} new={str(m.get('new'))[:80]}")
                 return 1 if r["unapproved"] else 0
+        elif a.cmd == "outcome":
+            evidence.evidence_path(root, a.slug, "1")  # slug 검증
+            run_log(root, "outcome", {"slug": a.slug, "outcome": a.result, **({"note": a.note} if a.note else {})})
+            print(f"✓ 런 결과 기록: {a.slug} → {a.result}" + (f" ({a.note})" if a.note else ""))
         elif a.cmd == "add-judgment":
             try:
                 j = json.loads(a.json)

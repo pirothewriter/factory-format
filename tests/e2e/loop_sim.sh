@@ -99,6 +99,11 @@ cat > "$F/doc/specs/cart/03-tasks.md" <<'MD'
 ### Task 1.8: 뺄셈 [MVP]
 **Unit:** ts-polyrepo-api
 **Check:** unit: tests/sub.test.sh
+
+### Task 1.9: 나눗셈 [MVP]
+**Unit:** ts-polyrepo-api
+**Check:** unit: tests/div.test.sh
+**Budget:** attempts 2
 MD
 run() { FACTORY_ROOT="$F" "$PY" "$F/bin/$1" "${@:2}"; }
 commit() { git -C "$WT" -c user.email=e2e@test -c user.name=e2e add -A; git -C "$WT" -c user.email=e2e@test -c user.name=e2e commit -q -m "$1"; }
@@ -203,6 +208,22 @@ expect 0 "worktree 안 Edit 허용" hook "{\"tool_name\":\"Edit\",\"tool_input\"
 expect 0 "bin/wt push 허용" hook '{"tool_name":"Bash","tool_input":{"command":"bin/wt push ts-polyrepo-api cart"}}'
 expect 0 "draft PR 생성 허용" hook '{"tool_name":"Bash","tool_input":{"command":"gh pr create --draft --title t --body b"}}'
 grep -q '"gate_block"' "$F"/logs/runs/*.jsonl && ok "막힌 시도가 런 로그(gate_block)에 기록" || fail "gate_block 기록 없음"
+
+printf '\n== 진전 없음·예산 정지 (task 1.9)\n'
+expect 0 "evidence init 1.9 (Budget 2)" run evidence init cart 1.9
+printf '. src/div.sh || exit 1\n[ "$(div 6 3)" = 2 ] || { echo "AssertionError"; exit 1; }\n' > "$WT/tests/div.test.sh"
+expect 0 "red" run verify ts-polyrepo-api cart --tier fast --task 1.9 --expect red
+printf 'div() { echo 0; }\n' > "$WT/src/div.sh"
+expect 1 "틀린 구현 — 실패" run verify ts-polyrepo-api cart --tier fast --task 1.9
+expect 1 "코드 그대로 재실행 — 실패" run verify ts-polyrepo-api cart --tier fast --task 1.9
+grep -q "🛑 NO_PROGRESS \[1.9\]" "$T/last.log" && ok "같은 diff·같은 실패 → NO_PROGRESS" || fail "NO_PROGRESS 없음"
+printf 'div() { echo 1; }\n' > "$WT/src/div.sh"
+expect 1 "다른 구현 — 3번째 시도(예산 2 초과)" run verify ts-polyrepo-api cart --tier fast --task 1.9
+grep -q "🛑 BUDGET_STOP \[1.9\]" "$T/last.log" && ! grep -q "NO_PROGRESS" "$T/last.log" && ok "예산 초과 → BUDGET_STOP(진전은 있음)" || fail "BUDGET_STOP 표시 오류"
+expect 0 "런 결과 기록(blocked)" run evidence outcome cart blocked --note "loop-sim"
+expect 0 "health" run evidence health --slug cart
+grep -q "blocked 1" "$T/last.log" && grep -q "예산 초과 1 · 진전 없음 1" "$T/last.log" && ok "health에 런 결과·정지 집계" || fail "health 런 지표 없음"
+git -C "$WT" checkout -q -- . && git -C "$WT" clean -qfd
 
 printf '\n== gate와 증거 문서\n'
 expect 0 "gate tier (unit 전체)" run verify ts-polyrepo-api cart --tier gate

@@ -221,6 +221,14 @@
         "red_check": {
           "type": "boolean"
         },
+        "attempt_budget": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "task당 fast green 시도 상한(기본 8, null이면 없음). task **Budget:** 가 우선"
+        },
         "test_integrity": {
           "type": "boolean",
           "description": "기존 테스트 약화(삭제·assertion 감소·skip/only 추가) 감지 — 기본 true"

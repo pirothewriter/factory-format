@@ -4,7 +4,7 @@
   bin/run-log <event> '<json object>'
   echo '{"k": 1}' | bin/run-log note -
 
-- event: loop_start, loop_end, dispatch, verify, judge, escalation, pr, note, subagent_stop, lesson, gate_block
+- event: loop_start, loop_end, dispatch, verify, judge, escalation, pr, note, subagent_stop, lesson, gate_block, outcome
 - runs_dir: factory.yaml logging.runs_dir (기본 logs/runs). PyYAML이 없어도 동작한다.
 - 종료 코드: 0 기록 · 2 사용 오류(알 수 없는 event, 유효하지 않은 JSON)
 """
@@ -17,7 +17,7 @@ import pathlib
 import re
 import sys
 
-EVENTS = ("loop_start", "loop_end", "dispatch", "verify", "judge", "escalation", "pr", "note", "subagent_stop", "lesson", "gate_block")
+EVENTS = ("loop_start", "loop_end", "dispatch", "verify", "judge", "escalation", "pr", "note", "subagent_stop", "lesson", "gate_block", "outcome")
 DEFAULT_RUNS_DIR = "logs/runs"
 
 

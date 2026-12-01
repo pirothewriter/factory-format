@@ -92,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
             attempt["red_check"] = red_check.run(root, cfg, unit, a.slug, attempt, kind=kind,
                                                  workdir=workdir or vr.resolve_workdir(root, unit, a.slug)[0])
         attempt["by"] = a.by
-        evidence.append_attempt(root, a.slug, key, attempt, unit=a.unit)
+        saved = evidence.append_attempt(root, a.slug, key, attempt, unit=a.unit)
     except BootstrapError as e:
         print(f"✗ {e}", file=sys.stderr)
         return 4 if "worktree" in str(e) or "git " in str(e) else 2
@@ -106,6 +106,11 @@ def main(argv: list[str] | None = None) -> int:
                   f"— 사용자에게 알리고 fast.test 개선 task를 제안하세요(작업은 계속)")
             run_log(root, "escalation", {"slug": a.slug, "task": a.task, "unit": a.unit, "to": "human",
                                          "reason": "fast_budget", "consecutive": n})
+    if a.task and a.tier == "fast" and a.expect == "green":
+        for g in evidence.loop_guard(saved, evidence.unit_vcfg(cfg, a.unit)):  # 예산·진전 없음(하네스 보강 2.1)
+            print(f"🛑 {g['code']} [{a.task}] {g['line']}")
+            run_log(root, "escalation", {"slug": a.slug, "task": a.task, "unit": a.unit, "to": "lead",
+                                         "reason": g["code"].lower()})
     code = vr.exit_code(attempt)
     run_log(root, "verify", {"slug": a.slug, "task": a.task, "unit": a.unit, "tier": a.tier, "expect": a.expect,
                              "level": "L0", "exit": code, "duration_s": attempt["duration_s"],

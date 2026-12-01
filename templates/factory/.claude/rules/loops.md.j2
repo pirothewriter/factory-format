@@ -61,6 +61,8 @@ bin/console --mode doc --runs logs/runs/*.jsonl --slug <slug> --out doc/reports/
 - **dark로 통과한 변경 목록** — 사람이 읽어야 할 것
 - escalation 내역(L2/L3/사람)과 판정 근거
 - 모델·provider별 호출 수 (`logs/runs/*.jsonl` 집계)
+- **런 결과 분류** — loop가 끝나면 반드시 `bin/evidence outcome <slug> success|flawed|blocked|manual` 로 기록합니다(success 출하 가능 · flawed 통과했지만 결함 발견 · blocked 막혀 중단 · manual 사람이 직접 마무리). 나중에 결함이 드러나면 `flawed` 로 다시 기록합니다
+- **런 지표** — `bin/evidence health --slug <slug>`: 성공 변경당 dispatch·fast 시도, 사람 개입 횟수·간격, gate 차단, 예산 초과·진전 없음
 - PR 링크
 
 ## 트리거

@@ -125,6 +125,14 @@
         "type": "string"
       }
     },
+    "budget": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "description": "task **Budget:** — fast green 시도 상한(넘으면 BUDGET_STOP)"
+    },
     "strength": {
       "type": "object",
       "additionalProperties": false,

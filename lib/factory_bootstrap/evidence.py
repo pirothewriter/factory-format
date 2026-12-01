@@ -125,13 +125,20 @@ def _strength_field(value: str | None) -> str | None:
     return m.group(1) if m else None
 
 
+def _budget_field(value: str | None) -> int | None:
+    """'attempts 5' · '5' · 'fast 시도 5회' → 5 (task의 fast green 시도 상한)."""
+    m = re.search(r"(\d+)", value or "")
+    return int(m.group(1)) if m else None
+
+
 def parse_task(md: str, task: str) -> dict:
     title, body = _task_block(md, task)
     gates = [g.strip().strip("`") for g in re.split(r"[,·\s]+", _field(body, "Gates") or "") if g.strip().strip("`")]
     author = (_field(body, "Check Author") or "").strip().strip("`") or None
     return {"title": title, "unit": _field(body, "Unit"), "check": parse_check(_field(body, "Check")),
             "criteria": _criteria_table(body) or _criteria_checkboxes(body),
-            "required_strength": _strength_field(_field(body, "Strength")), "gates": gates, "check_author": author}
+            "required_strength": _strength_field(_field(body, "Strength")), "gates": gates, "check_author": author,
+            "budget": _budget_field(_field(body, "Budget"))}
 
 
 # ------------------------------------------------------------------ 저장
@@ -166,7 +173,7 @@ def init(root: pathlib.Path, slug: str, task: str, task_base: str | None = None)
         raise BootstrapError(f"태스크 파일이 없습니다: {tasks_md.relative_to(root)}")
     t = parse_task(tasks_md.read_text(encoding="utf-8"), task)
     data = load(path) or empty(slug, task)
-    data.update({k: t[k] for k in ("unit", "title", "check", "criteria", "required_strength", "gates", "check_author")})
+    data.update({k: t[k] for k in ("unit", "title", "check", "criteria", "required_strength", "gates", "check_author", "budget")})
     if task_base and not data.get("task_base"):  # 재실행해도 처음 기록한 task 시작 시점을 유지
         data["task_base"] = task_base
     save(path, data)
@@ -201,6 +208,40 @@ def append_attempt(root: pathlib.Path, slug: str, key: str, attempt: dict, unit:
     data["attempts"].append({**attempt, "at": attempt.get("at") or now_iso()})
     save(path, data)
     return data
+
+
+# ------------------------------------------------------------------ 예산·진전 없음 (하네스 보강 2.1)
+
+DEFAULT_ATTEMPT_BUDGET = 8
+
+
+def attempt_budget(data: dict, vcfg: dict) -> int | None:
+    """task의 fast green 시도 상한 — task `**Budget:**` > verification.attempt_budget(기본 8, null이면 없음)."""
+    if data.get("budget"):
+        return int(data["budget"])
+    v = vcfg.get("attempt_budget", DEFAULT_ATTEMPT_BUDGET)
+    return int(v) if v else None
+
+
+def _fail_sig(a: dict) -> tuple:
+    return tuple(sorted((c["name"], c["status"]) for c in a.get("commands") or [] if c["status"] != "pass"))
+
+
+def loop_guard(data: dict, vcfg: dict) -> list[dict]:
+    """방금 기록한 fast green 시도 기준으로 멈춰야 할 이유 — [{code: BUDGET_STOP|NO_PROGRESS, line}]."""
+    greens = [a for a in data.get("attempts") or [] if a.get("tier") == "fast" and a.get("expect", "green") == "green"]
+    out = []
+    budget = attempt_budget(data, vcfg)
+    if budget and len(greens) > budget:
+        out.append({"code": "BUDGET_STOP",
+                    "line": f"fast 시도 {len(greens)}회 — task 예산 {budget}회를 넘었습니다. 더 시도하지 말고 지금까지의 실패와 가설을 보고하세요"})
+    if len(greens) >= 2:
+        prev, last = greens[-2], greens[-1]
+        same_diff = bool(last.get("diff_sha")) and last.get("diff_sha") == prev.get("diff_sha")
+        if _fail_sig(last) and _fail_sig(last) == _fail_sig(prev) and same_diff:
+            out.append({"code": "NO_PROGRESS",
+                        "line": "코드 변경 없이 같은 실패가 반복됐습니다(같은 diff·같은 실패). 재실행으로는 바뀌지 않습니다 — 접근을 바꾸거나 보고하세요"})
+    return out
 
 
 # ------------------------------------------------------------------ 격리 목록 (doc/quarantine.md)
@@ -822,7 +863,7 @@ def differential_record(root: pathlib.Path, slug: str, unit: str, report: dict) 
 
 # ------------------------------------------------------------------ 루프 건강도 (사양 §11)
 
-HEALTH_THRESHOLDS = {"red_check_fail_rate": 0.2, "redispatch_avg": 1.5, "human_ratio": 0.1, "na_ratio": 0.3}
+HEALTH_THRESHOLDS = {"red_check_fail_rate": 0.2, "redispatch_avg": 1.5, "human_ratio": 0.1, "na_ratio": 0.3, "flawed_ratio": 0.3}
 
 
 def _pct(xs: list[float], q: float) -> float | None:
@@ -904,7 +945,65 @@ def health(root: pathlib.Path, vcfg: dict, slug: str | None = None, since_days: 
         w.append(f"사람까지 간 판정 {human / len(tasks):.0%}")
     if out["na_ratio"] is not None and out["na_ratio"] > T["na_ratio"]:
         w.append(f"Check n/a 비율 {out['na_ratio']:.0%} — 실행 가능한 check가 없는 task가 많습니다")
+    out["runs"] = run_metrics(root, tasks, slug, cutoff)
+    r = out["runs"]
+    done = sum(r["outcomes"].values())
+    if done and r["outcomes"].get("flawed", 0) / done > T["flawed_ratio"]:
+        w.append(f"flawed로 끝난 런 {r['outcomes']['flawed'] / done:.0%} — 통과했지만 결함이 나온 변경이 많습니다")
+        sug.append("flawed 런의 결함을 회귀 테스트·eval 사례로 고정하고(feedback-resolve 7b), 해당 질문의 판정자 eval을 다시 돌리기")
+    if r["budget_stops"] or r["no_progress"]:
+        w.append(f"예산 초과 {r['budget_stops']}회 · 진전 없음 {r['no_progress']}회 — 같은 접근을 반복한 task가 있습니다")
     return out
+
+
+OUTCOMES = ("success", "flawed", "blocked", "manual")
+
+
+def _run_events(root: pathlib.Path, cutoff: str | None) -> list[dict]:
+    out = []
+    for f in sorted((root / "logs" / "runs").glob("*.jsonl")):
+        for ln in f.read_text(encoding="utf-8").splitlines():
+            try:
+                e = json.loads(ln)
+            except json.JSONDecodeError:
+                continue
+            if cutoff and str(e.get("ts", "")) < cutoff[:10]:
+                continue
+            out.append(e)
+    return out
+
+
+def run_metrics(root: pathlib.Path, tasks: list[dict], slug: str | None = None, cutoff: str | None = None) -> dict:
+    """런 단위 지표(하네스 보강 2.1) — 결과 분류·성공 변경당 dispatch/시도·사람 개입 간격·gate 차단."""
+    ev = [e for e in _run_events(root, cutoff) if not slug or e.get("slug") in (slug, None)]
+    last_outcome: dict[str, str] = {}
+    for e in ev:
+        if e.get("event") == "outcome" and e.get("slug") and e.get("outcome") in OUTCOMES:
+            last_outcome[e["slug"]] = e["outcome"]
+    outcomes = {k: 0 for k in OUTCOMES}
+    for o in last_outcome.values():
+        outcomes[o] += 1
+    ok_slugs = {s for s, o in last_outcome.items() if o == "success"}
+    dispatch = sum(1 for e in ev if e.get("event") == "dispatch" and e.get("slug") in ok_slugs)
+    attempts = sum(1 for t in tasks if t.get("slug") in ok_slugs for a in t.get("attempts") or []
+                   if a.get("tier") == "fast" and a.get("expect", "green") == "green")
+    human = sorted(str(e["ts"]) for e in ev if e.get("event") == "escalation" and e.get("to") == "human" and e.get("ts"))
+    stamps = sorted(str(e["ts"]) for e in ev if e.get("ts"))
+    mtbi = None
+    if human and len(stamps) >= 2:
+        try:
+            span = dt.datetime.fromisoformat(stamps[-1]) - dt.datetime.fromisoformat(stamps[0])
+            mtbi = round(span.total_seconds() / 3600 / len(human), 2)
+        except ValueError:
+            mtbi = None
+    n_ok = len(ok_slugs)
+    reasons = [e.get("reason") for e in ev if e.get("event") == "escalation"]
+    return {"outcomes": outcomes,
+            "dispatch_per_success": round(dispatch / n_ok, 2) if n_ok else None,
+            "attempts_per_success": round(attempts / n_ok, 2) if n_ok else None,
+            "human_interventions": len(human), "mtbi_hours": mtbi,
+            "gate_blocks": sum(1 for e in ev if e.get("event") == "gate_block"),
+            "budget_stops": reasons.count("budget_stop"), "no_progress": reasons.count("no_progress")}
 
 
 def health_md(h: dict) -> str:
@@ -917,6 +1016,12 @@ def health_md(h: dict) -> str:
     lines += ["", f"- task {h['tasks']}개 · red-check 실패율 {f(h['red_check_fail_rate'], '{:.0%}')} · "
               f"재dispatch 평균 {f(h['redispatch_avg'])} · Check n/a 비율 {f(h['na_ratio'], '{:.0%}')} · flaky open {h['flaky_open']}",
               "- 판정 단계(task별 최고 단계): " + (" · ".join(f"{k} {v}" for k, v in sorted(h["levels"].items(), key=lambda kv: LEVEL_RANK.get(kv[0], 9))) or "-")]
+    r = h.get("runs")
+    if r:
+        lines += ["- 런 결과: " + " · ".join(f"{k} {v}" for k, v in r["outcomes"].items())
+                  + f" · 성공 변경당 dispatch {f(r['dispatch_per_success'])} · 성공 변경당 fast 시도 {f(r['attempts_per_success'])}",
+                  f"- 사람 개입 {r['human_interventions']}회(평균 간격 {f(r['mtbi_hours'])}시간) · gate 차단 {r['gate_blocks']}회"
+                  f" · 예산 초과 {r['budget_stops']} · 진전 없음 {r['no_progress']}"]
     if h["warnings"]:
         lines += ["", "**경고**", ""] + [f"- ⚠ {x}" for x in h["warnings"]]
     if h["suggestions"]:
