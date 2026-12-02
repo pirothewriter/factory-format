@@ -16,7 +16,7 @@
   "properties": {
     "slug": {
       "type": "string",
-      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+      "pattern": "^[0-9A-Za-z가-힣][0-9A-Za-z가-힣._-]{0,79}$"
     },
     "task": {
       "type": "string"
