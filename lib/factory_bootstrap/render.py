@@ -20,7 +20,7 @@ import sys
 import jinja2
 
 from . import __version__
-from .common import SCHEMAS, CONSOLE, TEMPLATES, BootstrapError, read_json, read_yaml, work_dir
+from .common import SCHEMAS, CONSOLE, TEMPLATES, BootstrapError, read_json, read_yaml, venv_python, work_dir
 
 WHEN_RE = re.compile(r"^\{#\s*when:\s*(.+?)\s*#\}\s*\n")
 TOKENS = {"__role__": ("roster", "role", "role"), "__unit__": ("units", "unit", "id"),
@@ -141,6 +141,7 @@ def render_tree(cfg: dict, staging: pathlib.Path, factory_path: str, run_id: str
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(src, dst)
             if out_rel.startswith("bin/"):
+                normalize_bin_script(dst)
                 dst.chmod(dst.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
             written.append(out_rel)
     if (staging / "prompts" / "judge").is_dir():
@@ -255,6 +256,16 @@ def move(run_id: str) -> pathlib.Path:
     return target
 
 
+def normalize_bin_script(path: pathlib.Path, windows: bool = os.name == "nt") -> None:
+    """bin/* 은 LF로 쓴다(Windows checkout의 CRLF는 shebang 끝에 \\r을 붙인다).
+    Windows에서는 `python3`가 없거나 Microsoft Store 스텁이므로 shebang을 `python`으로 바꾼다."""
+    data = path.read_bytes().replace(b"\r\n", b"\n")
+    old = b"#!/usr/bin/env python3\n"
+    if windows and data.startswith(old):
+        data = b"#!/usr/bin/env python\n" + data[len(old):]
+    path.write_bytes(data)
+
+
 RUNTIME_PACKAGES = ["PyYAML>=6.0", "jsonschema>=4.20", "tomli>=2.0; python_version < '3.11'"]
 
 
@@ -266,18 +277,18 @@ def create_runtime_venv(target: pathlib.Path) -> bool:
     try:
         if shutil.which("uv"):
             subprocess.run(["uv", "venv", "-q", str(venv)], check=True, capture_output=True, timeout=120)
-            subprocess.run(["uv", "pip", "install", "-q", "--python", str(venv / "bin" / "python"), *RUNTIME_PACKAGES],
+            subprocess.run(["uv", "pip", "install", "-q", "--python", str(venv_python(venv)), *RUNTIME_PACKAGES],
                            check=True, capture_output=True, timeout=300)
         else:
             subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True, capture_output=True, timeout=120)
-            subprocess.run([str(venv / "bin" / "python"), "-m", "pip", "install", "-q", *RUNTIME_PACKAGES],
+            subprocess.run([str(venv_python(venv)), "-m", "pip", "install", "-q", *RUNTIME_PACKAGES],
                            check=True, capture_output=True, timeout=300)
         return True
     except (OSError, subprocess.SubprocessError) as e:
         err = getattr(e, "stderr", b"") or b""
         print(f"  ⚠ 팩토리 venv 준비 실패({e}): {err.decode(errors='ignore')[:200]}\n"
               f"    bin/* 은 시스템 python3로 실행됩니다. 나중에 생성: python3 -m venv {venv} && "
-              f"{venv}/bin/python -m pip install PyYAML jsonschema", file=sys.stderr)
+              f"{venv_python(venv)} -m pip install PyYAML jsonschema", file=sys.stderr)
         return False
 
 

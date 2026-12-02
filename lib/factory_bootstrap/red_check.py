@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import os
 import pathlib
 import re
 import secrets
@@ -68,7 +69,13 @@ def _link_deps(src: pathlib.Path, dst: pathlib.Path) -> None:
     for name in DEP_DIRS:
         s, d = src / name, dst / name
         if s.is_dir() and not d.exists():
-            d.symlink_to(s, target_is_directory=True)
+            try:
+                d.symlink_to(s, target_is_directory=True)
+            except OSError:
+                if os.name != "nt":
+                    raise
+                # Windows: symlink은 개발자 모드·관리자 권한이 필요하다. junction은 권한 없이 된다
+                subprocess.run(["cmd", "/c", "mklink", "/J", str(d), str(s)], check=True, capture_output=True)
 
 
 def _run_test(cmd: str, cwd: pathlib.Path, env: dict) -> dict:

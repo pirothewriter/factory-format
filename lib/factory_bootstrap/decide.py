@@ -322,6 +322,12 @@ def report_body(intake: dict, units: list[dict], analyses: dict[str, dict]) -> s
 def open_browser(path: pathlib.Path) -> None:
     if os.environ.get("FACTORY_NO_BROWSER") == "1":
         return
+    if os.name == "nt":
+        try:
+            os.startfile(str(path))  # type: ignore[attr-defined]  # Windows 전용
+        except OSError:
+            pass
+        return
     for cmd in (["open", str(path)], ["xdg-open", str(path)]):
         try:
             subprocess.run(cmd, capture_output=True, timeout=10, check=True)

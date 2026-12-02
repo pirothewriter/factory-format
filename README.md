@@ -64,7 +64,7 @@ cd <생성한-팩토리-경로> && claude
 
 | 구분 | 항목 |
 |---|---|
-| 필수 | bash, [Claude Code CLI](https://code.claude.com) (헤드리스 플래그 지원 버전 — `bootstrap.sh` 가 기능 감지로 확인), Python 3.10+, git, jq |
+| 필수 | bash (Windows는 Git Bash), [Claude Code CLI](https://code.claude.com) (헤드리스 플래그 지원 버전 — `bootstrap.sh` 가 기능 감지로 확인), Python 3.10+, git, jq |
 | 선택 | `TYPESAFE_API_KEY` (Jev 직결 판정, 권장) 또는 `OPENROUTER_API_KEY` (OpenRouter 경유), `gh` (draft PR 자동 생성), Codex CLI (교차 리뷰·Codex 하네스), Ollama (로컬 판정 provider) |
 
 Python 의존성(PyYAML·Jinja2·jsonschema)은 첫 실행 때 `.venv` 에 자동 설치됩니다(`uv` 가 있으면 `uv` 사용).

@@ -18,7 +18,6 @@ Claude Code의 isolation: worktree는 팩토리 저장소에만 적용되므로,
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
@@ -26,6 +25,11 @@ import pathlib
 import re
 import subprocess
 import sys
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 # spec 디렉토리 이름 = slug: <intake 연월일>-<한글 요약> (예: 20261016-채팅-스크롤-버그-수정). 예전 영문 slug도 허용
 SLUG_RE = re.compile(r"^[0-9A-Za-z가-힣][0-9A-Za-z가-힣._-]{0,79}$")
@@ -99,11 +103,18 @@ class Wt:
         """index read-modify-write 와 worktree 생성·제거를 프로세스 간 직렬화한다(병렬 dispatch 대비)."""
         self.index_path.parent.mkdir(parents=True, exist_ok=True)
         with open(self.index_path.with_suffix(".lock"), "w") as fh:
-            fcntl.flock(fh, fcntl.LOCK_EX)
+            if os.name == "nt":
+                msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)  # 잠길 때까지 재시도(1초 간격·10회 후 OSError)
+            else:
+                fcntl.flock(fh, fcntl.LOCK_EX)
             try:
                 yield
             finally:
-                fcntl.flock(fh, fcntl.LOCK_UN)
+                if os.name == "nt":
+                    fh.seek(0)
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    fcntl.flock(fh, fcntl.LOCK_UN)
 
     def save_index(self, idx: dict) -> None:
         self.index_path.parent.mkdir(parents=True, exist_ok=True)
@@ -345,8 +356,14 @@ def _reexec_into_factory_venv() -> None:
     """팩토리 venv(.factory/venv)가 있으면 그 인터프리터로 다시 실행한다(PyYAML·jsonschema 보장)."""
     root = pathlib.Path(os.environ.get("FACTORY_ROOT") or pathlib.Path(__file__).resolve().parent.parent)
     venv = root / ".factory" / "venv"
-    py = venv / "bin" / "python"
-    if py.exists() and pathlib.Path(sys.prefix).resolve() != venv.resolve():
+    py = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    use_venv = py.exists() and pathlib.Path(sys.prefix).resolve() != venv.resolve()
+    if os.name == "nt":
+        # Windows: execv는 프로세스를 바꾸지 않아 종료 코드를 잃는다 → 자식으로 실행. UTF-8 모드로(cp949 회피)
+        if use_venv or not sys.flags.utf8_mode:
+            exe = str(py) if use_venv else sys.executable
+            sys.exit(subprocess.run([exe, "-X", "utf8", str(pathlib.Path(__file__).resolve()), *sys.argv[1:]]).returncode)
+    elif use_venv:
         os.execv(str(py), [str(py), str(pathlib.Path(__file__).resolve()), *sys.argv[1:]])
 
 

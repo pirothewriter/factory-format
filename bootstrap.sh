@@ -11,6 +11,10 @@ set -euo pipefail
 SEED="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VENV="$SEED/.venv"
 PY="$VENV/bin/python"
+# Windows(Git Bash): venv 인터프리터는 Scripts/python.exe, 콘솔 기본 인코딩(cp949) 대신 UTF-8
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) PY="$VENV/Scripts/python.exe"; export PYTHONUTF8=1 ;;
+esac
 
 say()  { printf '%s\n' "$*"; }
 step() { printf '\n[%s/8] %s\n' "$1" "$2"; }
@@ -58,7 +62,11 @@ done
 ensure_venv() {
   if [ -x "$PY" ] && "$PY" -c 'import yaml, jinja2, jsonschema' 2>/dev/null; then return 0; fi
   local base
-  base="$(command -v python3 || true)"
+  # 실제로 실행되는 첫 인터프리터 (Windows의 python3는 Microsoft Store 스텁일 수 있다)
+  base=""
+  for cand in python3 python; do
+    if command -v "$cand" >/dev/null 2>&1 && "$cand" -c '' >/dev/null 2>&1; then base="$(command -v "$cand")"; break; fi
+  done
   [ -n "$base" ] || die "python3가 없습니다 (3.10 이상 필요)."
   "$base" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' \
     || die "Python 3.10 이상이 필요합니다 (현재: $("$base" --version 2>&1))."

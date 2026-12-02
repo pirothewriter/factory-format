@@ -33,6 +33,7 @@ import argparse
 import json
 import os
 import pathlib
+import subprocess
 import sys
 
 
@@ -367,8 +368,14 @@ def _reexec_into_factory_venv() -> None:
     """팩토리 venv(.factory/venv)가 있으면 그 인터프리터로 다시 실행한다(PyYAML·jsonschema 보장)."""
     root = factory_root()
     venv = root / ".factory" / "venv"
-    py = venv / "bin" / "python"
-    if py.exists() and pathlib.Path(sys.prefix).resolve() != venv.resolve():
+    py = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    use_venv = py.exists() and pathlib.Path(sys.prefix).resolve() != venv.resolve()
+    if os.name == "nt":
+        # Windows: execv는 프로세스를 바꾸지 않아 종료 코드를 잃는다 → 자식으로 실행. UTF-8 모드로(cp949 회피)
+        if use_venv or not sys.flags.utf8_mode:
+            exe = str(py) if use_venv else sys.executable
+            sys.exit(subprocess.run([exe, "-X", "utf8", str(pathlib.Path(__file__).resolve()), *sys.argv[1:]]).returncode)
+    elif use_venv:
         os.execv(str(py), [str(py), str(pathlib.Path(__file__).resolve()), *sys.argv[1:]])
 
 

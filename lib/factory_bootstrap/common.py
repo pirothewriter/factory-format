@@ -15,6 +15,11 @@ TEMPLATES = SEED_ROOT / "templates" / "factory"
 CONSOLE = SEED_ROOT / "console"
 
 
+def venv_python(venv: pathlib.Path) -> pathlib.Path:
+    """venv의 인터프리터 경로. Windows venv는 Scripts/python.exe, 그 밖은 bin/python."""
+    return venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
 class BootstrapError(Exception):
     """사용자에게 그대로 보여줄 오류. 종료 코드 1."""
 
