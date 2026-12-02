@@ -12,8 +12,8 @@
 [execute] V1 내부 루프: task별 bin/wt create → bin/evidence init → (Check Author면 qa-engineer가 check·red)
            → <unit>-engineer (check → red → 구현 → bin/verify --tier fast, 재시도로 통과 금지)
    ▼
-[verify] V2 증거 감사: L0 bin/verify --red-check → L0' bin/evidence check(실행 증거·강도) → L1(분류, 올리기만)
-           → L2 → L3 → 사람 (.claude/rules/verification.md) ─ 실패 → execute · flaky → 격리 + 사람
+[verify] V2 증거 감사: L0 bin/verify --red-check --reuse(같은 코드면 재사용) → L0' bin/evidence check(실행 증거·강도)
+           → L1(분류, 올리기만 — 리뷰가 정해졌으면 생략) → L2(red zone은 L3) → L3 → 사람 (.claude/rules/verification.md) ─ 실패 → execute · flaky → 격리 + 사람
    ▼ (모든 task 통과)
 [gate]   V3 통합 gate: unit별 bin/verify --tier gate(+E2E·differential) → bin/evidence render (05-evidence)
    ▼
@@ -46,6 +46,7 @@ dark loop라도 아래 중 하나면 **그 건만** lit로 다룹니다(사용�
 - diff가 {{ dark_policy.promote_to_lit_if.diff_lines_over }}줄 초과
 {% endif %}
 - intake 위험 판정이 `high`
+- yellow zone을 바꿨는데 characterization 기록이 없음(`CHARACTERIZE`)
 
 ## 런 요약 (comprehension debt 방지)
 
@@ -61,6 +62,8 @@ bin/console --mode doc --runs logs/runs/*.jsonl --slug <slug> --out doc/reports/
 - **dark로 통과한 변경 목록** — 사람이 읽어야 할 것
 - escalation 내역(L2/L3/사람)과 판정 근거
 - 모델·provider별 호출 수 (`logs/runs/*.jsonl` 집계)
+- **런 결과 분류** — loop가 끝나면 반드시 `bin/evidence outcome <slug> success|flawed|blocked|manual` 로 기록합니다(success 출하 가능 · flawed 통과했지만 결함 발견 · blocked 막혀 중단 · manual 사람이 직접 마무리). 나중에 결함이 드러나면 `flawed` 로 다시 기록합니다
+- **런 지표** — `bin/evidence health --slug <slug>`: 성공 변경당 dispatch·fast 시도, 사람 개입 횟수·간격, gate 차단, 예산 초과·진전 없음
 - PR 링크
 
 ## 트리거

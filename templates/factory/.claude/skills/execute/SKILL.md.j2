@@ -15,7 +15,7 @@ argument-hint: "[doc/specs/<slug>/03-tasks.md]"
 ## 필수 규칙
 
 - task를 시작할 때 **즉시** `03-tasks.md` 의 상태를 `🔄 in_progress` 로 바꾸고 `**Started:** YYYY-MM-DD HH:MM` 을 추가한다. 끝나면 `✅ completed` + `**Completed:**`. Summary 표 개수도 바로 갱신한다. 일괄 갱신하지 않는다
-- 상태는 Edit로 고친다(Write로 파일 전체를 다시 쓰지 않는다). 갱신할 때마다 `bin/console --mode doc --body <03-tasks.md> --out <03-tasks.html>` 로 HTML도 다시 만든다
+- 상태는 Edit로 고친다(Write로 파일 전체를 다시 쓰지 않는다). HTML은 **배치가 끝날 때** 한 번 `bin/console --mode doc --body <03-tasks.md> --out <03-tasks.html>` 로 다시 만든다(md는 실시간, HTML은 배치 단위)
 - 구현은 **원본 레포가 아니라 worktree**에서 한다
 - 멤버의 "완료"는 verify를 통과하기 전까지 완료가 아니다. `✅ completed` 는 verify 통과 후에만 표시한다
 - **check-first:** task마다 check(테스트)를 먼저 작성해 실패(red)를 기록한 뒤 구현한다. `**Check:**` 가 없는 task는 dispatch하지 않고 plan-decompose로 돌려보낸다(`verification.check_first: {{ verification.check_first }}`)
@@ -45,7 +45,7 @@ bin/wt path <unit> <slug>       # dispatch 프롬프트의 작업 경로
 - 대상 역할: task의 `**Unit:**` 을 담당하는 engineer ({% for r in roster if r.kind == "engineer" %}{{ r.role }}→{{ r.units | join("/") }}{% if not loop.last %}, {% endif %}{% endfor %})
 - **검증 설계 승인 확인(V0):** `doc/specs/<slug>/03-design.json` 에 승인 기록이 없거나 승인 후 내용이 바뀐 task는 **dispatch하지 않는다** — `bin/evidence design <slug>` 로 승인부터 받는다(`bin/evidence init` 이 미승인 task에 경고를 출력한다)
 - dispatch 전에 task마다 `bin/evidence init <slug> <X.Y>` 를 실행한다(Check·수용 기준·강도·작성자를 증거 파일에 고정)
-- 프롬프트는 `doc/dispatch-contract.md` 골격을 따른다. **완료 조건 절에 check-first 순서**(check 작성 → `bin/verify <unit> <slug> --tier fast --task <X.Y> --expect red --by <role>` → 구현 → `bin/verify … --tier fast --task <X.Y> --by <role>`)를 그대로 넣는다. `<role>` 은 dispatch 대상 역할이다. 에이전트 정의에 있는 정보는 반복하지 않는다
+- 프롬프트는 `doc/dispatch-contract.md` 골격을 따른다. **완료 조건 절에 check-first 순서**(check 작성 → `bin/verify <unit> <slug> --tier fast --task <X.Y> --expect red --by <role>` → 구현 → `bin/verify … --tier fast --task <X.Y> --by <role>` 반복, 보고 직전 마지막 실행은 `--red-check` 포함)를 그대로 넣는다. `<role>` 은 dispatch 대상 역할이다. 에이전트 정의에 있는 정보는 반복하지 않는다
 - **check 작성자 분리(V1):** task에 `**Check Author:** qa-engineer` 가 있으면 두 단계로 dispatch한다 — 같은 에이전트가 기능과 테스트를 함께 쓰면 오해를 공유하기 때문이다
   1. `qa-engineer` 에게 "check 작성 dispatch"(`doc/dispatch-contract.md`)로 수용 기준·`doc/feature-map.md` 흐름만 주고 check를 쓰게 한다. red는 `bin/verify <unit> <slug> --tier fast --task <X.Y> --expect red --by qa-engineer` 로 남긴다. **구현 지시·구현 방향 설명은 넣지 않는다**
   2. 그 check가 red인 것을 확인한 뒤 담당 engineer에게 구현을 맡긴다. engineer는 **받은 check를 고치지 않는다** — check가 틀렸다고 보이면 고치지 말고 보고하고, lead가 qa-engineer에게 되돌린다
@@ -93,6 +93,6 @@ unit별 gate tier:
 
 모든 task가 끝나거나 사람 판단이 필요해 멈추면:
 
-1. `04-implementation.md` 와 `.html` 을 갱신한다(Progress 표, Known Issues, Next Steps)
+1. `04-implementation.md` 와 `.html`, `03-tasks.html` 을 갱신한다(Progress 표, Known Issues, Next Steps)
 2. `bin/run-log loop_end '{"loop":"execute","slug":"<slug>","completed":<n>,"blocked":<m>}'`
 3. 다음 단계를 안내한다: 모든 task가 통과했으면 pr loop(`/pr <slug>` — skill이 없으면 worktree 브랜치 push와 draft PR 생성 절차를 `.claude/rules/git-workflow.md` 기준으로 안내), 막힌 task가 있으면 그 목록과 이유

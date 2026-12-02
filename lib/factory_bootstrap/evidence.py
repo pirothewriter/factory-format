@@ -125,13 +125,20 @@ def _strength_field(value: str | None) -> str | None:
     return m.group(1) if m else None
 
 
+def _budget_field(value: str | None) -> int | None:
+    """'attempts 5' · '5' · 'fast 시도 5회' → 5 (task의 fast green 시도 상한)."""
+    m = re.search(r"(\d+)", value or "")
+    return int(m.group(1)) if m else None
+
+
 def parse_task(md: str, task: str) -> dict:
     title, body = _task_block(md, task)
     gates = [g.strip().strip("`") for g in re.split(r"[,·\s]+", _field(body, "Gates") or "") if g.strip().strip("`")]
     author = (_field(body, "Check Author") or "").strip().strip("`") or None
     return {"title": title, "unit": _field(body, "Unit"), "check": parse_check(_field(body, "Check")),
             "criteria": _criteria_table(body) or _criteria_checkboxes(body),
-            "required_strength": _strength_field(_field(body, "Strength")), "gates": gates, "check_author": author}
+            "required_strength": _strength_field(_field(body, "Strength")), "gates": gates, "check_author": author,
+            "budget": _budget_field(_field(body, "Budget"))}
 
 
 # ------------------------------------------------------------------ 저장
@@ -166,7 +173,7 @@ def init(root: pathlib.Path, slug: str, task: str, task_base: str | None = None)
         raise BootstrapError(f"태스크 파일이 없습니다: {tasks_md.relative_to(root)}")
     t = parse_task(tasks_md.read_text(encoding="utf-8"), task)
     data = load(path) or empty(slug, task)
-    data.update({k: t[k] for k in ("unit", "title", "check", "criteria", "required_strength", "gates", "check_author")})
+    data.update({k: t[k] for k in ("unit", "title", "check", "criteria", "required_strength", "gates", "check_author", "budget")})
     if task_base and not data.get("task_base"):  # 재실행해도 처음 기록한 task 시작 시점을 유지
         data["task_base"] = task_base
     save(path, data)
@@ -200,6 +207,144 @@ def append_attempt(root: pathlib.Path, slug: str, key: str, attempt: dict, unit:
         data["unit"] = unit
     data["attempts"].append({**attempt, "at": attempt.get("at") or now_iso()})
     save(path, data)
+    return data
+
+
+# ------------------------------------------------------------------ 예산·진전 없음 (하네스 보강 2.1)
+
+DEFAULT_ATTEMPT_BUDGET = 8
+
+
+def attempt_budget(data: dict, vcfg: dict) -> int | None:
+    """task의 fast green 시도 상한 — task `**Budget:**` > verification.attempt_budget(기본 8, null이면 없음)."""
+    if data.get("budget"):
+        return int(data["budget"])
+    v = vcfg.get("attempt_budget", DEFAULT_ATTEMPT_BUDGET)
+    return int(v) if v else None
+
+
+def _fail_sig(a: dict) -> tuple:
+    return tuple(sorted((c["name"], c["status"]) for c in a.get("commands") or [] if c["status"] != "pass"))
+
+
+def loop_guard(data: dict, vcfg: dict) -> list[dict]:
+    """방금 기록한 fast green 시도 기준으로 멈춰야 할 이유 — [{code: BUDGET_STOP|NO_PROGRESS, line}]."""
+    greens = [a for a in data.get("attempts") or [] if a.get("tier") == "fast" and a.get("expect", "green") == "green"]
+    out = []
+    budget = attempt_budget(data, vcfg)
+    if budget and len(greens) > budget:
+        out.append({"code": "BUDGET_STOP",
+                    "line": f"fast 시도 {len(greens)}회 — task 예산 {budget}회를 넘었습니다. 더 시도하지 말고 지금까지의 실패와 가설을 보고하세요"})
+    if len(greens) >= 2:
+        prev, last = greens[-2], greens[-1]
+        same_diff = bool(last.get("diff_sha")) and last.get("diff_sha") == prev.get("diff_sha")
+        if _fail_sig(last) and _fail_sig(last) == _fail_sig(prev) and same_diff:
+            out.append({"code": "NO_PROGRESS",
+                        "line": "코드 변경 없이 같은 실패가 반복됐습니다(같은 diff·같은 실패). 재실행으로는 바뀌지 않습니다 — 접근을 바꾸거나 보고하세요"})
+    return out
+
+
+# ------------------------------------------------------------------ zone 지도 (하네스 보강 2.5)
+
+def zone_of(unit: dict, path: str) -> str:
+    """red(risk_paths) > yellow > green > zones.default(기본 green)."""
+    from .verify_runtime import match_any
+
+    z = unit.get("zones") or {}
+    if unit.get("risk_paths") and match_any(path, unit["risk_paths"]):
+        return "red"
+    if z.get("yellow") and match_any(path, z["yellow"]):
+        return "yellow"
+    if z.get("green") and match_any(path, z["green"]):
+        return "green"
+    return z.get("default") or "green"
+
+
+def touched_zones(unit: dict, files: list[str]) -> dict[str, list[str]]:
+    """{zone: [파일]} — 테스트 파일은 zone 판정에서 뺀다(테스트를 고치는 것은 동작 변경이 아님)."""
+    from .verify_runtime import match_any
+
+    globs = (unit.get("tests") or {}).get("globs") or []
+    out: dict[str, list[str]] = {}
+    for f in files:
+        if globs and match_any(f, globs):
+            continue
+        out.setdefault(zone_of(unit, f), []).append(f)
+    return out
+
+
+def characterized(data: dict, unit: dict) -> bool:
+    """현재 동작을 고정한 기록 — 테스트 파일만 바뀐 상태에서 fast green이 통과한 시도가 있는가."""
+    from .verify_runtime import match_any
+
+    globs = (unit.get("tests") or {}).get("globs") or []
+    for a in data.get("attempts") or []:
+        files = a.get("changed_files") or []
+        if a.get("tier") == "fast" and a.get("expect", "green") == "green" and files and globs \
+                and all(match_any(f, globs) for f in files) and all(c["status"] == "pass" for c in a.get("commands") or []):
+            return True
+    return False
+
+
+# ------------------------------------------------------------------ 리뷰 라운드·rework (하네스 보강 2.3)
+
+DEFAULT_MAX_REVIEW_ROUNDS = 3
+REVIEW_PASS = ("mergeable", "pass", "yes")
+REWORK_CAUSES = {"context": "맥락 부족(문서·계약·예시가 없었음)", "capability": "능력 부족(모델·도구로 안 됨)",
+                 "structure": "구조 문제(코드 구조가 변경을 어렵게 함)", "spec": "명세 문제(기준이 틀렸거나 모호함)"}
+
+
+def review_rounds(data: dict) -> int:
+    """이번 시도(마지막 rework 이후)에서 L2·L3 리뷰가 통과시키지 않은 횟수."""
+    return sum(1 for j in data.get("judgments") or []
+               if j.get("level") in ("L2", "L3") and str(j.get("answer", "")).lower() not in REVIEW_PASS)
+
+
+def rework(root: pathlib.Path, slug: str, task: str, *, cause: str, reason: str, workdir: pathlib.Path) -> dict:
+    """task를 처음부터 다시 — worktree를 task 시작 시점으로 되돌리고, 시도·판정을 보관한 뒤 비운다.
+
+    다른 task의 커밋이 task_base 뒤에 있으면 거부한다(그것까지 지우지 않게).
+    """
+    import subprocess
+
+    if cause not in REWORK_CAUSES:
+        raise BootstrapError(f"--cause는 {', '.join(REWORK_CAUSES)} 중 하나입니다")
+    if not reason.strip():
+        raise BootstrapError("--reason(무엇이 없어서 실패했나)이 필요합니다")
+    path = evidence_path(root, slug, task)
+    data = load(path)
+    if data is None:
+        raise BootstrapError(f"증거 파일이 없습니다: {slug}/{task}")
+    base = task_base(data)
+    if not base:
+        raise BootstrapError("task 시작 시점(task_base)을 몰라 되돌릴 수 없습니다 — bin/evidence init을 먼저 실행했어야 합니다")
+
+    def git(*args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(["git", *args], cwd=workdir, capture_output=True, text=True)
+
+    head = git("rev-parse", "HEAD").stdout.strip() or None
+    later = git("rev-list", f"{base}..HEAD").stdout.split()
+    if later:
+        raise BootstrapError(f"task 시작 뒤에 커밋 {len(later)}개가 있습니다 — 다른 task의 작업일 수 있어 자동으로 되돌리지 않습니다. "
+                             "사용자에게 확인하세요")
+    for args in (("reset", "--hard", base), ("clean", "-fd")):
+        r = git(*args)
+        if r.returncode != 0:
+            raise BootstrapError(f"git {' '.join(args)} 실패: {(r.stderr or r.stdout).strip()}")
+    data.setdefault("reworks", []).append({"at": now_iso(), "cause": cause, "reason": reason.strip(), "from_head": head,
+                                           "attempts": data.get("attempts") or [], "judgments": data.get("judgments") or []})
+    data["attempts"], data["judgments"] = [], []
+    data.pop("strength", None)
+    save(path, data)
+    fb = root / "doc" / "specs" / slug / "05-feedback.md"
+    fb.parent.mkdir(parents=True, exist_ok=True)
+    text = fb.read_text(encoding="utf-8") if fb.is_file() else f"# Feedback — {slug}\n"
+    if "## Rework 기록" not in text:
+        text = text.rstrip("\n") + "\n\n## Rework 기록\n\n| 일시 | task | 원인 | 무엇이 없어서 실패했나 | 다음 조치 |\n|---|---|---|---|---|\n"
+    nxt = {"context": "doc·계약·예시 보강 후 재시도", "capability": "역할 모델·도구 변경 또는 사람에게",
+           "structure": "선행 리팩터링 task 추가", "spec": "plan-refine으로 명세 수정"}[cause]
+    text = text.rstrip("\n") + f"\n| {now_iso()} | {task} | {REWORK_CAUSES[cause]} | {_cell(reason.strip())} | {nxt} |\n"
+    fb.write_text(text, encoding="utf-8")
     return data
 
 
@@ -296,18 +441,52 @@ def decide(data: dict, vcfg: dict, ctx: dict | None = None) -> dict:
     """증거 → {code, verdict, line, reasons, next, strength}. 판정표 1~9행 다음 10행(강도 라우팅).
 
     code: 0 통과 후보(L1로) · 1 실패 · 3 escalate · 5 flaky
+    red zone(risk_paths) 변경은 리뷰를 L2 대신 L3로 보낸다.
     """
+    r = _decide(data, vcfg, ctx)
+    if "red" in touched_zones((ctx or {}).get("unit") or {}, _changed(data)):
+        nxt = ["L3" + n[2:] if n.startswith(("L2:", "L2_REQUIRED:")) else n for n in r["next"]]
+        if nxt != r["next"]:
+            r = {**r, "next": nxt, "reasons": r["reasons"] + ["red zone(risk_paths) 접촉 → 리뷰는 L2 대신 L3"]}
+    return r
+
+
+def _decide(data: dict, vcfg: dict, ctx: dict | None = None) -> dict:
     st = strength(data, ctx)
     r = _decide_rows(data, vcfg)
     r["strength"] = st
+    rounds, max_rounds = review_rounds(data), int(vcfg.get("max_review_rounds") or DEFAULT_MAX_REVIEW_ROUNDS)
+    if rounds >= max_rounds:  # 하네스 보강 2.3 — 고치기를 반복하지 말고 접근을 바꾼다
+        return {**r, "code": 3, "verdict": "escalate", "next": ["REWORK_REQUIRED: review-rounds"],
+                "reasons": r["reasons"] + [f"L2·L3 리뷰 미통과 {rounds}회(상한 {max_rounds})"],
+                "line": f"escalate — 리뷰를 {rounds}번 통과하지 못했습니다: 더 고치지 말고 rework "
+                        f"(bin/evidence rework {data.get('slug')} {data.get('task')} --cause … --reason …)"}
     r["reasons"] += [x for x in st["reasons"] if x not in r["reasons"]]
     kind = (data.get("check") or {}).get("kind")
+    ti = (_last(data.get("attempts") or [], tier="fast", expect="green") or {}).get("test_integrity") or {}
+    if ti.get("result") == "weakened" and vcfg.get("test_integrity", True):
+        from .test_integrity import describe
+
+        found = [describe(f) for f in ti["findings"]]
+        if r["code"] == 0 and kind != "refactor":
+            return {**r, "code": 3, "verdict": "escalate",
+                    "reasons": r["reasons"] + found,
+                    "next": ["L2_REQUIRED: test-integrity", "LIT: test-integrity"],
+                    "line": f"escalate — 기존 테스트 약화 감지 {len(found)}건: dark 통과 불가, L2 리뷰가 사유를 확인합니다"}
+        r["reasons"] += [f"테스트 약화(경고): {x}" for x in found]
     if r["code"] != 0 or kind == "refactor":
         return r
+    unit = (ctx or {}).get("unit") or {}
+    zones = touched_zones(unit, _changed(data))
+    if "yellow" in zones and not characterized(data, unit):  # 하네스 보강 2.5
+        return {**r, "code": 3, "verdict": "escalate",
+                "next": [L1_DEFAULT, "CHARACTERIZE: zone-yellow", "LIT: zone-yellow"],
+                "reasons": r["reasons"] + [f"yellow zone 접촉: {', '.join(zones['yellow'][:5])}"],
+                "line": "escalate — yellow zone을 바꿨는데 현재 동작을 고정한 기록(characterization: 테스트만 바꾼 green)이 없습니다"}
     gap = _rank(st["required"]) - _rank(st["achieved"])
     if gap <= 0:
         return r
-    nxt = [L1_DEFAULT, "L2_REQUIRED: strength", "LIT: strength"]
+    nxt = ["L2_REQUIRED: strength", "LIT: strength"]
     if gap >= 2:
         nxt.append("HUMAN_REQUIRED: strength")
     return {**r, "code": 3, "verdict": "escalate", "next": nxt,
@@ -362,7 +541,7 @@ def _decide_rows(data: dict, vcfg: dict) -> dict:
     rc = (green.get("red_check") or {}).get("result")
     if rc == "unsupported":
         return out(3, "escalate — red-check unsupported(테스트·구현이 같은 파일)", notes + [green["red_check"].get("note", "")],
-                   ["L2_REQUIRED: reviewer-q1", L1_DEFAULT])
+                   ["L2_REQUIRED: reviewer-q1"])
     if vcfg.get("red_check", True):
         if rc is None:
             return out(1, "fail — red-check 기록이 없습니다(bin/verify --red-check)", notes)
@@ -474,18 +653,116 @@ def _gate_rows(tiers: list[dict]) -> list[str]:
     return rows
 
 
+# 사람이 diff에서 직접 봐야 하는 표면 — 되돌리기 어렵거나 다른 시스템과 맞물리는 변경 (하네스 보강 2.2)
+CONTRACT_PATTERNS = [
+    ("migration", re.compile(r"(^|/)(migrations?|db/migrate|alembic/versions|flyway|liquibase)/|(^|/)V\d+__.+\.sql$|\.sql$")),
+    ("schema", re.compile(r"(^|/)schema\.prisma$|\.proto$|\.graphqls?$|\.gql$|(^|/)schemas?/.+\.(json|ya?ml)$")),
+    ("public-api", re.compile(r"(^|/)(openapi|swagger)[^/]*\.(json|ya?ml)$|(^|/)api/.+\.(ya?ml|json)$")),
+    ("dependency", re.compile(r"(^|/)(package\.json|pyproject\.toml|requirements[^/]*\.txt|build\.gradle(\.kts)?|pom\.xml|go\.mod|Cargo\.toml)$")),
+    ("ci-config", re.compile(r"(^|/)\.github/workflows/|(^|/)\.gitlab-ci\.yml$|(^|/)Dockerfile$|(^|/)docker-compose[^/]*\.ya?ml$")),
+]
+SURFACE_LABEL = {"migration": "DB 마이그레이션", "schema": "스키마·계약", "public-api": "공개 API 정의",
+                 "dependency": "의존성", "ci-config": "CI·배포 설정"}
+
+
+def _changed(t: dict) -> list[str]:
+    g = _last(t.get("attempts") or [], tier="fast", expect="green") or {}
+    return g.get("changed_files") or []
+
+
+def surfaces(tasks: list[dict]) -> list[tuple[str, str, str]]:
+    """(task, 파일, 종류) — 계약·스키마·마이그레이션·의존성·CI 변경."""
+    out = []
+    for t in tasks:
+        for f in _changed(t):
+            kind = next((k for k, rx in CONTRACT_PATTERNS if rx.search(f)), None)
+            if kind:
+                out.append((t["task"], f, kind))
+    return out
+
+
+def top_level(t: dict) -> str | None:
+    js = sorted(t.get("judgments") or [], key=lambda j: LEVEL_RANK.get(j["level"], -1))
+    return js[-1]["level"] if js else None
+
+
+def unreviewed(tasks: list[dict]) -> list[tuple[str, str | None, list[str]]]:
+    """(task, 최고 판정 단계, 변경 파일) — 리뷰어(L2 이상)·사람이 보지 않고 결정적 검사·L1만 거친 task."""
+    return [(t["task"], top_level(t), _changed(t)) for t in tasks
+            if LEVEL_RANK.get(top_level(t) or "", -1) < LEVEL_RANK["L2"] and _changed(t)]
+
+
+def trajectory(t: dict) -> str:
+    """시도 순서를 한 줄로 — red ✓ → fast ✗✗✓ → red-check ok → 🛑 … (작성자 서술 없이 실행 기록만)."""
+    parts, fast = [], ""
+    for a in t.get("attempts") or []:
+        if a.get("expect") == "red":
+            if fast:
+                parts.append(f"fast {fast}")
+                fast = ""
+            parts.append("red " + ("✓" if a.get("red") == "ok" else "✗(통과해 버림)"))
+        elif a.get("tier") == "fast":
+            st = {c["status"] for c in a.get("commands") or []}
+            fast += "✗" if st & {"fail", "timeout"} else "≈" if "flaky" in st else "✓"
+            rc = (a.get("red_check") or {}).get("result")
+            if rc:
+                parts.append(f"fast {fast}")
+                fast = ""
+                parts.append(f"red-check {rc}")
+            if (a.get("test_integrity") or {}).get("result") == "weakened":
+                parts.append("⚠ 테스트 약화")
+    if fast:
+        parts.append(f"fast {fast}")
+    lv = top_level(t)
+    if lv:
+        parts.append(f"판정 {lv}")
+    return " → ".join(parts) or "기록 없음"
+
+
 def render_md(root: pathlib.Path, slug: str) -> str:
     tasks, tiers = collect(root, slug)
     sums = [summary(t) for t in tasks]
     lines = [f"# 검증 증거 — {slug}", "", f"- 생성: {dt.datetime.now():%Y-%m-%d %H:%M}",
              f"- task {len(sums)}개 · 원본: `{EVIDENCE_DIR}/{slug}/`", "",
              "사람은 diff 대신 이 표를 검토합니다. 각 행은 실행 기록(증거 JSON)에서 만들어졌습니다.", "",
-             "## task별 요약", "",
+             "## 출하 판단 전에 적기", "",
+             "결과 표를 보기 전에 한 줄 적습니다 — 이 변경이 **여전히 실패할 수 있는 곳**은 어디인가? "
+             "아래 표가 그 지점을 검사하는지 확인합니다.", "",
+             "- 예상 실패 지점: ", "",
+             "## 사람이 직접 볼 곳", ""]
+    sf = surfaces(tasks)
+    if sf:
+        lines += ["되돌리기 어렵거나 다른 시스템과 맞물리는 변경입니다. 테스트 통과와 별개로 **diff를 직접 읽습니다**.", "",
+                  "| 종류 | 파일 | task |", "|---|---|---|"]
+        lines += [f"| {SURFACE_LABEL[k]} | `{_cell(f)}` | {tk} |" for tk, f, k in sf]
+    else:
+        lines.append("- 스키마·마이그레이션·공개 API·의존성·CI 변경: 없음")
+    weak = [(t["task"], f) for t in tasks
+            for f in ((_last(t.get("attempts") or [], tier="fast", expect="green") or {}).get("test_integrity") or {}).get("findings") or []]
+    if weak:
+        from .test_integrity import describe
+
+        lines += ["", "**테스트 약화** — 삭제·약화된 기존 테스트입니다. 사유가 리뷰에서 확인됐는지 봅니다.", ""]
+        lines += [f"- {tk}: {_cell(describe(f))}" for tk, f in weak]
+    nr = unreviewed(tasks)
+    lines += ["", "**사람·리뷰어가 읽지 않은 변경** — 결정적 검사와 L1 분류만 거쳐 통과한 task입니다. "
+              "여기의 코드는 아무도 읽지 않았습니다.", ""]
+    if nr:
+        lines += ["| task | 최고 판정 | 변경 파일 |", "|---|---|---|"]
+        lines += [f"| {tk} | {lv or '-'} | " + _cell(", ".join(fs[:8]) + (f" 외 {len(fs) - 8}개" if len(fs) > 8 else "")) + " |"
+                  for tk, lv, fs in nr]
+    else:
+        lines.append("- 없음 — 모든 변경 task가 L2 리뷰 이상을 거쳤습니다")
+    lines += ["", "## task별 요약", "",
              "| task | 제목 | Check | red → green | red-check | 강도 | fast 시간 | 판정 단계 | flaky |",
              "|---|---|---|---|---|---|---|---|---|"]
     for s in sums:
         lines.append(f"| {s['task']} | {_cell(s['title'])} | `{_cell(s['check'])}` | {s['red_green']} | {s['red_check']} | "
                      f"{s['strength']} | {s['fast_s']} | {_cell(s['judge'])} | {_cell(s['flaky'])} |")
+    if tasks:
+        lines += ["", "## 진행 궤적", "", "에이전트의 설명이 아니라 실행 기록에서 만든 순서입니다. ✗가 길면 같은 접근을 반복한 것입니다.", "",
+                  "| task | 궤적 |", "|---|---|"]
+        lines += [f"| {t['task']} | {_cell(trajectory(t))} |" for t in tasks]
     lines += ["", "## unit별 gate", ""]
     gate = _gate_rows(tiers)
     lines += (["| unit | tier | 결과 | 시간 | 커밋 |", "|---|---|---|---|---|"] + gate) if gate else ["gate 기록이 없습니다."]
@@ -573,6 +850,12 @@ def pr_body(root: pathlib.Path, slug: str) -> str:
     lines.append(f"- **flaky:** {', '.join(flaky) if flaky else '없음'}")
     les = _lessons(root, slug)
     lines.append(f"- **고정된 교훈:** {len(les)}건" if les else "- **고정된 교훈:** 없음")
+    sf = surfaces(tasks)
+    lines.append("- **직접 볼 곳(스키마·마이그레이션·API·의존성·CI):** "
+                 + (", ".join(f"`{f}`" for _, f, _ in sf[:10]) + (f" 외 {len(sf) - 10}개" if len(sf) > 10 else "") if sf else "없음"))
+    nr = unreviewed(tasks)
+    lines.append("- **사람·리뷰어가 읽지 않은 변경:** "
+                 + (", ".join(f"task {tk}" for tk, _, _ in nr) + " — 결정적 검사와 L1 분류만 거침" if nr else "없음"))
     lines += ["", f"증거 전문(팩토리): `{root}/doc/specs/{slug}/05-evidence.html`"]
     return "\n".join(lines) + "\n"
 
@@ -811,7 +1094,7 @@ def differential_record(root: pathlib.Path, slug: str, unit: str, report: dict) 
 
 # ------------------------------------------------------------------ 루프 건강도 (사양 §11)
 
-HEALTH_THRESHOLDS = {"red_check_fail_rate": 0.2, "redispatch_avg": 1.5, "human_ratio": 0.1, "na_ratio": 0.3}
+HEALTH_THRESHOLDS = {"red_check_fail_rate": 0.2, "redispatch_avg": 1.5, "human_ratio": 0.1, "na_ratio": 0.3, "flawed_ratio": 0.3}
 
 
 def _pct(xs: list[float], q: float) -> float | None:
@@ -893,7 +1176,65 @@ def health(root: pathlib.Path, vcfg: dict, slug: str | None = None, since_days: 
         w.append(f"사람까지 간 판정 {human / len(tasks):.0%}")
     if out["na_ratio"] is not None and out["na_ratio"] > T["na_ratio"]:
         w.append(f"Check n/a 비율 {out['na_ratio']:.0%} — 실행 가능한 check가 없는 task가 많습니다")
+    out["runs"] = run_metrics(root, tasks, slug, cutoff)
+    r = out["runs"]
+    done = sum(r["outcomes"].values())
+    if done and r["outcomes"].get("flawed", 0) / done > T["flawed_ratio"]:
+        w.append(f"flawed로 끝난 런 {r['outcomes']['flawed'] / done:.0%} — 통과했지만 결함이 나온 변경이 많습니다")
+        sug.append("flawed 런의 결함을 회귀 테스트·eval 사례로 고정하고(feedback-resolve 7b), 해당 질문의 판정자 eval을 다시 돌리기")
+    if r["budget_stops"] or r["no_progress"]:
+        w.append(f"예산 초과 {r['budget_stops']}회 · 진전 없음 {r['no_progress']}회 — 같은 접근을 반복한 task가 있습니다")
     return out
+
+
+OUTCOMES = ("success", "flawed", "blocked", "manual")
+
+
+def _run_events(root: pathlib.Path, cutoff: str | None) -> list[dict]:
+    out = []
+    for f in sorted((root / "logs" / "runs").glob("*.jsonl")):
+        for ln in f.read_text(encoding="utf-8").splitlines():
+            try:
+                e = json.loads(ln)
+            except json.JSONDecodeError:
+                continue
+            if cutoff and str(e.get("ts", "")) < cutoff[:10]:
+                continue
+            out.append(e)
+    return out
+
+
+def run_metrics(root: pathlib.Path, tasks: list[dict], slug: str | None = None, cutoff: str | None = None) -> dict:
+    """런 단위 지표(하네스 보강 2.1) — 결과 분류·성공 변경당 dispatch/시도·사람 개입 간격·gate 차단."""
+    ev = [e for e in _run_events(root, cutoff) if not slug or e.get("slug") in (slug, None)]
+    last_outcome: dict[str, str] = {}
+    for e in ev:
+        if e.get("event") == "outcome" and e.get("slug") and e.get("outcome") in OUTCOMES:
+            last_outcome[e["slug"]] = e["outcome"]
+    outcomes = {k: 0 for k in OUTCOMES}
+    for o in last_outcome.values():
+        outcomes[o] += 1
+    ok_slugs = {s for s, o in last_outcome.items() if o == "success"}
+    dispatch = sum(1 for e in ev if e.get("event") == "dispatch" and e.get("slug") in ok_slugs)
+    attempts = sum(1 for t in tasks if t.get("slug") in ok_slugs for a in t.get("attempts") or []
+                   if a.get("tier") == "fast" and a.get("expect", "green") == "green")
+    human = sorted(str(e["ts"]) for e in ev if e.get("event") == "escalation" and e.get("to") == "human" and e.get("ts"))
+    stamps = sorted(str(e["ts"]) for e in ev if e.get("ts"))
+    mtbi = None
+    if human and len(stamps) >= 2:
+        try:
+            span = dt.datetime.fromisoformat(stamps[-1]) - dt.datetime.fromisoformat(stamps[0])
+            mtbi = round(span.total_seconds() / 3600 / len(human), 2)
+        except ValueError:
+            mtbi = None
+    n_ok = len(ok_slugs)
+    reasons = [e.get("reason") for e in ev if e.get("event") == "escalation"]
+    return {"outcomes": outcomes,
+            "dispatch_per_success": round(dispatch / n_ok, 2) if n_ok else None,
+            "attempts_per_success": round(attempts / n_ok, 2) if n_ok else None,
+            "human_interventions": len(human), "mtbi_hours": mtbi,
+            "gate_blocks": sum(1 for e in ev if e.get("event") == "gate_block"),
+            "budget_stops": reasons.count("budget_stop"), "no_progress": reasons.count("no_progress")}
 
 
 def health_md(h: dict) -> str:
@@ -906,6 +1247,12 @@ def health_md(h: dict) -> str:
     lines += ["", f"- task {h['tasks']}개 · red-check 실패율 {f(h['red_check_fail_rate'], '{:.0%}')} · "
               f"재dispatch 평균 {f(h['redispatch_avg'])} · Check n/a 비율 {f(h['na_ratio'], '{:.0%}')} · flaky open {h['flaky_open']}",
               "- 판정 단계(task별 최고 단계): " + (" · ".join(f"{k} {v}" for k, v in sorted(h["levels"].items(), key=lambda kv: LEVEL_RANK.get(kv[0], 9))) or "-")]
+    r = h.get("runs")
+    if r:
+        lines += ["- 런 결과: " + " · ".join(f"{k} {v}" for k, v in r["outcomes"].items())
+                  + f" · 성공 변경당 dispatch {f(r['dispatch_per_success'])} · 성공 변경당 fast 시도 {f(r['attempts_per_success'])}",
+                  f"- 사람 개입 {r['human_interventions']}회(평균 간격 {f(r['mtbi_hours'])}시간) · gate 차단 {r['gate_blocks']}회"
+                  f" · 예산 초과 {r['budget_stops']} · 진전 없음 {r['no_progress']}"]
     if h["warnings"]:
         lines += ["", "**경고**", ""] + [f"- ⚠ {x}" for x in h["warnings"]]
     if h["suggestions"]:

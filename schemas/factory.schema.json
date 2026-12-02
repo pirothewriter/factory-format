@@ -149,6 +149,25 @@
             }
           }
         },
+        "eval": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "판정자 eval(bin/judge-eval) — 판정자 설정이 바뀌면 evals/judge 사례를 통과해야 쓴다",
+          "properties": {
+            "on_change": {
+              "enum": [
+                "required",
+                "warn",
+                "off"
+              ]
+            },
+            "threshold": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            }
+          }
+        },
         "routes": {
           "type": "object",
           "description": "질문 id별 provider 라우팅(예: 다단계 정책 판단은 LLM으로). bin/judge --provider가 없을 때 적용",
@@ -201,6 +220,23 @@
         },
         "red_check": {
           "type": "boolean"
+        },
+        "max_review_rounds": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "같은 task의 L2·L3 리뷰가 통과하지 못한 횟수 상한(기본 3). 닿으면 REWORK_REQUIRED"
+        },
+        "attempt_budget": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "task당 fast green 시도 상한(기본 8, null이면 없음). task **Budget:** 가 우선"
+        },
+        "test_integrity": {
+          "type": "boolean",
+          "description": "기존 테스트 약화(삭제·assertion 감소·skip/only 추가) 감지 — 기본 true"
         },
         "flaky": {
           "type": "object",
@@ -399,6 +435,13 @@
           },
           "rationale": {
             "type": "string"
+          },
+          "block": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "bin/gate-guard가 Bash 명령 문자열에 re.search로 대조해 막을 정규식"
           },
           "required_strength": {
             "enum": [
@@ -637,8 +680,35 @@
         },
         "risk_paths": {
           "type": "array",
+          "description": "red zone — 잘못 바꾸면 비용이 큰 경로(요구 강도 S3, lit 승격, check 작성자 분리)",
           "items": {
             "type": "string"
+          }
+        },
+        "zones": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "zone 지도(하네스 보강 2.5). red는 risk_paths. yellow는 characterization 테스트 선행, green은 dark 가능",
+          "properties": {
+            "yellow": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "green": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "default": {
+              "enum": [
+                "green",
+                "yellow"
+              ],
+              "description": "어느 zone에도 맞지 않는 경로의 zone(기본 green)"
+            }
           }
         },
         "tests": {

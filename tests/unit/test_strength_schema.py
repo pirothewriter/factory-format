@@ -61,3 +61,16 @@ def test_factory_schema_gate_strength(factory_sample):
     cfg["gates"][1]["required_strength"] = "S9"
     with pytest.raises(BootstrapError):
         validate(cfg, "factory")
+
+
+def test_schema_accepts_korean_slug(tmp_path):
+    # 목적: spec slug 규칙(<연월일>-<한글 요약>)을 증거 스키마가 받는다 — bin/wt·evidence.SLUG_RE와 같은 패턴
+    slug = "20261202-채팅-스크롤-버그-수정"
+    (tmp_path / f"doc/specs/{slug}").mkdir(parents=True)
+    (tmp_path / f"doc/specs/{slug}/03-tasks.md").write_text(MD, encoding="utf-8")
+    d = evidence.init(tmp_path, slug, "1.1")
+    validate(d, "evidence")
+    bad = copy.deepcopy(d)
+    bad["slug"] = "../밖"
+    with pytest.raises(BootstrapError):
+        validate(bad, "evidence")

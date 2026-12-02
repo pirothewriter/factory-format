@@ -29,7 +29,7 @@ This command quickly captures feedback items for a feature. Run after manual tes
 
 **If no spec found:**
 ```
-No specification found. Create one first with /spec:create or /brainstorm:spec
+No specification found. Create one first with /brainstorm:spec
 ```
 Exit the command.
 

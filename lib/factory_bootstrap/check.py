@@ -140,7 +140,12 @@ def check_structure(root: pathlib.Path) -> tuple[list[str], list[str]]:
     except (BootstrapError, OSError) as e:
         errors.append(f"factory.yaml: {e}")
     try:
-        json.loads((root / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        settings = json.loads((root / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        pre = (settings.get("hooks") or {}).get("PreToolUse") or []
+        if not any("gate-guard" in (h.get("command") or "") for m in pre for h in m.get("hooks") or []):
+            warnings.append(".claude/settings.json: PreToolUse에 bin/gate-guard hook이 없습니다 — 🚧 gate가 지시문으로만 지켜집니다")
+        elif not (root / "bin" / "gate-guard").is_file():
+            errors.append("bin/gate-guard 없음 — settings.json의 PreToolUse hook이 실패합니다")
     except (OSError, ValueError) as e:
         errors.append(f".claude/settings.json: {e}")
     agents = {}
@@ -246,8 +251,14 @@ def run_cmd(cmd: str, cwd: str, timeout: int, env: dict | None = None) -> dict:
 
     t0 = dt.datetime.now()
     try:
-        proc = subprocess.Popen(cmd, shell=True, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                executable=_shell(), start_new_session=True, env=env)
+        if os.name == "nt":
+            # Windows: shell=True는 executable에 cmd 형식 인자(/c "...")를 넘겨 bash가 깨진다. bash -c로 직접 실행
+            sh = _shell()
+            proc = subprocess.Popen([sh, "-c", cmd] if sh else cmd, shell=not sh, cwd=cwd, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, env=env)
+        else:
+            proc = subprocess.Popen(cmd, shell=True, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    executable=_shell(), start_new_session=True, env=env)
     except OSError as e:
         return {"cmd": cmd, "cwd": cwd, "code": 127, "seconds": 0.0, "tail": str(e)}
     try:
@@ -256,8 +267,11 @@ def run_cmd(cmd: str, cwd: str, timeout: int, env: dict | None = None) -> dict:
         out = raw.decode(errors="replace")
     except subprocess.TimeoutExpired:
         try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
+            if os.name == "nt":  # 프로세스 트리 전체 종료
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+            else:
+                os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError, OSError):
             pass
         raw, _ = proc.communicate()
         code, out = 124, f"타임아웃({timeout}s) — 프로세스 그룹을 종료했습니다\n" + (raw or b"").decode(errors="replace")

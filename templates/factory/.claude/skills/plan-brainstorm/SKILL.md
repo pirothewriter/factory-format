@@ -51,11 +51,13 @@ allowed-tools: Read, Grep, Glob, Write, Task, Agent, WebSearch, WebFetch, Bash(g
 - task brief를 1~3문장으로 재진술한다
 - 명시적 가정을 나열한다
 - 범위 밖(out-of-scope)을 명시해 scope creep을 막는다
-- **영향받는 unit**을 지목한다 — `CLAUDE.md` 경계 단위(units) 표와 `doc/architecture.md` 를 기준으로 어느 unit(들)이 바뀌는지, unit 간 계약 지점을 건드리는지 적는다
+- **영향받는 unit**을 지목한다 — `CLAUDE.md` 경계 단위(units) 표와 `doc/architecture.md` 를 기준으로 어느 unit(들)이 바뀌는지, unit 간 계약 지점을 건드리는지 적는다. `00-intake.md` 가 있으면 그 영향 unit·risk_paths 접촉·조사 메모를 그대로 출발점으로 쓴다(다시 조사하지 않는다)
 
 이 블록이 brainstorm 파일의 첫 부분이 된다.
 
 ### Step 3: 사전 읽기 & 코드베이스 매핑
+
+**intake 재사용:** `00-intake.md` 의 조사 메모(결론 + `파일:라인`)에 이미 답이 있는 질문은 explorer에게 다시 묻지 않는다. 아래 조사는 intake가 다루지 않은 것(문서·패턴·의존성·외부 해법)만 한다.
 
 **병렬화 기회:** `explorer` 에이전트 여러 개를 동시에 띄운다 — 예: 문서 담당 하나, 관련 코드 담당 하나(unit별로 나눠도 좋다), 의존성 담당 하나. 텍스트로만 반환하게 지시한다.
 

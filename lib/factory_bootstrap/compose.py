@@ -342,6 +342,9 @@ def compose(intake: dict, proposal: dict, final: dict, env: dict, units: list[di
                  "verify": verify,
                  "tests": tests, "run": run,
                  "risk_paths": [r["glob"] for r in a.get("risk_paths", []) if r.get("glob")]}
+        yellow = [r["glob"] for r in a.get("yellow_paths", []) if r.get("glob")]
+        if yellow:
+            entry["zones"] = {"yellow": yellow}
         if (a.get("structure") or {}).get("source_glob"):
             entry["source_glob"] = a["structure"]["source_glob"]
         out_units.append(entry)

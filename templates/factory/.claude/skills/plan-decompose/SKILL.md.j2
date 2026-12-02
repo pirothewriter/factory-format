@@ -138,6 +138,10 @@ check마다 oracle 강도가 다르다(`.claude/rules/verification.md` "oracle �
 - **목표 강도**: 요구 강도 이상이 되도록 check 종류를 고른다. 위험한 계산은 property, 경계를 넘는 변경은 integration, 사용자 흐름은 E2E
 - **상태 머신**: 상태 전이·조정(reconcile)·sweeper 계열 gate에 걸리는 task는 **모델 기반 테스트**를 제안한다 — `**Check:** model: <상태 집합·허용 전이·불변식을 평문으로>`. 무작위 명령 시퀀스로 모델과 구현을 비교해 반례를 찾는다(fast-check `commands`, Hypothesis `RuleBasedStateMachine`, jqwik 등). 도구가 없으면 의존성 추가 선행 task를 둔다
 - **check 작성자**: risk_paths를 건드리거나 intake 위험이 `high` 면 `**Check Author:** qa-engineer` — qa-engineer가 기준만 보고 check를 쓰고, engineer는 구현만 한다
+- **yellow zone**: 변경이 `zones.yellow` 경로에 닿으면 그 task의 첫 단계는 **현재 동작을 고정하는 테스트(characterization)** 다 — 구현을 바꾸기 전에 지금 동작 그대로 통과하는 테스트를 쓰고 green을 기록한다. task 본문 Implementation Steps 맨 앞에 적는다. red zone(risk_paths)은 위의 강도·작성자 규칙을 따른다
+- **예산**: task마다 fast green 시도 상한이 있다(`verification.attempt_budget`, 기본 8). 넘으면 `bin/verify` 가 `🛑 BUDGET_STOP` 을 내고 engineer는 멈춰 보고한다. 큰 task는 쪼개고, 탐색이 필요한 task만 `**Budget:** attempts <N>` 으로 늘린다
+
+**walking skeleton 먼저 (tracer bullet):** 여러 레이어·unit을 지나는 기능이면 **Task 1.1을 끝에서 끝까지 이어지는 가장 얇은 경로**로 만든다 — 입력에서 출력까지 모든 레이어를 한 번 관통하고(하드코딩·최소 구현 허용) E2E 또는 integration check 하나가 통과하는 task. 레이어별로 따로 완성한 뒤 잇는 분해는 레이어 사이 버그를 마지막에야 드러낸다. 한 레이어 안에서 끝나는 작은 변경이면 이 규칙을 건너뛰고 03-tasks.md 개요에 "단일 레이어 — skeleton 생략"이라 적는다.
 
 **Task 구조:**
 - **Phase 1: Foundation** — 핵심 인프라, 셋업, 의존성, unit 간 계약(타입) 정의
@@ -198,6 +202,7 @@ task를 정의한 뒤 무엇을 병렬로 돌릴 수 있는지 분석한다. `.c
 **Strength:** 요구 {S2|S3|S4} · 목표 {S2|S3|S4} — {사유: 일반 / risk_paths 접촉 / gate 이름}
 **Gates:** {이 task가 걸리는 🚧 gate id, 없으면 이 줄을 지운다}
 **Check Author:** {risk_paths를 건드리거나 intake 위험이 high면 qa-engineer, 아니면 이 줄을 지운다}
+**Budget:** {fast 시도 상한을 기본값과 다르게 둘 때만 `attempts <N>`, 아니면 이 줄을 지운다}
 {% if verification.property != "off" %}
 **Property:** {해당하면 평문 불변식 — 없으면 이 줄을 지운다}
 {% endif %}

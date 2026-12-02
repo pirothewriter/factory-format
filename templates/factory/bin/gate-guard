@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""bin/gate-guard — 🚧 사람 승인 gate를 기계적으로 막는 PreToolUse hook (하네스 보강 1.2)
+
+  (Claude Code hook) stdin: {"tool_name": "...", "tool_input": {...}, "cwd": "..."}
+  bin/gate-guard --check '<bash 명령>'        # 사람이 규칙을 시험해 볼 때
+  bin/gate-guard --check-path <파일 경로>      # Edit/Write 대상 시험
+
+막는 것(.claude/rules/git-workflow.md 의 gate와 1:1):
+- history-rewrite: force push, `git reset --hard`, `git clean -f…`, 루트·홈·상위·와일드카드·대상 레포에 대한 `rm -rf`
+- remote-create / push: `git push` 직접 실행(`bin/wt push` 는 허용), `gh repo create`
+- merge: `gh pr merge`
+- external-send: `gh pr ready|comment|review|edit|close`, `gh issue create|comment|edit|close`,
+  `--draft` 없는 `gh pr create`, 쓰기 메서드의 `gh api`
+- publish: npm/pnpm/yarn/bun/cargo/twine/poetry/uv publish, `mvn deploy`, gradle publish
+- 대상 레포 원본 직접 수정: unit 레포 경로 아래 파일에 대한 Edit/Write(worktree는 허용)
+- 도메인 gate: factory.yaml `gates[].block` 의 정규식(명령 문자열에 search)
+
+막히면 종료 코드 2와 사유(stderr)를 돌려준다 — Claude Code가 도구 실행을 취소하고 사유를 모델에 전달한다.
+사람이 직접 실행할 때(`! <명령>`)는 hook을 거치지 않는다. 규칙 자체가 깨지면(예외) 막지 않고 경고만 한다(종료 1).
+
+종료 코드: 0 허용 · 2 차단 · 1 내부 오류(차단 안 함)
+"""
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import re
+import shlex
+import subprocess
+import sys
+
+SEGMENT_SPLIT = re.compile(r"&&|\|\||;|\||\n|`|\$\(")
+ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+WRAPPERS = {"sudo", "command", "env", "nohup", "time", "exec", "xargs"}
+GIT_OPTS_WITH_ARG = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
+PUBLISH = {"npm": "publish", "pnpm": "publish", "yarn": "publish", "bun": "publish", "cargo": "publish",
+           "poetry": "publish", "uv": "publish", "twine": "upload", "gem": "push"}
+GH_PR_SEND = {"ready", "comment", "review", "edit", "close", "reopen", "lock"}
+GH_ISSUE_SEND = {"create", "comment", "edit", "close", "reopen", "delete", "transfer", "lock", "pin"}
+BROAD_RM = {"/", "/*", "~", "~/", "~/*", "$HOME", "${HOME}", ".", "./", "..", "../", "*", ".*"}
+
+
+def factory_root() -> pathlib.Path:
+    env = os.environ.get("FACTORY_ROOT")
+    return pathlib.Path(env).resolve() if env else pathlib.Path(__file__).resolve().parent.parent
+
+
+def load_cfg(root: pathlib.Path) -> dict:
+    p = root / "factory.yaml"
+    if not p.is_file():
+        return {}
+    try:
+        import yaml
+    except ImportError:
+        return {}
+    return yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+
+
+# ------------------------------------------------------------------ 명령 해석
+
+def segments(command: str) -> list[list[str]]:
+    out = []
+    for seg in SEGMENT_SPLIT.split(command):
+        seg = seg.strip().rstrip(")")
+        if not seg:
+            continue
+        try:
+            toks = shlex.split(seg, posix=True)
+        except ValueError:
+            toks = seg.split()
+        # 앞의 환경 변수 대입(FOO=1)과 래퍼(sudo·env…)·그 옵션을 걷어내 실제 프로그램을 찾는다
+        while toks and (ASSIGN.match(toks[0]) or toks[0] in WRAPPERS):
+            wrapper = toks[0] in WRAPPERS
+            toks = toks[1:]
+            while wrapper and toks and toks[0].startswith("-"):
+                toks = toks[1:]
+        if toks:
+            out.append(toks)
+    return out
+
+
+def _prog(tok: str) -> str:
+    return pathlib.PurePosixPath(tok).name
+
+
+def _git_sub(toks: list[str]) -> tuple[str | None, list[str]]:
+    i = 1
+    while i < len(toks):
+        t = toks[i]
+        if t in GIT_OPTS_WITH_ARG:
+            i += 2
+            continue
+        if t.startswith("-"):
+            i += 1
+            continue
+        return t, toks[i + 1:]
+    return None, []
+
+
+def _has_flag(args: list[str], *names: str, short: str | None = None) -> bool:
+    for a in args:
+        if a in names or any(a.startswith(n + "=") for n in names if n.startswith("--")):
+            return True
+        if short and re.match(r"^-[A-Za-z]+$", a) and short in a[1:]:
+            return True
+    return False
+
+
+def check_tokens(toks: list[str], repos: list[pathlib.Path]) -> tuple[str, str] | None:
+    """(gate id, 사유) 또는 None."""
+    prog = _prog(toks[0])
+    args = toks[1:]
+    if prog == "git":
+        sub, rest = _git_sub(toks)
+        if sub == "push":
+            if _has_flag(rest, "--force", "--force-with-lease", "--mirror", "--delete", short="f") \
+                    or any(r.startswith("+") or r.startswith(":") for r in rest if not r.startswith("-")):
+                return "history-rewrite", "force push·원격 브랜치 삭제는 사람만 합니다"
+            return "remote-create", "git push 직접 실행은 막혀 있습니다 — worktree 브랜치는 `bin/wt push <unit> <slug>` 로 올립니다"
+        if sub == "reset" and _has_flag(rest, "--hard", "--merge", "--keep"):
+            return "history-rewrite", "reset --hard는 사람 승인 gate입니다 — rework는 `bin/evidence rework <slug> <task> --cause … --reason …` 를 씁니다"
+        if sub == "clean" and _has_flag(rest, "--force", short="f"):
+            return "history-rewrite", "git clean -f는 사람 승인 gate입니다"
+        if sub == "branch" and ("-D" in rest or "--delete" in rest and "--force" in rest):
+            return "history-rewrite", "브랜치 강제 삭제(-D)는 사람 승인 gate입니다"
+        if sub == "filter-branch" or sub == "filter-repo":
+            return "history-rewrite", "히스토리 재작성은 사람 승인 gate입니다"
+        return None
+    if prog == "gh" and args:
+        g, rest = args[0], args[1:]
+        sub = rest[0] if rest else ""
+        if g == "repo" and sub in ("create", "delete", "rename", "archive"):
+            return "remote-create", f"gh repo {sub}는 사람 승인 gate입니다"
+        if g == "pr" and sub == "merge":
+            return "merge", "모든 merge는 사람이 합니다"
+        if g == "pr" and sub == "create" and not _has_flag(rest, "--draft", short="d"):
+            return "external-send", "PR은 draft로만 만들 수 있습니다(`gh pr create --draft`)"
+        if g == "pr" and sub in GH_PR_SEND:
+            return "external-send", f"gh pr {sub}는 외부 전송 gate입니다"
+        if g == "issue" and sub in GH_ISSUE_SEND:
+            return "external-send", f"gh issue {sub}는 외부 전송 gate입니다"
+        if g == "release" and sub in ("create", "upload", "delete", "edit"):
+            return "publish", f"gh release {sub}는 publish gate입니다"
+        if g == "api":
+            m = next((rest[i + 1] for i, a in enumerate(rest[:-1]) if a in ("-X", "--method")), None)
+            m = m or next((a.split("=", 1)[1] for a in rest if a.startswith("--method=")), None)
+            writes = m and m.upper() in ("POST", "PUT", "PATCH", "DELETE")
+            if writes or _has_flag(rest, "--field", "--raw-field", "--input", short="F") or "-f" in rest:
+                return "external-send", "쓰기 메서드의 gh api는 외부 전송 gate입니다"
+        return None
+    if prog in PUBLISH and args and args[0] == PUBLISH[prog]:
+        return "publish", f"{prog} {args[0]}는 publish gate입니다"
+    if prog in ("mvn", "mvnw") and "deploy" in args:
+        return "publish", "mvn deploy는 publish gate입니다"
+    if prog in ("gradle", "gradlew") and any(re.match(r"^(:?[\w-]+:)*publish\w*$", a) for a in args):
+        return "publish", "gradle publish는 publish gate입니다"
+    if prog == "rm" and (_has_flag(args, "--recursive", short="r") or _has_flag(args, short="R")):
+        targets = [a for a in args if not a.startswith("-")]
+        for t in targets:
+            if t in BROAD_RM or t.rstrip("/") in ("", "~", "$HOME"):
+                return "history-rewrite", f"광범위 rm -r({t})은 사람 승인 gate입니다"
+            if _under_any(t, repos, exact_ok=True):
+                return "history-rewrite", f"대상 레포 원본({t})을 지우는 rm -r은 사람 승인 gate입니다"
+    return None
+
+
+def _resolve(p: str) -> pathlib.Path | None:
+    try:
+        return pathlib.Path(os.path.expanduser(os.path.expandvars(p))).resolve()
+    except (OSError, RuntimeError):
+        return None
+
+
+def _under_any(p: str | pathlib.Path, roots: list[pathlib.Path], exact_ok: bool = False) -> bool:
+    rp = _resolve(str(p))
+    if rp is None:
+        return False
+    for r in roots:
+        if rp == r and exact_ok or r in rp.parents:
+            return True
+    return False
+
+
+# ------------------------------------------------------------------ 판정
+
+def context(root: pathlib.Path) -> tuple[list[pathlib.Path], pathlib.Path, list[dict]]:
+    cfg = load_cfg(root)
+    repos = []
+    for u in cfg.get("units") or []:
+        rp = _resolve(u.get("repo") or u.get("path") or "")
+        if rp and rp not in repos:
+            repos.append(rp)
+    wt = ((cfg.get("execution") or {}).get("worktree_root") or "{factory}/.worktrees").replace("{factory}", str(root))
+    return repos, _resolve(wt) or root / ".worktrees", cfg.get("gates") or []
+
+
+def check_command(command: str, root: pathlib.Path) -> tuple[str, str] | None:
+    repos, _, gates = context(root)
+    for toks in segments(command):
+        hit = check_tokens(toks, repos)
+        if hit:
+            return hit
+    for g in gates:
+        for pat in g.get("block") or []:
+            try:
+                if re.search(pat, command):
+                    return g["id"], f"{g.get('title', g['id'])} — {g.get('trigger', '')}".rstrip(" —")
+            except re.error:
+                continue
+    return None
+
+
+def check_path(path: str, root: pathlib.Path, cwd: str | None = None) -> tuple[str, str] | None:
+    repos, wt_root, _ = context(root)
+    p = pathlib.Path(path)
+    if not p.is_absolute() and cwd:
+        p = pathlib.Path(cwd) / p
+    rp = _resolve(str(p))
+    if rp is None:
+        return None
+    if wt_root == rp or wt_root in rp.parents:
+        return None
+    for r in repos:
+        if r in rp.parents:
+            return ("target-repo", f"대상 레포 원본({r})은 직접 수정하지 않습니다 — `bin/wt path <unit> <slug>` 의 worktree에서 고칩니다")
+    return None
+
+
+def evaluate(payload: dict, root: pathlib.Path) -> tuple[str, str] | None:
+    tool = payload.get("tool_name") or ""
+    ti = payload.get("tool_input") or {}
+    if tool == "Bash":
+        return check_command(ti.get("command") or "", root)
+    if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+        path = ti.get("file_path") or ti.get("notebook_path")
+        return check_path(path, root, payload.get("cwd")) if path else None
+    return None
+
+
+def log_block(root: pathlib.Path, gate: str, reason: str, payload: dict) -> None:
+    rl = root / "bin" / "run-log"
+    if not rl.is_file():
+        return
+    import subprocess
+
+    ti = payload.get("tool_input") or {}
+    data = {"gate": gate, "reason": reason, "tool": payload.get("tool_name"),
+            "target": (ti.get("command") or ti.get("file_path") or "")[:300]}
+    subprocess.run([sys.executable, str(rl), "gate_block", json.dumps(data, ensure_ascii=False)],
+                   capture_output=True, env={**os.environ, "FACTORY_ROOT": str(root)})
+
+
+def main(argv: list[str]) -> int:
+    root = factory_root()
+    if argv[:1] == ["--check"] and len(argv) == 2:
+        hit = check_command(argv[1], root)
+    elif argv[:1] == ["--check-path"] and len(argv) == 2:
+        hit = check_path(argv[1], root, os.getcwd())
+    elif not argv:
+        raw = sys.stdin.read()
+        payload = json.loads(raw) if raw.strip() else {}
+        hit = evaluate(payload, root)
+        if hit:
+            log_block(root, hit[0], hit[1], payload)
+    else:
+        print(__doc__, file=sys.stderr)
+        return 1
+    if not hit:
+        return 0
+    gate, reason = hit
+    print(f"🚧 gate({gate}): {reason}. 실행하지 말고 사용자에게 무엇을 왜 하려는지 설명한 뒤 결정을 받으세요"
+          f"(사용자가 직접 실행할 수 있습니다). 단일 출처: .claude/rules/git-workflow.md", file=sys.stderr)
+    return 2
+
+
+def _reexec_into_factory_venv() -> None:
+    root = factory_root()
+    venv = root / ".factory" / "venv"
+    py = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    use_venv = py.exists() and pathlib.Path(sys.prefix).resolve() != venv.resolve()
+    if os.name == "nt":
+        # Windows: execv는 프로세스를 바꾸지 않아 종료 코드를 잃는다 → 자식으로 실행. UTF-8 모드로(cp949 회피)
+        if use_venv or not sys.flags.utf8_mode:
+            exe = str(py) if use_venv else sys.executable
+            sys.exit(subprocess.run([exe, "-X", "utf8", str(pathlib.Path(__file__).resolve()), *sys.argv[1:]]).returncode)
+    elif use_venv:
+        os.execv(str(py), [str(py), str(pathlib.Path(__file__).resolve()), *sys.argv[1:]])
+
+
+if __name__ == "__main__":
+    _reexec_into_factory_venv()
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Exception as e:  # noqa: BLE001 — 규칙이 깨져도 작업 전체를 막지 않는다
+        print(f"⚠ gate-guard 내부 오류(차단하지 않음): {e}", file=sys.stderr)
+        sys.exit(1)

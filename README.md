@@ -34,16 +34,21 @@ cd <생성한-팩토리-경로> && claude
   - **flaky 격리:** 재실행으로 결과가 바뀌면 통과가 아니라 `doc/quarantine.md` 로 — 사람이 결정
   - **강한 oracle:** property(평문 불변식), differential(옛 시스템 = oracle, 승인 차이는 사유 필수), E2E(`app-drive` 가 UI와 API 응답을 함께 기록)
   - **교훈 고정:** 리뷰 지적·사람에게 넘어간 실패는 회귀 테스트 > rule > hook 순서로 고정(`feedback-resolve`)
-  - **루프 건강도:** fast 시간·flaky·red-check 실패율·재dispatch·판정 단계를 런 요약에(`bin/evidence health`)
+  - **루프 건강도:** fast 시간·flaky·red-check 실패율·재dispatch·판정 단계, 런 결과(success·flawed·blocked·manual)·성공 변경당 dispatch/시도·사람 개입 간격을 런 요약에(`bin/evidence health`)
+  - **테스트 약화 감지:** 기존 테스트 삭제·assertion 감소·skip/only 추가는 dark로 통과하지 못합니다(L0' test-integrity)
+  - **예산·진전 없음:** task당 fast 시도 상한(`**Budget:**`, 기본 8)과 "같은 diff·같은 실패" 반복에서 멈춥니다(`🛑 BUDGET_STOP`·`🛑 NO_PROGRESS`). 리뷰가 3번 통과하지 못하면 고치지 않고 rework(`bin/evidence rework`)
+  - **zone 지도:** red(`risk_paths`) · yellow(바꾸기 전 현재 동작을 테스트로 고정) · green
+- **기계적 gate** — 🚧 gate는 지시문만이 아니라 PreToolUse hook(`bin/gate-guard`)과 deny로 막습니다: 직접 push·force push·merge·외부 전송·publish·대상 레포 원본 수정
+- **판정자 eval** — L1 판정자 설정(모델·라우팅·임계값·질문 문구)이 바뀌면 라벨된 사례(`evals/judge/`)를 통과해야 씁니다. 통과 전에는 `bin/judge` 가 모든 답을 escalate로 바꿉니다(`bin/judge-eval`, `bin/factory-sync`)
 - **V2 판정 라우팅** — 싼 판정부터, 모자라면 올립니다
 
   | 단계 | 판정자 | 언제 |
   |---|---|---|
-  | L0 | `bin/verify` — fast tier + red-check | 항상 먼저 |
+  | L0 | `bin/verify` — fast tier + red-check(engineer가 같은 코드로 통과한 결과가 있으면 재사용) | 항상 먼저 |
   | L0' | `bin/evidence check` — 실행 증거 무결성·강도(모델 없음) | L0 직후 |
   | L1 | `bin/judge` — [Jev](https://openrouter.ai/typesafe/jev-1.13)·Haiku, **분류만·올리기만** | L0' 통과 후보 |
-  | L2 | reviewer (Sonnet) | L1 escalate · 강도 부족 |
-  | L3 | senior-reviewer (Opus) + Codex 교차 리뷰 | 같은 실패 2회 |
+  | L2 | reviewer (Sonnet) | L1 escalate · 강도 부족 (리뷰가 정해지면 L1은 생략) |
+  | L3 | senior-reviewer (Opus) + Codex 교차 리뷰 | 같은 실패 2회 · red zone 변경(L2 대신) |
   | 사람 | 사용자 | 같은 실패 3회 · 강도 2단계 이상 부족 · flaky |
 
 - **역할별 모델** — lead는 Opus(`opusplan`), 구현은 Sonnet, 탐색·문서는 Haiku, 판정은 Jev처럼 단계마다 다른 모델을 씁니다. 모두 `factory.yaml` 한 곳에서 바꿉니다
@@ -59,7 +64,7 @@ cd <생성한-팩토리-경로> && claude
 
 | 구분 | 항목 |
 |---|---|
-| 필수 | bash, [Claude Code CLI](https://code.claude.com) (헤드리스 플래그 지원 버전 — `bootstrap.sh` 가 기능 감지로 확인), Python 3.10+, git, jq |
+| 필수 | bash (Windows는 Git Bash), [Claude Code CLI](https://code.claude.com) (헤드리스 플래그 지원 버전 — `bootstrap.sh` 가 기능 감지로 확인), Python 3.10+, git, jq |
 | 선택 | `TYPESAFE_API_KEY` (Jev 직결 판정, 권장) 또는 `OPENROUTER_API_KEY` (OpenRouter 경유), `gh` (draft PR 자동 생성), Codex CLI (교차 리뷰·Codex 하네스), Ollama (로컬 판정 provider) |
 
 Python 의존성(PyYAML·Jinja2·jsonschema)은 첫 실행 때 `.venv` 에 자동 설치됩니다(`uv` 가 있으면 `uv` 사용).
@@ -104,8 +109,9 @@ Python 의존성(PyYAML·Jinja2·jsonschema)은 첫 실행 때 `.venv` 에 자�
 │  ├─ agents/<role>.md       # 역할별 subagent (model·effort frontmatter)
 │  ├─ rules/                 # 언어·작업 순서·git gate·dispatch·판정 cascade·loop·도메인 규칙
 │  └─ skills/                # plan·plan-*·spec-*·execute·verify·status·doc-update
-├─ bin/                      # verify · evidence · judge · wt · run-log · console · factory-check
+├─ bin/                      # verify · evidence · judge · judge-eval · gate-guard · wt · run-log · console · factory-check · factory-sync
 ├─ prompts/judge/            # 판정 질문 템플릿
+├─ evals/judge/              # 판정자 eval 사례 + baseline.json(판정자 설정 지문)
 ├─ doc/                      # architecture · dispatch-contract · rubrics · standards(code·testing) · quarantine
 │  ├─ bootstrap/             # 부트스트랩 이력(분석·결정·사용량·verify 리포트·STATUS)
 │  ├─ reports/               # 사람용 HTML
@@ -134,10 +140,10 @@ Python 의존성(PyYAML·Jinja2·jsonschema)은 첫 실행 때 `.venv` 에 자�
 
 ## 7. 비용·보안 주의
 
-- **예산 상한이 없습니다.** 사용량은 `doc/bootstrap/usage.jsonl`, `logs/runs/*.jsonl` 에 기록됩니다
+- **토큰·금액 예산 상한은 없습니다.** task당 fast 시도 상한(`verification.attempt_budget`, 기본 8)만 있습니다. 사용량은 `doc/bootstrap/usage.jsonl`, `logs/runs/*.jsonl` 에 기록됩니다
 - **병렬 dispatch 상한이 없습니다**(`execution.parallel_max: null`). 구독 한도를 보며 조정하세요
 - Jev/OpenRouter로는 **diff 요약·테스트 결과·체크리스트만** 보냅니다. 원문 소스 전체는 보내지 않습니다. 위험 등급이 high면 결정 콘솔에서 judge를 Claude로 제한하는 옵션을 추천합니다
-- **draft PR 생성만 자동**입니다. merge·ready 전환·이슈·코멘트·force push는 사람 승인 gate입니다
+- **draft PR 생성만 자동**입니다. merge·ready 전환·이슈·코멘트·force push는 사람 승인 gate이며 `bin/gate-guard` hook이 실행 전에 막습니다(사람은 `! <명령>` 으로 직접 실행)
 - 분석 단계의 `claude -p` 는 Read/Grep/Glob만 허용하고 `.env*`·`*.pem`·`*.key` 읽기를 막습니다
 - DoD의 verify 명령은 **원본 레포 경로에서** 실행됩니다(실행 전 확인). 빌드 산출물이 생길 수 있습니다
 

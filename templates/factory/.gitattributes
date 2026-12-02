@@ -1,0 +1,2 @@
+# bin/* 은 shebang 스크립트 — Windows(core.autocrlf=true)에서도 LF로 checkout 해야 실행된다
+bin/* text eol=lf

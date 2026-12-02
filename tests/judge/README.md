@@ -1,6 +1,6 @@
 # judge 판정 회귀 스위트
 
-라벨링된 사례(`cases/*.yaml`, 질문 6종 × 10~16개)로 `bin/judge` 의 provider별 판정 일치율을 잽니다. 실제 API를 호출하므로 키가 필요합니다(`TYPESAFE_API_KEY`, Claude Code 로그인).
+라벨링된 사례(`templates/factory/evals/judge/*.yaml`, 질문 6종 × 10~16개 — 생성된 팩토리의 `evals/judge/` 와 같은 출처)로 `bin/judge` 의 provider별 판정 일치율을 잽니다. 실제 API를 호출하므로 키가 필요합니다(`TYPESAFE_API_KEY`, Claude Code 로그인).
 
 ```bash
 .venv/bin/python tests/judge/run_regression.py                                   # 기본: Jev 직결 vs Haiku
@@ -42,3 +42,11 @@
 
 - Jev는 다단계 정책 판단(review-needed)에 약합니다 → `factory.yaml` `judge.routes` 로 LLM에 보냅니다
 - Jev noul(yes/no)은 '판단 불가'를 표현하지 못합니다 → yes/no 질문은 `choice{yes, no, unclear}` 로 보냅니다
+
+## 팩토리 안의 판정자 eval
+
+같은 사례가 생성된 팩토리의 `evals/judge/` 로 복사됩니다. 팩토리에서는 `bin/judge-eval` 이 **그 팩토리의 실제 설정**(wrapper·routes·임계값·질문 문구)으로 이 사례를 돌립니다.
+
+- 판정자 설정의 지문(fingerprint)이 `evals/judge/baseline.json` 과 다르면 `bin/judge` 는 판정을 모두 `escalate` 로 바꿉니다(통과시키지 못함)
+- `bin/factory-sync` 가 지문 변경을 감지하면 eval을 돌리고, 통과해야 baseline을 갱신합니다
+- 리뷰를 빠져나간 결함·사람에게 넘어간 오판은 `feedback-resolve` 에서 사례로 추가합니다

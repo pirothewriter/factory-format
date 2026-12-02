@@ -59,10 +59,10 @@ def test_render_md_tables(factory):
     r = run(factory, "render", "cart")
     assert r.returncode == 0, r.stderr
     md = (factory / "doc/specs/cart/05-evidence.md").read_text()
-    row = next(l for l in md.splitlines() if l.startswith("| 1.1 "))
+    row = next(l for l in md.split("## task별 요약")[1].splitlines() if l.startswith("| 1.1 "))
     assert "✓ red → green" in row and "ok (assertion)" in row and "3.0s" in row and "L1 yes (0.93)" in row
-    assert "✗" in next(l for l in md.splitlines() if l.startswith("| 1.2 "))
-    assert "cart > sometimes" in next(l for l in md.splitlines() if l.startswith("| 1.3 "))
+    assert "✗" in next(l for l in md.split("## task별 요약")[1].splitlines() if l.startswith("| 1.2 "))
+    assert "cart > sometimes" in next(l for l in md.split("## task별 요약")[1].splitlines() if l.startswith("| 1.3 "))
     gate = next(l for l in md.splitlines() if l.startswith("| api "))
     assert "✓ 통과" in gate and "40.0s" in gate
     assert "discount > rounds" in md and "expected 10 got 9" in md
@@ -104,10 +104,10 @@ def test_strength_column_and_brief(factory):
     evidence.save(evidence.evidence_path(factory, "cart", "1.1"), d)
     md = evidence.render_md(factory, "cart")
     assert "| 강도 |" in md.split("## task별 요약")[1].splitlines()[2]
-    row = next(l for l in md.splitlines() if l.startswith("| 1.1 "))
+    row = next(l for l in md.split("## task별 요약")[1].splitlines() if l.startswith("| 1.1 "))
     assert "S2/S3 ⚠" in row
     assert "S2/S3 ⚠" in evidence.pr_body(factory, "cart")
     b = evidence.brief(factory, "cart", "1.1")
     assert "강도: 달성 S2 · 요구 S3 · 권장 S4" in b and "risk_paths 접촉" in b
-    row2 = next(l for l in md.splitlines() if l.startswith("| 1.3 "))
+    row2 = next(l for l in md.split("## task별 요약")[1].splitlines() if l.startswith("| 1.3 "))
     assert "| - |" in row2  # 강도 기록 없음

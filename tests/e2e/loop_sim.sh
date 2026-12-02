@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 생성된 팩토리 안에서 검증 루프를 결정적으로 한 바퀴 돈다 (LLM·네트워크 없음).
 #   worktree → 증거 초기화 → check 작성·red → 구현 → fast+red-check → L0' 판정 → gate → 05-evidence
-# 부정 시나리오: 항상 통과하는 테스트(non-discriminating), flaky, red 기록 생략 — 각각 반드시 거부되어야 한다.
+# 부정 시나리오: 항상 통과하는 테스트(non-discriminating), flaky, red 기록 생략, 기존 테스트 삭제 — 각각 반드시 거부되어야 한다.
 set -euo pipefail
 SEED="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PY="$SEED/.venv/bin/python"
@@ -51,6 +51,7 @@ u["verify"] = {
 }
 u["tests"] = {"globs": ["tests/**"]}
 u["risk_paths"] = ["src/payments/**"]
+u["zones"] = {"yellow": ["src/legacy/**"]}
 w = next(u for u in cfg["units"] if u["id"] == "ts-polyrepo-web")
 w["verify"] = {"fast": {"typecheck": "true"}, "gate": {"build": "true"}}   # 테스트 러너 없는 unit(S0)
 w["check_first"] = "advisory"
@@ -95,6 +96,19 @@ cat > "$F/doc/specs/cart/03-tasks.md" <<'MD'
 **Unit:** ts-polyrepo-api
 **Check:** unit: tests/limit.test.sh
 **Check Author:** qa-engineer
+
+### Task 1.8: 뺄셈 [MVP]
+**Unit:** ts-polyrepo-api
+**Check:** unit: tests/sub.test.sh
+
+### Task 1.9: 나눗셈 [MVP]
+**Unit:** ts-polyrepo-api
+**Check:** unit: tests/div.test.sh
+**Budget:** attempts 2
+
+### Task 1.10: 레거시 할인 [MVP]
+**Unit:** ts-polyrepo-api
+**Check:** unit: tests/disc.test.sh
 MD
 run() { FACTORY_ROOT="$F" "$PY" "$F/bin/$1" "${@:2}"; }
 commit() { git -C "$WT" -c user.email=e2e@test -c user.name=e2e add -A; git -C "$WT" -c user.email=e2e@test -c user.name=e2e commit -q -m "$1"; }
@@ -172,6 +186,75 @@ printf 'limit() { echo 100; }\n' > "$WT/src/limit.sh"
 expect 0 "fast + red-check" run verify ts-polyrepo-api cart --tier fast --task 1.7 --red-check
 expect 1 "L0' — 작성자 분리 위반" run evidence check cart 1.7
 grep -q "작성자 분리 위반" "$T/last.log" && ok "사유 = 작성자 분리 위반" || fail "작성자 사유 없음"
+git -C "$WT" checkout -q -- . && git -C "$WT" clean -qfd
+
+printf '\n== 부정 4: 기존 테스트 삭제로 약화 (task 1.8)\n'
+expect 0 "evidence init 1.8" run evidence init cart 1.8
+printf '. src/sub.sh || exit 1\n[ "$(sub 3 1)" = 2 ] || { echo "AssertionError"; exit 1; }\n' > "$WT/tests/sub.test.sh"
+expect 0 "red" run verify ts-polyrepo-api cart --tier fast --task 1.8 --expect red
+printf 'sub() { echo $(($1 - $2)); }\n' > "$WT/src/sub.sh"
+rm "$WT/tests/sum.test.sh"
+expect 0 "fast + red-check 자체는 통과" run verify ts-polyrepo-api cart --tier fast --task 1.8 --red-check
+grep -q "테스트 약화 감지" "$T/last.log" && ok "verify 출력에 테스트 약화 경고" || fail "verify 약화 경고 없음"
+expect 3 "L0' — 테스트 약화로 escalate(dark 불가)" run evidence check cart 1.8
+grep -q "L2_REQUIRED: test-integrity" "$T/last.log" && grep -q "테스트 파일 삭제: tests/sum.test.sh" "$T/last.log" \
+  && ok "L2_REQUIRED: test-integrity + 삭제 사유" || fail "test-integrity 사유 없음"
+git -C "$WT" checkout -q -- . && git -C "$WT" clean -qfd
+
+printf '\n== 🚧 gate 기계적 강제 (PreToolUse hook)\n'
+hook() { printf '%s' "$1" | FACTORY_ROOT="$F" "$PY" "$F/bin/gate-guard"; }
+"$PY" -c "import json,sys; h=json.load(open(sys.argv[1]))['hooks']['PreToolUse']; sys.exit(0 if any('gate-guard' in x['command'] for m in h for x in m['hooks']) else 1)" \
+  "$F/.claude/settings.json" && ok "settings.json PreToolUse에 gate-guard" || fail "gate-guard hook 등록 없음"
+expect 2 "git push 직접 실행 차단" hook '{"tool_name":"Bash","tool_input":{"command":"git push origin main"}}'
+grep -q "bin/wt push" "$T/last.log" && ok "대안(bin/wt push) 안내" || fail "대안 안내 없음"
+expect 2 "gh pr merge 차단" hook '{"tool_name":"Bash","tool_input":{"command":"gh pr merge 1 --squash"}}'
+expect 2 "대상 레포 원본 Edit 차단" hook "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$REPO/src/x.ts\"}}"
+expect 0 "worktree 안 Edit 허용" hook "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$WT/src/x.ts\"}}"
+expect 0 "bin/wt push 허용" hook '{"tool_name":"Bash","tool_input":{"command":"bin/wt push ts-polyrepo-api cart"}}'
+expect 0 "draft PR 생성 허용" hook '{"tool_name":"Bash","tool_input":{"command":"gh pr create --draft --title t --body b"}}'
+grep -q '"gate_block"' "$F"/logs/runs/*.jsonl && ok "막힌 시도가 런 로그(gate_block)에 기록" || fail "gate_block 기록 없음"
+
+printf '\n== 진전 없음·예산 정지 (task 1.9)\n'
+expect 0 "evidence init 1.9 (Budget 2)" run evidence init cart 1.9
+printf '. src/div.sh || exit 1\n[ "$(div 6 3)" = 2 ] || { echo "AssertionError"; exit 1; }\n' > "$WT/tests/div.test.sh"
+expect 0 "red" run verify ts-polyrepo-api cart --tier fast --task 1.9 --expect red
+printf 'div() { echo 0; }\n' > "$WT/src/div.sh"
+expect 1 "틀린 구현 — 실패" run verify ts-polyrepo-api cart --tier fast --task 1.9
+expect 1 "코드 그대로 재실행 — 실패" run verify ts-polyrepo-api cart --tier fast --task 1.9
+grep -q "🛑 NO_PROGRESS \[1.9\]" "$T/last.log" && ok "같은 diff·같은 실패 → NO_PROGRESS" || fail "NO_PROGRESS 없음"
+printf 'div() { echo 1; }\n' > "$WT/src/div.sh"
+expect 1 "다른 구현 — 3번째 시도(예산 2 초과)" run verify ts-polyrepo-api cart --tier fast --task 1.9
+grep -q "🛑 BUDGET_STOP \[1.9\]" "$T/last.log" && ! grep -q "NO_PROGRESS" "$T/last.log" && ok "예산 초과 → BUDGET_STOP(진전은 있음)" || fail "BUDGET_STOP 표시 오류"
+expect 0 "rework — 처음부터(원인 기록)" run evidence rework cart 1.9 --cause spec --reason "나눗셈 반올림 규칙이 명세에 없음"
+[ ! -e "$WT/src/div.sh" ] && [ ! -e "$WT/tests/div.test.sh" ] && ok "worktree가 task 시작 시점으로" || fail "rework 후 파일이 남음"
+grep -q "나눗셈 반올림 규칙" "$F/doc/specs/cart/05-feedback.md" && ok "05-feedback.md Rework 기록" || fail "Rework 기록 없음"
+expect 1 "rework 뒤 red 없이 판정 — check-first부터 다시" run evidence check cart 1.9
+expect 0 "런 결과 기록(blocked)" run evidence outcome cart blocked --note "loop-sim"
+expect 0 "health" run evidence health --slug cart
+grep -q "blocked 1" "$T/last.log" && grep -q "예산 초과 1 · 진전 없음 1" "$T/last.log" && ok "health에 런 결과·정지 집계" || fail "health 런 지표 없음"
+git -C "$WT" checkout -q -- . && git -C "$WT" clean -qfd
+
+printf '\n== yellow zone — characterization 선행 (task 1.10)\n'
+mkdir -p "$WT/src/legacy"
+printf 'disc() { echo $(($1 - 1)); }\n' > "$WT/src/legacy/disc.sh"
+commit "legacy 코드(기존)"
+expect 0 "evidence init 1.10" run evidence init cart 1.10
+printf '. src/legacy/disc.sh || exit 1\n[ "$(disc 10)" = 8 ] || { echo "AssertionError: expected 8"; exit 1; }\n' > "$WT/tests/disc.test.sh"
+expect 0 "red(새 동작 check: 10 → 8)" run verify ts-polyrepo-api cart --tier fast --task 1.10 --expect red
+printf 'disc() { echo $(($1 - 2)); }\n' > "$WT/src/legacy/disc.sh"
+expect 0 "구현 + red-check" run verify ts-polyrepo-api cart --tier fast --task 1.10 --red-check
+expect 3 "L0' — yellow zone인데 characterization 없음" run evidence check cart 1.10
+grep -q "CHARACTERIZE: zone-yellow" "$T/last.log" && ok "CHARACTERIZE 지시" || fail "CHARACTERIZE 없음"
+git -C "$WT" checkout -q -- . && git -C "$WT" clean -qfd
+expect 0 "rework로 기록 정리" run evidence rework cart 1.10 --cause structure --reason "레거시 동작을 먼저 고정하지 않음"
+printf '. src/legacy/disc.sh || exit 1\n[ "$(disc 5)" = 4 ] || { echo "AssertionError"; exit 1; }\n' > "$WT/tests/disc_char.test.sh"
+expect 0 "characterization — 테스트만 바꾼 green" run verify ts-polyrepo-api cart --tier fast --task 1.10
+printf '. src/legacy/disc.sh || exit 1\n[ "$(disc 10)" = 8 ] || { echo "AssertionError: expected 8"; exit 1; }\n' > "$WT/tests/disc.test.sh"
+printf '. src/legacy/disc.sh || exit 1\n[ "$(disc 5)" = 3 ] || { echo "AssertionError"; exit 1; }\n' > "$WT/tests/disc_char.test.sh"
+expect 0 "red(새 동작)" run verify ts-polyrepo-api cart --tier fast --task 1.10 --expect red
+printf 'disc() { echo $(($1 - 2)); }\n' > "$WT/src/legacy/disc.sh"
+expect 0 "구현 + red-check" run verify ts-polyrepo-api cart --tier fast --task 1.10 --red-check
+expect 0 "L0' 통과 후보(characterization 있음)" run evidence check cart 1.10
 git -C "$WT" checkout -q -- . && git -C "$WT" clean -qfd
 
 printf '\n== gate와 증거 문서\n'

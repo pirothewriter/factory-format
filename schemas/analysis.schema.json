@@ -186,6 +186,26 @@
         }
       }
     },
+    "yellow_paths": {
+      "type": "array",
+      "description": "테스트가 얇거나 동작이 문서화되지 않아 바꾸기 전에 현재 동작을 고정(characterization)해야 하는 경로",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "glob",
+          "reason"
+        ],
+        "properties": {
+          "glob": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "domain_signals": {
       "type": "array",
       "items": {

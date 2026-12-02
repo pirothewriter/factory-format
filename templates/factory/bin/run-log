@@ -4,7 +4,7 @@
   bin/run-log <event> '<json object>'
   echo '{"k": 1}' | bin/run-log note -
 
-- event: loop_start, loop_end, dispatch, verify, judge, escalation, pr, note, subagent_stop, lesson
+- event: loop_start, loop_end, dispatch, verify, judge, escalation, pr, note, subagent_stop, lesson, gate_block, outcome
 - runs_dir: factory.yaml logging.runs_dir (기본 logs/runs). PyYAML이 없어도 동작한다.
 - 종료 코드: 0 기록 · 2 사용 오류(알 수 없는 event, 유효하지 않은 JSON)
 """
@@ -15,9 +15,10 @@ import json
 import os
 import pathlib
 import re
+import subprocess
 import sys
 
-EVENTS = ("loop_start", "loop_end", "dispatch", "verify", "judge", "escalation", "pr", "note", "subagent_stop", "lesson")
+EVENTS = ("loop_start", "loop_end", "dispatch", "verify", "judge", "escalation", "pr", "note", "subagent_stop", "lesson", "gate_block", "outcome")
 DEFAULT_RUNS_DIR = "logs/runs"
 
 
@@ -88,8 +89,14 @@ def _reexec_into_factory_venv() -> None:
     """팩토리 venv(.factory/venv)가 있으면 그 인터프리터로 다시 실행한다(PyYAML·jsonschema 보장)."""
     root = pathlib.Path(os.environ.get("FACTORY_ROOT") or pathlib.Path(__file__).resolve().parent.parent)
     venv = root / ".factory" / "venv"
-    py = venv / "bin" / "python"
-    if py.exists() and pathlib.Path(sys.prefix).resolve() != venv.resolve():
+    py = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    use_venv = py.exists() and pathlib.Path(sys.prefix).resolve() != venv.resolve()
+    if os.name == "nt":
+        # Windows: execv는 프로세스를 바꾸지 않아 종료 코드를 잃는다 → 자식으로 실행. UTF-8 모드로(cp949 회피)
+        if use_venv or not sys.flags.utf8_mode:
+            exe = str(py) if use_venv else sys.executable
+            sys.exit(subprocess.run([exe, "-X", "utf8", str(pathlib.Path(__file__).resolve()), *sys.argv[1:]]).returncode)
+    elif use_venv:
         os.execv(str(py), [str(py), str(pathlib.Path(__file__).resolve()), *sys.argv[1:]])
 
 

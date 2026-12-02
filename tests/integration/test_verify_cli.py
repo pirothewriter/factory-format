@@ -214,3 +214,43 @@ def test_by_recorded(factory):
     assert attempts(root)[-1]["by"] == "api-engineer", r.stderr
     run(root, repo, base, "--tier", "fast", "--task", "1.1", "--expect", "red")
     assert attempts(root)[-1]["by"] == "unknown"
+
+
+def test_reuse_skips_rerun_on_same_code(factory, tmp_path):
+    # 목적: --reuse는 같은 코드(head·diff 지문)·같은 명령으로 통과한 마지막 green이 있으면 다시 실행하지 않고
+    # 시도도 쌓지 않는다(예산 미소모). 코드가 바뀌거나 red-check 결과가 없으면 정상 실행한다 (L0 재실행 생략)
+    root, repo, base, cfg = factory
+    counter = tmp_path / "runs.log"
+    set_fast(root, cfg, {"test": f"echo x >> {counter}"})
+    (repo / "src/cart.ts").write_text("export const x = 2\n")
+    assert run(root, repo, base, "--tier", "fast", "--task", "1.1").returncode == 0
+    r = run(root, repo, base, "--tier", "fast", "--task", "1.1", "--reuse")
+    assert r.returncode == 0 and "재사용" in r.stdout, r.stdout + r.stderr
+    assert len(attempts(root)) == 1 and counter.read_text().count("x") == 1
+    # red-check가 요구되는데 마지막 green에 red-check 결과가 없으면 다시 실행
+    run(root, repo, base, "--tier", "fast", "--task", "1.1", "--reuse", "--red-check")
+    assert len(attempts(root)) == 2 and "red_check" in attempts(root)[-1]
+    # 코드가 바뀌면 다시 실행
+    (repo / "src/cart.ts").write_text("export const x = 3\n")
+    r = run(root, repo, base, "--tier", "fast", "--task", "1.1", "--reuse")
+    assert "재사용" not in r.stdout and len(attempts(root)) == 3
+    # verify 명령이 바뀌어도 다시 실행
+    set_fast(root, cfg, {"test": f"echo y >> {counter}"})
+    run(root, repo, base, "--tier", "fast", "--task", "1.1", "--reuse")
+    assert len(attempts(root)) == 4
+
+
+def test_reuse_never_reuses_failure(factory):
+    # 목적: 마지막 green이 실패면 재사용하지 않는다(실패를 고정하지 않음)
+    root, repo, base, cfg = factory
+    set_fast(root, cfg, {"test": "echo 'FAIL x'; exit 1"}, flaky={"reruns": 0, "action": "quarantine"})
+    run(root, repo, base, "--tier", "fast", "--task", "1.1")
+    r = run(root, repo, base, "--tier", "fast", "--task", "1.1", "--reuse")
+    assert r.returncode == 1 and "재사용" not in r.stdout and len(attempts(root)) == 2
+
+
+def test_reuse_requires_fast_green_task(factory):
+    # 목적: --reuse는 task의 fast green 시도에만 쓸 수 있다(사용 오류 2)
+    root, repo, base, _ = factory
+    assert run(root, repo, base, "--tier", "gate", "--reuse").returncode == 2
+    assert run(root, repo, base, "--tier", "fast", "--task", "1.1", "--expect", "red", "--reuse").returncode == 2

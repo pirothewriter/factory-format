@@ -16,7 +16,7 @@
   "properties": {
     "slug": {
       "type": "string",
-      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+      "pattern": "^[0-9A-Za-z가-힣][0-9A-Za-z가-힣._-]{0,79}$"
     },
     "task": {
       "type": "string"
@@ -124,6 +124,54 @@
       "items": {
         "type": "string"
       }
+    },
+    "reworks": {
+      "type": "array",
+      "description": "rework 기록 — 버린 시도·판정을 보관하고 attempts·judgments를 비운다",
+      "items": {
+        "type": "object",
+        "required": [
+          "at",
+          "cause",
+          "reason"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "cause": {
+            "enum": [
+              "context",
+              "capability",
+              "structure",
+              "spec"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "from_head": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "attempts": {
+            "type": "array"
+          },
+          "judgments": {
+            "type": "array"
+          }
+        }
+      }
+    },
+    "budget": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "description": "task **Budget:** — fast green 시도 상한(넘으면 BUDGET_STOP)"
     },
     "strength": {
       "type": "object",
@@ -352,6 +400,56 @@
               "type": "array",
               "items": {
                 "type": "string"
+              }
+            },
+            "note": {
+              "type": "string"
+            }
+          }
+        },
+        "test_integrity": {
+          "type": "object",
+          "required": [
+            "result",
+            "findings"
+          ],
+          "properties": {
+            "result": {
+              "enum": [
+                "ok",
+                "weakened",
+                "unsupported"
+              ]
+            },
+            "findings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "file"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "test-file-deleted",
+                      "tests-removed",
+                      "asserts-reduced",
+                      "skip-added",
+                      "only-added",
+                      "snapshots-rewritten"
+                    ]
+                  },
+                  "file": {
+                    "type": "string"
+                  },
+                  "before": {
+                    "type": "integer"
+                  },
+                  "after": {
+                    "type": "integer"
+                  }
+                }
               }
             },
             "note": {

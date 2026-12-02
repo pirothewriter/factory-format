@@ -34,7 +34,7 @@
 Check: {03-tasks.md의 **Check:** 그대로}
 순서(check-first):
 1. check(테스트)를 먼저 작성하고 `bin/verify {unit} {slug} --tier fast --task {X.Y} --expect red` — 실패(red: ok)여야 한다. 통과하면 check가 아직 아무것도 검사하지 않는 것이니 check를 고친다
-2. 구현한 뒤 `bin/verify {unit} {slug} --tier fast --task {X.Y}` — 출력 표를 그대로 보고한다
+2. 구현한 뒤 `bin/verify {unit} {slug} --tier fast --task {X.Y}` 를 통과할 때까지 반복한다. 보고 직전 마지막 실행에는 `--red-check` 를 붙이고 출력 표를 그대로 보고한다
 (Check가 refactor면 1 대신 변경 전에 `--tier fast` 를 한 번 돌려 기준선 green을 남긴다. n/a면 1을 건너뛴다)
 (**Property:** 가 있으면 property 테스트를 함께 쓰고, 찾은 최소 실패 사례는 예시 회귀 테스트로 저장한다)
 
