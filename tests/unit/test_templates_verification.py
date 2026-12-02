@@ -82,3 +82,20 @@ def test_new_docs_and_no_placeholders(rendered):
     out, _ = rendered
     assert (out / "doc/standards/testing.md").is_file() and (out / "doc/quarantine.md").is_file()
     assert check.find_placeholders(out) == []
+
+
+def test_loop_dedup_wording(rendered):
+    # 목적: 작업 순서 중복 정리(20261202) — L0 재사용, 리뷰 확정 시 L1 생략, red zone은 L2 없이 L3,
+    #       intake 조사 재사용, 결정을 받았으면 spec 승인 생략, 03-tasks.html은 배치 단위
+    out, _ = rendered
+    verify = (out / ".claude/skills/verify/SKILL.md").read_text()
+    assert "--red-check --reuse" in verify and "**L1 없이** 4" in verify and "**L2 없이** 5" in verify
+    rule = (out / ".claude/rules/verification.md").read_text()
+    assert "--red-check --reuse" in rule and "**L1을 건너뜁니다**" in rule and "**red zone 변경**(L2 대신)" in rule
+    agent = (out / ".claude/agents/api-engineer.md").read_text()
+    assert "마지막 실행에는 `--red-check`" in agent
+    assert "intake 재사용" in (out / ".claude/skills/plan-brainstorm/SKILL.md").read_text()
+    assert "이 단계를 건너뛰고" in (out / ".claude/skills/plan/SKILL.md").read_text()
+    assert "skipped-decided" in (out / ".claude/skills/plan-spec/SKILL.md").read_text()
+    ex = (out / ".claude/skills/execute/SKILL.md").read_text()
+    assert "**배치가 끝날 때**" in ex and "갱신할 때마다 `bin/console" not in ex

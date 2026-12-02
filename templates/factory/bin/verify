@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """bin/verify — unit의 fast/gate verify를 worktree에서 실행하고 증거를 남긴다 (L0)
 
-  bin/verify <unit> <slug> --tier fast|gate [--task X.Y] [--expect red|green] [--red-check] [--only <name>] [--by <role>]
+  bin/verify <unit> <slug> --tier fast|gate [--task X.Y] [--expect red|green] [--red-check] [--reuse] [--only <name>] [--by <role>]
 
 - 작업 경로는 bin/wt index에서 찾는다(--workdir로 직접 지정 가능). 변경 파일 기준은 task 시작 시점
   (bin/evidence init이 기록한 task_base, 없으면 첫 --expect red 시점) → 없으면 worktree 생성 시점. --base로 직접 지정 가능
@@ -10,6 +10,8 @@
 - 실패만 짧게 요약한다(JUnit XML이 있으면 우선). 실패한 명령은 코드 변경 없이 재실행해 결과가 바뀌면 flaky다
 - --expect red: fast.test만 실행해 **실패해야** 한다(check가 아직 구현을 요구하는지 확인)
 - --red-check: 구현만 base로 되돌린 임시 사본에서 이번 task의 테스트가 실패하는지 확인한다
+- --reuse: 같은 코드(head·diff 지문)·같은 명령으로 통과한 마지막 fast green이 있으면 다시 실행하지 않고 그 결과를 쓴다
+  (시도를 쌓지 않아 예산을 쓰지 않는다). --red-check와 함께면 그 시도에 red-check 결과가 있어야 한다
 - 시도는 logs/evidence/<slug>/<task|unit-tier>.json 에 append된다
 
 종료 코드: 0 통과 · 1 실패(fail·timeout·unexpected-pass·red-check 실패) · 5 flaky만 · 2 사용 오류 · 4 환경 오류
@@ -45,6 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--task")
     ap.add_argument("--expect", choices=["red", "green"], default="green")
     ap.add_argument("--red-check", action="store_true")
+    ap.add_argument("--reuse", action="store_true", help="같은 코드로 이미 통과한 마지막 fast green이 있으면 재실행하지 않음")
     ap.add_argument("--only")
     ap.add_argument("--workdir", type=pathlib.Path, help="worktree 대신 이 경로에서 실행(테스트·수동 확인용)")
     ap.add_argument("--base", help="--workdir와 함께: 변경 파일 기준 커밋")
@@ -58,6 +61,8 @@ def main(argv: list[str] | None = None) -> int:
         a.slug = unicodedata.normalize("NFC", a.slug)  # NFD(자모 분리) 입력도 같은 spec 디렉토리로
     if a.expect == "red" and a.red_check:
         ap.error("--expect red 와 --red-check 는 함께 쓸 수 없습니다")
+    if a.reuse and not (a.task and a.tier == "fast" and a.expect == "green"):
+        ap.error("--reuse 는 --task 가 있는 fast green 시도에만 쓸 수 있습니다")
 
     root = factory_root()
     sys.path.insert(0, str(root / ".factory" / "lib"))
@@ -82,6 +87,17 @@ def main(argv: list[str] | None = None) -> int:
         key = a.task or f"{a.unit}-{a.tier}"
         evidence.evidence_path(root, a.slug, key)  # slug·task 검증(실행 전에 거부)
         workdir = a.workdir.resolve() if a.workdir else None
+        prev = vr.reusable_green(root, unit, a.slug, a.task, red_check=a.red_check, workdir=workdir, base_sha=a.base,
+                                 prefer_task_base=a.base is None) if a.reuse else None
+        if prev:
+            print(f"↺ 재사용 [{a.task}] 같은 코드·같은 명령으로 통과한 시도({prev.get('at', '-')}, "
+                  f"by {prev.get('by', 'unknown')})를 씁니다 — 다시 실행하지 않았고 시도 예산을 쓰지 않습니다")
+            print(vr.render_table(a.unit, prev))
+            run_log(root, "verify", {"slug": a.slug, "task": a.task, "unit": a.unit, "tier": a.tier, "expect": a.expect,
+                                     "level": "L0", "exit": 0, "duration_s": 0, "result": "pass", "reused": True})
+            if a.json:
+                print(json.dumps(prev, ensure_ascii=False))
+            return 0
         attempt = vr.verify_tier(root, cfg, unit, a.slug, a.tier, task=a.task, expect=a.expect, only=a.only,
                                  workdir=workdir, base_sha=a.base, prefer_task_base=a.base is None)
         if a.red_check:

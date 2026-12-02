@@ -18,7 +18,7 @@
 | 단계 | loop | 하는 일 | 통과 조건 |
 |---|---|---|---|
 | **V0 성공 정의** | plan(lit) | task별 Criteria→Check, 요구·목표 강도, check 작성자를 정합니다. **사람이 검증 설계를 승인**합니다 | 검증 설계 승인 |
-| **V1 내부 루프** | execute | check 작성 → `bin/verify … --expect red` → 구현 → `bin/verify … --tier fast` 반복. 재실행으로 통과시키지 않습니다 | red → green 증거 |
+| **V1 내부 루프** | execute | check 작성 → `bin/verify … --expect red` → 구현 → `bin/verify … --tier fast` 반복(마지막은 `--red-check`). 재실행으로 통과시키지 않습니다 | red → green 증거 |
 | **V2 증거 감사** | verify | 아래 판정 라우팅 | 판정 통과 |
 | **V3 통합 gate** | execute 종료 | `bin/verify <unit> <slug> --tier gate`, differential·E2E | gate 증거 전부 pass |
 | **V4 출하 판단** | pr | 사람이 `05-evidence`·PR 요약을 보고 merge | 사람의 merge |
@@ -45,7 +45,7 @@
 
 | zone | 경로 | 규칙 |
 |---|---|---|
-| 🔴 red | `risk_paths` | 요구 강도 S3 · lit 승격 · check 작성자 분리(qa-engineer) · L3 리뷰 |
+| 🔴 red | `risk_paths` | 요구 강도 S3 · lit 승격 · check 작성자 분리(qa-engineer) · L3 리뷰(L2 대신) |
 | 🟡 yellow | `zones.yellow` | **바꾸기 전에 현재 동작을 테스트로 고정**(characterization) — 테스트 파일만 바꾼 상태로 `bin/verify … --tier fast --task <X.Y>` green을 먼저 남깁니다. 없으면 L0'가 `CHARACTERIZE` 로 올립니다 |
 | 🟢 green | `zones.green`, 그 밖(`zones.default`, 기본 green) | 기본 규칙 — dark 가능 |
 {% for u in units if u.get("risk_paths") or (u.get("zones") or {}).get("yellow") %}{% if loop.first %}
@@ -57,14 +57,14 @@
 
 | 단계 | 판정자 | 언제 | 비용 |
 |---|---|---|---|
-| L0 | `bin/verify <unit> <slug> --tier fast --task <X.Y> --red-check` | 항상 먼저 | ≈0 |
+| L0 | `bin/verify <unit> <slug> --tier fast --task <X.Y> --red-check --reuse` — engineer가 같은 코드로 통과한 결과가 있으면 재사용 | 항상 먼저 | ≈0 |
 | L0' | `bin/evidence check <slug> <X.Y>` — 실행 증거 무결성 + 강도 라우팅(모델 없음) | L0 직후 | 0 |
 | L1 | `bin/judge` ({{ models.wrappers.judge.provider }}{% if models.wrappers.judge.model %} / {{ models.wrappers.judge.model }}{% endif %}) — L0'가 지시한 분류만, **올리기만** | L0' 통과 후보 | 매우 낮음 |
-| L2 | `reviewer` ({{ roles.reviewer.model if roles.reviewer is defined else "sonnet" }}) — 새 컨텍스트 | L1 escalate · L0' `L2_REQUIRED` | 중간 |
-| L3 | `senior-reviewer` ({{ roles["senior-reviewer"].model if roles["senior-reviewer"] is defined else "opus" }}){% if harness.codex %} + `bin/xreview`(Codex, risk_paths 접촉 시){% endif %} | 같은 task 실패 {{ judge.escalation.l3_after_failures }}회 | 높음 |
+| L2 | `reviewer` ({{ roles.reviewer.model if roles.reviewer is defined else "sonnet" }}) — 새 컨텍스트 | L1 escalate · L0' `L2_REQUIRED` (red zone 제외) | 중간 |
+| L3 | `senior-reviewer` ({{ roles["senior-reviewer"].model if roles["senior-reviewer"] is defined else "opus" }}){% if harness.codex %} + `bin/xreview`(Codex, risk_paths 접촉 시){% endif %} | 같은 task 실패 {{ judge.escalation.l3_after_failures }}회 · **red zone 변경**(L2 대신) | 높음 |
 | 사람 | 사용자 | 같은 task 실패 {{ judge.escalation.human_after_failures }}회 · flaky · `HUMAN_REQUIRED` | — |
 
-**L0' 판정표**(위에서부터 처음 맞는 행을 씁니다): green 기록 없음·fail → 1 · flaky → 5 · Check 누락 → 1 · n/a → 3(L1 task-done) · refactor → 기준선 · red 기록 없음 → 1 · **check 작성자 분리 위반 → 1** · red-check unsupported → 3(L2 질문 1 필수) · red-check 실패 → 1 · **기존 테스트 약화 → 3(`L2_REQUIRED: test-integrity`·`LIT`, refactor는 경고만)** · **리뷰 {{ verification.max_review_rounds | default(3) }}회 미통과 → 3(`REWORK_REQUIRED`)** · **yellow zone인데 characterization 없음 → 3(`CHARACTERIZE`·`LIT`)** · **강도 부족**: 1단계 → 3(`L2_REQUIRED`·`LIT`), 2단계 이상 → 3(+`HUMAN_REQUIRED`).
+**L0' 판정표**(위에서부터 처음 맞는 행을 씁니다): green 기록 없음·fail → 1 · flaky → 5 · Check 누락 → 1 · n/a → 3(L1 task-done) · refactor → 기준선 · red 기록 없음 → 1 · **check 작성자 분리 위반 → 1** · red-check unsupported → 3(L2 질문 1 필수) · red-check 실패 → 1 · **기존 테스트 약화 → 3(`L2_REQUIRED: test-integrity`·`LIT`, refactor는 경고만)** · **리뷰 {{ verification.max_review_rounds | default(3) }}회 미통과 → 3(`REWORK_REQUIRED`)** · **yellow zone인데 characterization 없음 → 3(`CHARACTERIZE`·`LIT`)** · **강도 부족**: 1단계 → 3(`L2_REQUIRED`·`LIT`), 2단계 이상 → 3(+`HUMAN_REQUIRED`). 리뷰가 필요한 행(`L2_REQUIRED`·`L2`)은 **L1을 건너뜁니다** — L1은 올리기만 하므로 판정을 바꾸지 못합니다. red zone 변경이면 `L2` 가 `L3` 으로 바뀝니다.
 
 **원칙**
 

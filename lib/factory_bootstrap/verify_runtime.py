@@ -210,6 +210,44 @@ def run_command(name: str, cmd: str, cwd: pathlib.Path, env: dict, *, timeout: i
     return rec
 
 
+def _target(root: pathlib.Path, unit: dict, slug: str, task: str | None, workdir: pathlib.Path | None,
+            base_sha: str | None, prefer_task_base: bool) -> tuple[pathlib.Path, str | None]:
+    if workdir is None:
+        workdir, base_sha = resolve_workdir(root, unit, slug)
+    if task and prefer_task_base:
+        tb = evidence.task_base(evidence.load(evidence.evidence_path(root, slug, task)))
+        if tb:
+            base_sha = tb
+    return workdir, base_sha
+
+
+def reusable_green(root: pathlib.Path, unit: dict, slug: str, task: str, *, red_check: bool,
+                   workdir: pathlib.Path | None = None, base_sha: str | None = None,
+                   prefer_task_base: bool = True) -> dict | None:
+    """같은 코드(head·diff 지문)·같은 명령으로 이미 통과한 마지막 fast green 시도. 없으면 None.
+
+    verify loop의 L0가 engineer의 마지막 green을 다시 돌리지 않게 한다. 실패한 시도와,
+    red-check가 요구되는데 그 결과가 없는 시도는 재사용하지 않는다."""
+    data = evidence.load(evidence.evidence_path(root, slug, task)) or {}
+    last = next((a for a in reversed(data.get("attempts") or [])
+                 if a.get("tier") == "fast" and a.get("expect", "green") == "green"), None)
+    if not last or not last.get("diff_sha") or exit_code(last) != 0:
+        return None
+    if red_check and not last.get("red_check"):
+        return None
+    workdir, base_sha = _target(root, unit, slug, task, workdir, base_sha, prefer_task_base)
+    changed = changed_files(workdir, base_sha)
+    if last.get("head_sha") != _head(workdir) or last["diff_sha"] != diff_sha(workdir, base_sha, changed):
+        return None
+    globs = (unit.get("tests") or {}).get("globs") or []
+    tier_map = (unit.get("verify") or {}).get("fast") or {}
+    cmds = commands_for(tier_map, changed={"CHANGED_FILES": bool(changed),
+                                           "CHANGED_TESTS": any(match_any(f, globs) for f in changed)})
+    if [c.get("cmd") for c in last.get("commands") or []] != [c for _, c in cmds]:
+        return None
+    return last
+
+
 def verify_tier(root: pathlib.Path, cfg: dict, unit: dict, slug: str, tier: str, *, task: str | None = None,
                 expect: str = "green", only: str | None = None, workdir: pathlib.Path | None = None,
                 base_sha: str | None = None, prefer_task_base: bool = True) -> dict:
@@ -218,12 +256,7 @@ def verify_tier(root: pathlib.Path, cfg: dict, unit: dict, slug: str, tier: str,
     변경 파일의 기준은 task가 있으면 task 시작 시점(evidence.task_base) — 같은 worktree에서 앞 task가
     커밋된 뒤에도 이번 task의 변경만 본다. 없으면 worktree 생성 시점(bin/wt base_sha).
     """
-    if workdir is None:
-        workdir, base_sha = resolve_workdir(root, unit, slug)
-    if task and prefer_task_base:
-        tb = evidence.task_base(evidence.load(evidence.evidence_path(root, slug, task)))
-        if tb:
-            base_sha = tb
+    workdir, base_sha = _target(root, unit, slug, task, workdir, base_sha, prefer_task_base)
     vcfg = cfg.get("verification") or {}
     tests_cfg = unit.get("tests") or {}
     globs = tests_cfg.get("globs") or []

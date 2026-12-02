@@ -441,7 +441,17 @@ def decide(data: dict, vcfg: dict, ctx: dict | None = None) -> dict:
     """증거 → {code, verdict, line, reasons, next, strength}. 판정표 1~9행 다음 10행(강도 라우팅).
 
     code: 0 통과 후보(L1로) · 1 실패 · 3 escalate · 5 flaky
+    red zone(risk_paths) 변경은 리뷰를 L2 대신 L3로 보낸다.
     """
+    r = _decide(data, vcfg, ctx)
+    if "red" in touched_zones((ctx or {}).get("unit") or {}, _changed(data)):
+        nxt = ["L3" + n[2:] if n.startswith(("L2:", "L2_REQUIRED:")) else n for n in r["next"]]
+        if nxt != r["next"]:
+            r = {**r, "next": nxt, "reasons": r["reasons"] + ["red zone(risk_paths) 접촉 → 리뷰는 L2 대신 L3"]}
+    return r
+
+
+def _decide(data: dict, vcfg: dict, ctx: dict | None = None) -> dict:
     st = strength(data, ctx)
     r = _decide_rows(data, vcfg)
     r["strength"] = st
@@ -461,7 +471,7 @@ def decide(data: dict, vcfg: dict, ctx: dict | None = None) -> dict:
         if r["code"] == 0 and kind != "refactor":
             return {**r, "code": 3, "verdict": "escalate",
                     "reasons": r["reasons"] + found,
-                    "next": [L1_DEFAULT, "L2_REQUIRED: test-integrity", "LIT: test-integrity"],
+                    "next": ["L2_REQUIRED: test-integrity", "LIT: test-integrity"],
                     "line": f"escalate — 기존 테스트 약화 감지 {len(found)}건: dark 통과 불가, L2 리뷰가 사유를 확인합니다"}
         r["reasons"] += [f"테스트 약화(경고): {x}" for x in found]
     if r["code"] != 0 or kind == "refactor":
@@ -476,7 +486,7 @@ def decide(data: dict, vcfg: dict, ctx: dict | None = None) -> dict:
     gap = _rank(st["required"]) - _rank(st["achieved"])
     if gap <= 0:
         return r
-    nxt = [L1_DEFAULT, "L2_REQUIRED: strength", "LIT: strength"]
+    nxt = ["L2_REQUIRED: strength", "LIT: strength"]
     if gap >= 2:
         nxt.append("HUMAN_REQUIRED: strength")
     return {**r, "code": 3, "verdict": "escalate", "next": nxt,
@@ -531,7 +541,7 @@ def _decide_rows(data: dict, vcfg: dict) -> dict:
     rc = (green.get("red_check") or {}).get("result")
     if rc == "unsupported":
         return out(3, "escalate — red-check unsupported(테스트·구현이 같은 파일)", notes + [green["red_check"].get("note", "")],
-                   ["L2_REQUIRED: reviewer-q1", L1_DEFAULT])
+                   ["L2_REQUIRED: reviewer-q1"])
     if vcfg.get("red_check", True):
         if rc is None:
             return out(1, "fail — red-check 기록이 없습니다(bin/verify --red-check)", notes)

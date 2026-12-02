@@ -44,11 +44,11 @@ cd <생성한-팩토리-경로> && claude
 
   | 단계 | 판정자 | 언제 |
   |---|---|---|
-  | L0 | `bin/verify` — fast tier + red-check | 항상 먼저 |
+  | L0 | `bin/verify` — fast tier + red-check(engineer가 같은 코드로 통과한 결과가 있으면 재사용) | 항상 먼저 |
   | L0' | `bin/evidence check` — 실행 증거 무결성·강도(모델 없음) | L0 직후 |
   | L1 | `bin/judge` — [Jev](https://openrouter.ai/typesafe/jev-1.13)·Haiku, **분류만·올리기만** | L0' 통과 후보 |
-  | L2 | reviewer (Sonnet) | L1 escalate · 강도 부족 |
-  | L3 | senior-reviewer (Opus) + Codex 교차 리뷰 | 같은 실패 2회 |
+  | L2 | reviewer (Sonnet) | L1 escalate · 강도 부족 (리뷰가 정해지면 L1은 생략) |
+  | L3 | senior-reviewer (Opus) + Codex 교차 리뷰 | 같은 실패 2회 · red zone 변경(L2 대신) |
   | 사람 | 사용자 | 같은 실패 3회 · 강도 2단계 이상 부족 · flaky |
 
 - **역할별 모델** — lead는 Opus(`opusplan`), 구현은 Sonnet, 탐색·문서는 Haiku, 판정은 Jev처럼 단계마다 다른 모델을 씁니다. 모두 `factory.yaml` 한 곳에서 바꿉니다

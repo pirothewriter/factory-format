@@ -12,8 +12,8 @@
 [execute] V1 내부 루프: task별 bin/wt create → bin/evidence init → (Check Author면 qa-engineer가 check·red)
            → <unit>-engineer (check → red → 구현 → bin/verify --tier fast, 재시도로 통과 금지)
    ▼
-[verify] V2 증거 감사: L0 bin/verify --red-check → L0' bin/evidence check(실행 증거·강도) → L1(분류, 올리기만)
-           → L2 → L3 → 사람 (.claude/rules/verification.md) ─ 실패 → execute · flaky → 격리 + 사람
+[verify] V2 증거 감사: L0 bin/verify --red-check --reuse(같은 코드면 재사용) → L0' bin/evidence check(실행 증거·강도)
+           → L1(분류, 올리기만 — 리뷰가 정해졌으면 생략) → L2(red zone은 L3) → L3 → 사람 (.claude/rules/verification.md) ─ 실패 → execute · flaky → 격리 + 사람
    ▼ (모든 task 통과)
 [gate]   V3 통합 gate: unit별 bin/verify --tier gate(+E2E·differential) → bin/evidence render (05-evidence)
    ▼

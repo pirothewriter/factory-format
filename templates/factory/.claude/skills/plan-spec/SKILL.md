@@ -164,6 +164,8 @@ brainstorm과 해결된 clarification을 바탕으로:
 
 spec 확정은 **plan loop의 사람 승인 지점**이다(항상 lit — `.claude/rules/loops.md`). 승인 없이 decompose로 넘어가지 않는다.
 
+**결정을 이미 받았으면 승인 질문을 생략한다:** brainstorm의 Resolved Decisions 표에 사람이 정한 결정이 있으면(plan-clarify를 거쳤으면) 방향은 이미 사람이 정한 것이다. 1의 요약만 보여주고(제목은 "명세 작성 완료 ✅") 2를 건너뛰어 `bin/run-log note '{"loop":"plan","slug":"{slug}","step":"spec-approval","result":"skipped-decided"}'` 를 남긴 뒤 4의 **승인** 분기로 간다. 세부 승인은 plan loop의 검증 설계 승인(V0)에서 받는다. 사용자가 요약을 보고 멈추거나 고치라고 하면 그 말을 따른다.
+
 1. 다음 요약을 존댓말로 보여준다.
 
 ```
@@ -232,7 +234,7 @@ spec 확정은 **plan loop의 사람 승인 지점**이다(항상 lit — `.clau
 2. 모든 clarification이 해결되었는지 확인한다
 3. brainstorm 내용을 종합한다
 4. `spec-create` skill로 명세(+ HTML)를 만든다
-5. 요약을 보여주고 decompose 전에 사용자 승인을 받는다
+5. 요약을 보여주고 decompose 전에 사용자 승인을 받는다(plan-clarify로 결정을 받았으면 생략)
 
 ---
 
@@ -241,4 +243,4 @@ spec 확정은 **plan loop의 사람 승인 지점**이다(항상 lit — `.clau
 - **clarification 완료 필수:** 미해결 질문이 있으면 진행하지 않는다
 - **맥락 보존:** brainstorm의 모든 조사와 결정이 spec으로 흘러간다
 - **일관된 출력 경로:** `doc/specs/{slug}/02-specification.md` (+ `.html`)
-- **승인 gate:** spec 승인은 plan loop의 lit 지점이다 — 승인 전에는 decompose·execute로 넘어가지 않는다
+- **승인 gate:** spec 승인은 plan loop의 lit 지점이다 — 승인 전에는 decompose·execute로 넘어가지 않는다. plan-clarify로 결정을 받은 경우는 생략하고 검증 설계 승인(V0)이 그 역할을 한다

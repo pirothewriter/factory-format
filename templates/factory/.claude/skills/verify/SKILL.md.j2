@@ -23,8 +23,10 @@ argument-hint: "<slug> <task-id>"
 ## 1. L0 — bin/verify
 
 ```
-bin/verify <unit> <slug> --tier fast --task <X.Y> --red-check
+bin/verify <unit> <slug> --tier fast --task <X.Y> --red-check --reuse
 ```
+
+`--reuse`: engineer의 마지막 실행과 코드(head·diff 지문)·명령이 같고 red-check 결과가 있으면 다시 돌리지 않고 그 결과를 쓴다(`↺ 재사용`, 시도 예산을 쓰지 않음). 코드가 바뀌었거나 red-check 결과가 없으면 실행한다.
 
 unit별 fast tier:
 
@@ -54,7 +56,7 @@ bin/evidence check <slug> <X.Y>
 |---|---|
 | 0 | 통과 후보 → 3 (`→ L1:` 이 지정한 질문) |
 | 1 | 실패 → 7. 출력 사유를 execute에 그대로 넘긴다(예: check-first 위반이면 "red 기록부터", non-discriminating이면 "테스트가 구현을 구별하지 못함") |
-| 3 | escalate → `→` 를 따른다: `L1: task-done`(n/a task) · `L2_REQUIRED: reviewer-q1`(red-check unsupported) · `L2: …`(refactor 기준선 없음) · **`L2_REQUIRED: strength` + `LIT: strength`**(oracle 강도 1단계 부족 — L1 → L2 → 사용자 확인) · **`HUMAN_REQUIRED: strength`**(2단계 이상 부족 — L2 결과와 증거를 사용자에게) |
+| 3 | escalate → `→` 를 따른다: `L1: task-done`(n/a task) → 3 · `L2_REQUIRED: reviewer-q1`(red-check unsupported) · `L2: …`(refactor 기준선 없음) · `L2_REQUIRED: test-integrity` · **`L2_REQUIRED: strength` + `LIT: strength`**(oracle 강도 1단계 부족 — L2 → 사용자 확인) → **L1 없이** 4 · `L3_REQUIRED: …`·`L3: …`(red zone이라 L2가 L3로 바뀐 것) → **L2 없이** 5 · **`HUMAN_REQUIRED: strength`**(2단계 이상 부족 — 리뷰 결과와 증거를 사용자에게) |
 | 5 | flaky → 6 |
 
 ## 3. L1 — bin/judge
@@ -78,10 +80,10 @@ bin/judge --question prompts/judge/task-done.md --state <state.json>     # n/a t
 
 | 결과 | 처리 |
 |---|---|
-| 모두 종료 코드 0 | L0'가 강도 escalate를 내지 않았으면 통과 후보 → 8, 냈으면 → 4 |
-| 어느 하나 1(no) | → 4 (L2). **모델 판정은 올리기만 한다** — 실패 카운트를 올리지 않는다 |
-| 어느 하나 3 (unclear·escalate) | → 4 (L2) |
-| 2 또는 4 (오류) | 출력 그대로 기록하고 → 4 (L2) |
+| 모두 종료 코드 0 | 통과 후보 → 8. red zone(risk_paths) 변경이면 → 5 |
+| 어느 하나 1(no) | → 4 (L2, red zone이면 5). **모델 판정은 올리기만 한다** — 실패 카운트를 올리지 않는다 |
+| 어느 하나 3 (unclear·escalate) | → 4 (L2, red zone이면 5) |
+| 2 또는 4 (오류) | 출력 그대로 기록하고 → 4 (L2, red zone이면 5) |
 
 ## 4. L2 — reviewer (새 컨텍스트)
 
@@ -94,9 +96,9 @@ bin/judge --question prompts/judge/task-done.md --state <state.json>     # n/a t
 
 ## 5. L3 — 반복 실패·고위험
 
-실패 카운트가 **{{ judge.escalation.l3_after_failures }}** 에 닿은 상태에서 재검증할 때, 또는 risk_paths를 건드린 변경을 통과시키기 전에:
+실패 카운트가 **{{ judge.escalation.l3_after_failures }}** 에 닿은 상태에서 재검증할 때, 또는 red zone(risk_paths) 변경을 통과시키기 전에. red zone은 **L2를 거치지 않고** 여기로 온다(L0'의 `L3_REQUIRED`, L1 결과와 무관):
 
-- `senior-reviewer` 에게 4와 같은 입력 + 지금까지의 실패 이력을 주고 리뷰를 맡긴다
+- `senior-reviewer` 에게 4와 같은 입력 + 지금까지의 실패 이력을 주고 리뷰를 맡긴다. 질문 3개와 판정 처리(mergeable · fix-then-merge · rework, `LIT`·`HUMAN_REQUIRED`)는 4와 같다
 {% if harness.codex %}
 - risk_paths를 건드렸고 `bin/xreview` 가 있으면 `bin/xreview <unit> <slug>` 도 실행한다(Codex 교차 리뷰). **둘 중 하나라도 fail이면 fail**. 종료 코드 4(codex 미설치)면 senior-reviewer 판정만 쓴다
 {% endif %}

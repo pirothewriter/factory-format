@@ -71,12 +71,12 @@ def test_recommended_ui_auto():
 
 
 def test_routing_one_and_two_levels_short():
-    # 목적: 1단계 부족 → 3 + L2·LIT, 2단계 이상 부족 → 3 + L2·HUMAN, 충족 → 0
+    # 목적: 1단계 부족 → 3 + 리뷰·LIT, 2단계 이상 부족 → 3 + 리뷰·HUMAN, 충족 → 0 (risk_paths는 red zone이라 L3)
     one = evidence.decide(ev(attempts=[red(), green(changed=("src/payments/a.ts", "tests/a.test.ts"))]), V, ctx())
-    assert one["code"] == 3 and "L2_REQUIRED: strength" in one["next"] and "LIT: strength" in one["next"]
+    assert one["code"] == 3 and "L3_REQUIRED: strength" in one["next"] and "LIT: strength" in one["next"]
     assert "HUMAN_REQUIRED: strength" not in one["next"] and one["strength"]["achieved"] == "S2"
     two = evidence.decide(ev(attempts=[red(), green(rc="unsupported", changed=("src/payments/a.ts",))]), V, ctx())
-    assert two["code"] == 3 and "L2_REQUIRED: reviewer-q1" in two["next"]                # unsupported 행이 먼저
+    assert two["code"] == 3 and "L3_REQUIRED: reviewer-q1" in two["next"]                # unsupported 행이 먼저
     adv = {"check_first": "advisory", "red_check": False}
     s0 = evidence.decide(ev(attempts=[green(rc="exempt", cmds=("typecheck",))]), adv, ctx())
     assert s0["code"] == 3 and "HUMAN_REQUIRED: strength" in s0["next"] and s0["strength"]["achieved"] == "S0"
@@ -95,3 +95,21 @@ def test_author_separation_row():
 def test_no_ctx_backward_compatible():
     # 목적: ctx 없이 호출해도(기존 호출부) 기본 floor S2로 동작
     assert evidence.decide(ev(), V)["code"] == 0
+
+
+def test_review_required_skips_l1():
+    # 목적: L0'가 리뷰를 요구하면 L1을 지시하지 않는다 — L1은 올리기만 하므로 결과가 판정을 바꾸지 못함
+    for d in (ev(gates=["state-machine-change"]),                       # 강도 1단계 부족(green zone)
+              ev(attempts=[red(), green(rc="unsupported")])):          # red-check unsupported
+        r = evidence.decide(d, V, ctx())
+        assert r["code"] == 3 and any(n.startswith("L2_REQUIRED:") for n in r["next"]), r
+        assert not any(n.startswith("L1") for n in r["next"]), r["next"]
+
+
+def test_red_zone_routes_review_to_l3():
+    # 목적: red zone(risk_paths) 변경은 L2를 거치지 않고 L3로 — green zone은 그대로 L2
+    red_zone = evidence.decide(ev(attempts=[red(), green(changed=("src/payments/a.ts", "tests/a.test.ts"))]), V, ctx())
+    assert "L3_REQUIRED: strength" in red_zone["next"] and not any(n.startswith("L2") for n in red_zone["next"])
+    assert any("red zone" in x for x in red_zone["reasons"])
+    green_zone = evidence.decide(ev(gates=["state-machine-change"]), V, ctx())
+    assert "L2_REQUIRED: strength" in green_zone["next"]
