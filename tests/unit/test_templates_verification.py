@@ -57,6 +57,10 @@ def test_decompose_and_contract_and_agents(rendered):
     assert "## 리뷰 dispatch" in c and "그럴듯하지만 틀린 구현" in c and "--brief" in c
     rv = (out / ".claude/agents/reviewer.md").read_text()
     assert "질문 1(구별하지 못하는 변형)" in rv and "설명을 요구하지 않는다" in rv
+    # /cr과 같은 지적 원칙(의도 먼저·diff 밖 확인·not-to-flag는 P0 제외)을 리뷰어도 따름
+    assert '"지적 원칙"' in rv and "cr-not-to-flag.md" in rv and "두면 생기는 일" in rv
+    rubric = (out / "doc/rubrics/review.md").read_text()
+    assert "## 지적 원칙" in rubric and "P0(틀린 동작" in rubric
     eng = (out / ".claude/agents/api-engineer.md").read_text()
     assert "--expect red" in eng and "재시도로 통과시키지" in eng
 

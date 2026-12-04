@@ -166,7 +166,7 @@ def test_all_skills_have_valid_frontmatter(rendered):
     # 목적: 이식·작성한 모든 skill이 렌더 후 유효한 frontmatter를 갖고, claudeflow 파생본엔 출처 주석이 있음
     out, _ = rendered
     expected = {"plan", "plan-brainstorm", "plan-clarify", "plan-spec", "plan-decompose", "plan-refine",
-                "spec-create", "spec-validate", "doc-update", "execute", "verify", "status"}
+                "spec-create", "spec-validate", "doc-update", "execute", "verify", "status", "cr"}
     found = {p.parent.name for p in (out / ".claude/skills").glob("*/SKILL.md")}
     assert expected <= found
     for name in found:

@@ -62,7 +62,7 @@ PR 본문(`pr-body.md`)에 반드시 넣는다:
 2. `bin/run-log pr '{"slug":"<slug>","unit":"<unit>","url":"<PR URL>","draft":true}'`
 3. `bin/run-log loop_end '{"loop":"pr","slug":"<slug>","prs":<개수>}'`
 3-1. `bin/evidence outcome <slug> success` — gate 통과 후 PR까지 갔으면 success. 중간에 사람이 직접 고쳤으면 manual
-4. 사용자에게 PR 링크 목록과 다음 할 일(리뷰 → ready 전환 → merge, merge 후 `bin/wt remove <unit> <slug>`)을 안내한다
+4. 사용자에게 PR 링크 목록과 다음 할 일(리뷰(`/cr <slug>` 로 리뷰 보고서를 만들 수 있음) → ready 전환 → merge, merge 후 `bin/wt remove <unit> <slug>`)을 안내한다
 
 ## 하지 않는 것
 

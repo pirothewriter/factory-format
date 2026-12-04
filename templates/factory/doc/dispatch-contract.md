@@ -58,7 +58,7 @@ Check: {03-tasks.md의 **Check:** 그대로}
 
 리뷰어는 **새 컨텍스트**에서 판단합니다. 작성자의 추론에 묶이지 않게 입력을 제한합니다.
 
-- **넣는 것:** task의 수용 기준(Criteria→Check 표), `bin/evidence render <slug> --task <X.Y> --brief` 출력, `git -C <worktree> diff <base>` (base는 `bin/wt` index의 base_sha)
+- **넣는 것:** task의 수용 기준(Criteria→Check 표), `doc/specs/<slug>/02-specification.md` 의 목표·범위 밖 절(사람이 승인한 의도 — 작성자 서술이 아님), `bin/evidence render <slug> --task <X.Y> --brief` 출력, `git -C <worktree> diff <base>` (base는 `bin/wt` index의 base_sha)
 - **넣지 않는 것:** engineer의 보고 서술, 이전 대화, 구현 의도 설명, "이렇게 고쳤다" 류의 요약
 - **반드시 묻는 질문:**
   1. 이 테스트들은 **그럴듯하지만 틀린 구현**을 구별합니까? 구별하지 못하는 변형(예: 경계값 off-by-one, 오류 경로 누락)을 하나 들어 주세요

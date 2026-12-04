@@ -87,7 +87,7 @@ bin/judge --question prompts/judge/task-done.md --state <state.json>     # n/a t
 
 ## 4. L2 — reviewer (새 컨텍스트)
 
-`doc/dispatch-contract.md` "리뷰 dispatch" 절대로 `reviewer` 에게 맡긴다 — 수용 기준·`bin/evidence render <slug> --task <X.Y> --brief`·`git -C <worktree> diff <base>` 만 넣고 **engineer의 보고 서술은 넣지 않는다**. 질문 3개를 모두 묻는다. L0'가 `L2_REQUIRED: reviewer-q1` 을 냈으면 질문 1의 답(구별하지 못하는 변형)이 없을 때 판정을 받지 않는다.
+`doc/dispatch-contract.md` "리뷰 dispatch" 절대로 `reviewer` 에게 맡긴다 — 수용 기준·spec의 목표·범위 밖·`bin/evidence render <slug> --task <X.Y> --brief`·`git -C <worktree> diff <base>` 만 넣고 **engineer의 보고 서술은 넣지 않는다**. 질문 3개를 모두 묻는다. L0'가 `L2_REQUIRED: reviewer-q1` 을 냈으면 질문 1의 답(구별하지 못하는 변형)이 없을 때 판정을 받지 않는다.
 
 - mergeable → 통과 후보 → 8. 강도 부족(`LIT`)으로 온 리뷰면 8에서 **사용자 확인을 반드시** 받는다. `HUMAN_REQUIRED` 면 리뷰 결과와 증거를 보여주고 사용자 결정을 받는다
 - fix-then-merge / rework → 실패 카운트 +1 → 7

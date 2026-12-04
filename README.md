@@ -108,7 +108,7 @@ Python 의존성(PyYAML·Jinja2·jsonschema)은 첫 실행 때 `.venv` 에 자�
 │  ├─ settings.json          # lead 모델, 모델 pin, 권한(verify 명령·draft PR·bin/*)
 │  ├─ agents/<role>.md       # 역할별 subagent (model·effort frontmatter)
 │  ├─ rules/                 # 언어·작업 순서·git gate·dispatch·판정 cascade·loop·도메인 규칙
-│  └─ skills/                # plan·plan-*·spec-*·execute·verify·status·doc-update
+│  └─ skills/                # plan·plan-*·spec-*·execute·verify·status·doc-update·cr
 ├─ bin/                      # verify · evidence · judge · judge-eval · gate-guard · wt · run-log · console · factory-check · factory-sync
 ├─ prompts/judge/            # 판정 질문 템플릿
 ├─ evals/judge/              # 판정자 eval 사례 + baseline.json(판정자 설정 지문)
