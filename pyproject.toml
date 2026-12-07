@@ -1,3 +1,6 @@
 [tool.pytest.ini_options]
 pythonpath = ["lib", "doc/tools"]
 testpaths = ["tests/unit", "tests/integration"]
+# 기본은 fast tier: 병렬·짧은 출력·slow 제외. gate(CI·PR 전)는 `-m ""` 로 slow까지 전부 돌린다.
+addopts = "-q --tb=short -n auto -m 'not slow'"
+markers = ["slow: E2E처럼 수십 초 걸리는 테스트. fast tier에서 빠지고 gate(`-m \"\"`)에서만 돈다"]

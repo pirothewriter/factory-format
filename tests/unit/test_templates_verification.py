@@ -2,18 +2,7 @@
 import json
 import re
 
-import pytest
-
-from conftest import sample_analysis
-from factory_bootstrap import check, render
-
-
-@pytest.fixture
-def rendered(tmp_path, factory_sample):
-    out = tmp_path / "f"
-    analyses = {"api": sample_analysis(), "web": {**sample_analysis(), "unit": "web", "path": "/abs/path/acme-web"}}
-    render.render_tree(factory_sample, out, str(out), "r1", analyses=analyses)
-    return out, factory_sample
+from factory_bootstrap import check
 
 
 def positions(text, needles):

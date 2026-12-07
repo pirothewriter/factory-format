@@ -81,6 +81,23 @@ def factory_sample():
     return yaml.safe_load((SAMPLES / "factory.yaml").read_text(encoding="utf-8"))
 
 
+@pytest.fixture(scope="session")
+def _rendered_once(tmp_path_factory):
+    from factory_bootstrap import render
+    cfg = yaml.safe_load((SAMPLES / "factory.yaml").read_text(encoding="utf-8"))
+    out = tmp_path_factory.mktemp("rendered") / "f"
+    analyses = {"api": sample_analysis(), "web": {**sample_analysis(), "unit": "web", "path": "/abs/path/acme-web"}}
+    render.render_tree(cfg, out, str(out), "r1", analyses=analyses)
+    return out, cfg
+
+
+@pytest.fixture
+def rendered(_rendered_once):
+    """sample factory.yaml로 렌더한 팩토리 트리(세션당 1회). 트리는 읽기 전용으로 쓴다 — 고치려면 사본을 만든다."""
+    out, cfg = _rendered_once
+    return out, copy.deepcopy(cfg)
+
+
 @pytest.fixture
 def clone():
     return copy.deepcopy

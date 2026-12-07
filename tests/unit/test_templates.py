@@ -2,19 +2,9 @@
 import json
 import re
 
-import pytest
 import yaml
 
-from conftest import sample_analysis
 from factory_bootstrap import render
-
-
-@pytest.fixture
-def rendered(tmp_path, factory_sample):
-    out = tmp_path / "f"
-    analyses = {"api": sample_analysis(), "web": {**sample_analysis(), "unit": "web", "path": "/abs/path/acme-web"}}
-    render.render_tree(factory_sample, out, str(tmp_path / "f"), "r1", analyses=analyses)
-    return out, factory_sample
 
 
 def frontmatter(path):

@@ -43,8 +43,8 @@ jobs:
         run: |
           python -m venv .venv
           .venv/bin/pip install -q -r requirements-dev.txt
-      - name: pytest (bootstrap E2E·loop-sim 포함)
-        run: .venv/bin/python -m pytest -q
+      - name: pytest gate (slow 포함 — bootstrap E2E·loop-sim)
+        run: .venv/bin/python -m pytest -m ""
 
   judge-regression:
     name: judge 판정 회귀 (Jev 직결)

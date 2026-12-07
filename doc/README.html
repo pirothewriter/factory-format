@@ -310,7 +310,8 @@ Python 의존성(PyYAML·Jinja2·jsonschema)은 첫 실행 때 `.venv` 에 자�
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest -q                 # 단위·통합 + E2E (FACTORY_SKIP_E2E=1 로 E2E 생략)
+.venv/bin/python -m pytest                    # fast tier: 단위·통합, 병렬, slow(E2E) 제외 — 매 사이클
+.venv/bin/python -m pytest -m ""              # gate: slow(E2E) 포함 전부 — PR 전·CI
 tests/e2e/bootstrap_e2e.sh                    # fixture 5종으로 bootstrap 전체 흐름 (LLM·네트워크 없음)
 tests/e2e/loop_sim.sh                         # 생성된 팩토리 안에서 검증 루프 한 바퀴(정상 1·부정 3)
 .venv/bin/python tests/judge/run_regression.py  # judge 판정 회귀 (API 키 필요)
