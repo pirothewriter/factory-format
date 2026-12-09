@@ -1,4 +1,4 @@
-{# when: units | selectattr("run") | list | length > 0 #}
+{# when: drive_units | length > 0 #}
 ---
 name: app-drive
 description: "실행 중인 앱을 직접 띄우고 조작해 사용자 흐름을 확인할 때 사용(E2E check, 버그 재현, verify 증거). run 명령으로 앱을 기동하고 doc/feature-map.md의 흐름을 Playwright 또는 API 하네스로 따라가며 스크린샷·trace·API 응답을 증거로 남긴다."
@@ -13,7 +13,7 @@ E2E는 에이전트가 속이기 가장 어려운 oracle이다. 사용자가 보
 
 ## 실행 가능한 unit
 
-{% for u in units if u.run %}
+{% for u in drive_units %}
 - **{{ u.id }}** — 기동 `{{ u.run.start }}` · 준비 확인 `{{ u.run.health }}`{% if u.run.ready_timeout_s is defined %} (최대 {{ u.run.ready_timeout_s }}초){% endif %}{% if u.run.stop is defined %} · 종료 `{{ u.run.stop }}`{% endif %}{% if (u.get("tests") or {}).get("e2e_tool") %} · E2E 도구 `{{ u.tests.e2e_tool }}`{% endif %}
 
 {% endfor %}

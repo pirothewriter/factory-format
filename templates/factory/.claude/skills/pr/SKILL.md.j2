@@ -51,14 +51,14 @@ PR 본문(`pr-body.md`)에 반드시 넣는다:
 
 - 요청 요약과 `doc/specs/<slug>/` 산출물 목록(spec·tasks — 팩토리 레포 경로로 표기)
 - **검증 증거:** `bin/evidence render <slug> --pr-body` 출력을 그대로 넣는다(task별 check·red→green·red-check·판정 단계, gate, flaky, 고정된 교훈). 사람은 diff 대신 이 표를 먼저 본다
-- L2/L3 판정의 근거 요약(`logs/runs/` 의 verify·judge 기록)
+- L2/L3 판정의 근거 요약(`logs/runs/` 의 verify 기록·증거 파일의 판정)
 - risk_paths 변경 여부와 L3 리뷰 결과
 - 미처리 항목·알려진 한계
 - "이 PR은 소프트웨어 팩토리가 draft로 생성했습니다. merge 전 사람 리뷰가 필요합니다."
 
 ## 4. 기록과 안내
 
-1. PR URL을 `doc/specs/<slug>/04-implementation.md` 의 해당 세션에 기록하고 HTML을 다시 만든다(`bin/console --mode doc …`)
+1. PR URL을 `doc/specs/<slug>/04-implementation.md` 의 해당 세션에 기록한다
 2. `bin/run-log pr '{"slug":"<slug>","unit":"<unit>","url":"<PR URL>","draft":true}'`
 3. `bin/run-log loop_end '{"loop":"pr","slug":"<slug>","prs":<개수>}'`
 3-1. `bin/evidence outcome <slug> success` — gate 통과 후 PR까지 갔으면 success. 중간에 사람이 직접 고쳤으면 manual

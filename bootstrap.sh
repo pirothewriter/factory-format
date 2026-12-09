@@ -36,7 +36,6 @@ usage() {
 환경 변수:
   FACTORY_RUN_ID            runId 고정 (테스트용)
   FACTORY_DOWNLOADS_DIR     결정 JSON 다운로드 감시 폴더 (기본 ~/Downloads)
-  OPENROUTER_API_KEY        Jev(L1 판정) 사용 시 필요
 EOF
 }
 

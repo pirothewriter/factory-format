@@ -18,9 +18,9 @@ from .common import BootstrapError, read_json, validate, work_dir, write_json
 
 PROMPT_HEADER = "[부트스트랩 결정 확정]"
 LOOP_DESC = {
-    "intake": "요청 분류·위험 태깅 (Jev classify)",
+    "intake": "요청 분류·위험·경로(fast lane / plan) 결정",
     "execute": "worktree 격리 구현",
-    "verify": "L0 → L1 → L2 → L3 판정 cascade",
+    "verify": "L0 → L0' → L2 → L3 판정 cascade",
     "feedback": "구현 후 피드백 반영",
     "docs-sync": "변경 후 문서 갱신",
 }
@@ -30,6 +30,14 @@ MODEL_CHOICES = [
     ("opus", "Opus 5.5 — $4/$20, 깊은 판단"),
     ("fable", "Fable 5.1 — $10/$50, 최고 난이도"),
 ]
+OPTIN_CHOICES = [
+    ("docs-sync", "구현 뒤 문서 갱신 loop(doc-update skill)"),
+    ("differential", "migration·재작성 검증 — 옛 시스템을 oracle로 비교(differential skill)"),
+    ("xreview", "L3 Codex 교차 리뷰(bin/xreview) — 기본은 senior-reviewer 단독"),
+    ("nightly-maintenance", "야간 유지보수 loop(작은 수정 하나 → draft PR)"),
+    ("ci-triage", "실패한 CI 분류·수정 제안 loop"),
+]
+
 MCP_CHOICES = [
     ("zent", "zent code-map — 로컬 코드 인덱스 MCP"),
     ("context7", "context7 — 라이브러리 문서 조회"),
@@ -126,6 +134,18 @@ def build_console_data(run_id: str, proposal: dict, units: list[dict], analyses:
         arun = an.get("run") if not an.get("analysis_failed") else None
         e2e_cmd = next((s.get("tests", {}).get("e2e_cmd") for s in u.get("stacks", []) if s.get("tests", {}).get("e2e_cmd")), None)
         flows += [{**f, "unit": u["id"]} for f in an.get("feature_map") or []]
+        applies = [c for s in u.get("stacks", []) for c in s.get("apply_candidates", [])]
+        if arun and arun.get("apply") and arun["apply"] not in [c["apply"] for c in applies]:
+            applies.insert(0, {"apply": arun["apply"], "source": "분석 제안"})
+        if applies:
+            h_items.append({
+                "id": f"apply.{u['id']}", "title": f"{u['id']} 실제 앱 반영 명령", "type": "single",
+                "q": "UI 작업을 사람이 눈으로 확인하기 전에, 작업 결과를 실제로 쓰는 앱에 반영하는 명령입니다(묶음마다 한 번 실행).",
+                "context_md": "직접 입력: 명령 한 줄(예: `npm run apply:factory`).",
+                "options": [_opt(f"감지: {c['source']}", f"`{c['apply']}`", i == 0, c["apply"]) for i, c in enumerate(applies)]
+                + [_opt("없음", "반영 명령 없이 사람이 직접 확인합니다", False, "none")],
+                "custom": True,
+            })
         if not (cands or arun or e2e_cmd):
             continue
         if cands or arun:
@@ -215,32 +235,16 @@ def build_console_data(run_id: str, proposal: dict, units: list[dict], analyses:
                    "items": e_items})
 
     # F. 판정·하네스·옵션
-    ts_key, or_key, has_codex = tools.get("typesafe_key"), tools.get("openrouter_key"), tools.get("codex")
-    jev_direct = {"provider": "typesafe", "model": "jev-latest"}
-    jev_or = {"provider": "openrouter", "model": "typesafe/jev-latest"}
-    haiku = {"provider": "claude", "model": "haiku"}
-    jev_label = "Jev (TypeSafe 직결)" if ts_key or not or_key else "Jev (OpenRouter)"
-    judge_opts = [
-        _opt("Jev (TypeSafe 직결)", "판단 전용 모델 · typed 질문·보정 확률 · 입력 $0.042/1M · 약 0.2초(실측). "
-             "diff 요약·테스트 결과·체크리스트만 외부로 전송" + ("" if ts_key else " ⚠ TYPESAFE_API_KEY 없음"),
-             bool(ts_key) and risk != "high", jev_direct),
-        _opt("Jev (OpenRouter)", "같은 모델을 OpenRouter 경유로(chat 호환 경로)" + ("" if or_key else " ⚠ OPENROUTER_API_KEY 없음"),
-             bool(or_key) and not ts_key and risk != "high", jev_or),
-        _opt("judge provider를 claude로 제한 (Haiku)", "외부 전송을 Anthropic으로 한정 · $0.10/$0.50 · 약 5초",
-             (not ts_key and not or_key) or risk == "high", haiku),
-    ]
-    # OQ6: high면 claude 제한을 '추천'하되, 미응답 기본값은 키가 있는 Jev 경로를 유지
-    defaults["judge.provider"] = jev_label if (ts_key or or_key) else "judge provider를 claude로 제한 (Haiku)"
+    has_codex = tools.get("codex")
     f_items = [{
-        "id": "judge.provider", "title": "L1 판정(judge) provider", "type": "single",
-        "q": "완료 여부·분류·escalation 판단에 쓰는 L1 판정 모델입니다. 실패하면 Haiku로 폴백합니다.",
-        "context_md": ("위험 등급이 **high**라 외부 전송 제한 옵션을 추천합니다. 답하지 않으면 Jev를 유지합니다.\n" if risk == "high" else ""),
-        "options": judge_opts,
-    }, {
         "id": "harness.codex", "title": "Codex 하네스 생성", "type": "single",
         "q": "AGENTS.md와 .codex/ 를 같은 출처에서 함께 생성합니다(듀얼 하네스). L3 교차 리뷰(bin/xreview)에도 씁니다.",
         "options": [_opt("생성", "Claude + Codex 듀얼 하네스", bool(has_codex), True),
                     _opt("생성 안 함", "Claude만" + ("" if has_codex else " (codex 미설치)"), not has_codex, False)],
+    }, {
+        "id": "optin", "title": "추가 장치 (opt-in)", "type": "multi",
+        "q": "실사용에서 거의 쓰이지 않던 장치입니다. 고른 것만 생성합니다. 생성 뒤에 켜려면 factory.yaml을 고치고 시드 템플릿에서 해당 파일을 가져와야 합니다.",
+        "options": [_opt(k, d, False, k) for k, d in OPTIN_CHOICES if k != "xreview" or has_codex],
     }, {
         "id": "mcp", "title": "선택 MCP (.mcp.json.example)", "type": "multi",
         "q": "예시 파일에 넣을 MCP 서버입니다. 실제 활성화는 팩토리에서 직접 합니다.",
@@ -249,12 +253,8 @@ def build_console_data(run_id: str, proposal: dict, units: list[dict], analyses:
         "id": "artifacts", "title": "claude.ai Artifact 게시 지침", "type": "single",
         "q": "사람용 HTML을 claude.ai Artifact로도 게시할 수 있다는 지침을 CLAUDE.md에 넣을까요?",
         "options": [_opt("넣지 않음", "기본은 로컬 파일", True, False), _opt("넣음", "요청 시에만 게시", False, True)],
-    }, {
-        "id": "logging.hooks", "title": "관측용 로그 hook", "type": "single",
-        "q": "SubagentStop 비차단 hook으로 subagent 사용량을 자동 기록할까요? (판정·차단 없음)",
-        "options": [_opt("끔", "지시문(bin/run-log)으로만 기록", True, False), _opt("켬", "관측 전용 async hook", False, True)],
     }]
-    groups.append({"id": "F", "title": "F. 판정·하네스·옵션", "items": f_items})
+    groups.append({"id": "F", "title": "F. 하네스·옵션", "items": f_items})
 
     data = {"runId": run_id, "title": "부트스트랩 결정", "mode": "decide", "promptHeader": PROMPT_HEADER,
             "promptIntro": "부트스트랩 결정입니다.", "groups": groups,
@@ -278,9 +278,9 @@ def decide_body(intake: dict, proposal: dict, units: list[dict]) -> str:
     lines += ["", f"> {proposal['cost_estimate'].get('note', '')}", "",
               "## 판정 cascade", "",
               "1. **L0** unit verify 명령(테스트·린트·타입) — 비용 0, 최우선 oracle",
-              "2. **L1** judge(Jev 또는 Haiku) — P ≥ 0.8이면 수용, 아니면 L2",
-              "3. **L2** reviewer(Sonnet)",
-              "4. **L3** 같은 실패 2회 → senior-reviewer(Opus) + (risk_paths 접촉 시) Codex 교차 리뷰",
+              "2. **L0'** `bin/evidence check` — 실행 증거·강도·범위 이탈을 결정적으로 판정(모델 없음)",
+              "3. **L2** reviewer(Sonnet) — 강도 부족·범위 이탈·리뷰가 필요한 변경",
+              "4. **L3** 같은 실패 2회·red zone → senior-reviewer(Opus) (+ Codex 교차 리뷰를 켰다면)",
               "5. **사람** 같은 실패 3회 → 보고 후 중단"]
     if proposal.get("dependency_patterns"):
         lines += ["", "## 의존 패턴", ""] + [f"- {d}" for d in proposal["dependency_patterns"]]

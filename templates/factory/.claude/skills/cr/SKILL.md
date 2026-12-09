@@ -39,7 +39,7 @@ V4 출하 판단을 돕는다. 에이전트는 사람이 diff를 읽으며 추�
 ## 2. 증거와 자동 리뷰 결과 읽기
 
 1. `doc/specs/<slug>/05-evidence.md` 와 `bin/evidence render <slug> --pr-body` — task별 check·강도·red-check·판정 단계, gate, flaky
-2. `logs/runs/*.jsonl` 에서 이 slug의 `verify`·`judge`·`escalation` 기록 — L2/L3가 이미 지적하고 고친 것, 보류한 P1
+2. `logs/runs/*.jsonl` 에서 이 slug의 `verify`·`escalation` 기록 — L2/L3가 이미 지적하고 고친 것, 보류한 P1
 3. `doc/quarantine.md` 의 이 unit 항목, `03-tasks.md` 의 `**Verify Failures:**`
 
 이미 L2/L3가 지적해 고쳐진 내용은 다시 지적하지 않는다. 보류된 P1은 "남은 지적"으로 이어받아 사람이 판단하게 한다.

@@ -13,7 +13,10 @@
 - 기능·버그 요청을 그대로 말하거나 `intake` skill(`.agents/skills/intake/SKILL.md`)로 시작합니다. loop가 intake → plan → execute → verify → pr 순서로 진행합니다
 - 진행 상황은 `status` skill로 봅니다. skill 목록: `.agents/skills/`
 {% else %}
-- 기능·버그 요청을 그대로 말하거나 `/intake <요청>` 으로 시작합니다. loop가 intake → plan → execute → verify → pr 순서로 진행합니다
+- 기능·버그 요청을 그대로 말하거나 `/intake <요청>` 으로 시작합니다. intake가 불확실성을 보고 경로를 권합니다
+  - **fast lane** `/quick <요청>` — 작은·명확한 변경: 계획서 → 방향 선택 → 구현 → fast green → draft PR{% if fast_lane is defined and not fast_lane.enabled %} (이 팩토리에서는 꺼져 있습니다){% endif %}
+
+  - **plan** — 그 밖: intake → plan → execute → verify → pr
 - 진행 상황은 `/status` 로 봅니다
 {% endif %}
 - 모델·provider를 바꾸려면 `factory.yaml` 을 고친 뒤 `bin/factory-sync` 를 실행합니다
@@ -30,6 +33,10 @@
 
 > ⚠ **테스트 러너가 없는 unit:** {{ no_runner | join(", ") }} — 이 unit들은 check-first를 강제할 수 없어 advisory입니다(red-check 면제, L0' 판정이 느슨함). **첫 작업으로 테스트 러너 도입을 제안합니다.** 도입 후 `factory.yaml` 에 `fast.test` 를 넣고 unit의 `check_first` 를 지우면 required로 돌아갑니다.
 {% endif %}
+{% if unmachined_boundaries %}
+
+> ⚠ **경계 규칙이 기계로 검사되지 않는 unit:** {% for x in unmachined_boundaries %}{{ x.unit }}({{ x.count }}개 → {{ x.tool }}){% if not loop.last %}, {% endif %}{% endfor %} — `doc/architecture.md` 의 경계가 지시문으로만 지켜집니다. **첫 작업 후보로 경계 lint 규칙 도입을 제안합니다**(오류 메시지에 왜 막는지·어떻게 고치는지를 적습니다).
+{% endif %}
 
 대상 레포는 **직접 수정하지 않습니다.** 구현은 항상 `bin/wt create <unit> <slug>` 로 만든 worktree(`{{ worktree_root }}`)에서 합니다.
 
@@ -43,7 +50,7 @@
 | {{ r.role }} | {{ r.kind }} | {{ r.units | join(", ") }} | {{ roles[r.role].model }}{% if roles[r.role].effort is defined %} / {{ roles[r.role].effort }}{% endif %} |
 {% endfor %}
 
-lead(이 메인 세션) 모델: `{{ models.lead.model }}` · L1 판정: `bin/judge` ({{ models.wrappers.judge.provider }}{% if models.wrappers.judge.model %} / {{ models.wrappers.judge.model }}{% endif %})
+lead(이 메인 세션) 모델: `{{ models.lead.model }}` · 사용 지표: `bin/factory-stats`
 
 ## loop
 
@@ -53,7 +60,7 @@ lead(이 메인 세션) 모델: `{{ models.lead.model }}` · L1 판정: `bin/jud
 | {{ name }} | {{ "활성" if lp.enabled else "비활성 템플릿" }} | {{ "🔆 lit (사람 확인)" if lp.mode == "lit" else "🌑 dark (자동, 런 요약 필수)" }} |
 {% endfor %}
 
-dark loop라도 risk_paths 접촉, judge `unclear`, diff 400줄 초과면 lit로 승격합니다. 상세 → `.claude/rules/loops.md`
+dark loop라도 risk_paths 접촉, intake 위험 high, diff 400줄 초과면 lit로 승격합니다. 상세 → `.claude/rules/loops.md`
 
 ## 🚧 사람 승인 gate
 

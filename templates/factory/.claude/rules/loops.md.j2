@@ -5,23 +5,41 @@
 ## 그래프
 
 ```
-[intake] ─ classify(judge) ─▶ 유형·위험·unit 태깅 ─▶ doc/specs/<slug>/00-intake.md
+[intake] ─ lead 분류 ─▶ 유형·위험·unit 태깅 ─▶ doc/specs/<slug>/00-intake.md
    ▼
 [plan]   brainstorm → 결정 콘솔 → spec → tasks → 검증 설계(V0: Criteria→Check·강도·작성자)  ◀── 사람 승인 (항상 lit)
    ▼
-[execute] V1 내부 루프: task별 bin/wt create → bin/evidence init → (Check Author면 qa-engineer가 check·red)
+[execute] V1 내부 루프: task별 bin/wt create → (Check Author면 qa-engineer가 check·red) — 증거 파일은 첫 bin/verify가 만듦
            → <unit>-engineer (check → red → 구현 → bin/verify --tier fast, 재시도로 통과 금지)
    ▼
-[verify] V2 증거 감사: L0 bin/verify --red-check --reuse(같은 코드면 재사용) → L0' bin/evidence check(실행 증거·강도)
-           → L1(분류, 올리기만 — 리뷰가 정해졌으면 생략) → L2(red zone은 L3) → L3 → 사람 (.claude/rules/verification.md) ─ 실패 → execute · flaky → 격리 + 사람
+[verify] V2 증거 감사: L0 bin/verify --red-check --reuse(같은 코드면 재사용, 끝에 L0' 판정까지 — 실행 증거·강도·범위)
+           → L2(강도 부족·범위 이탈 등 — red zone은 L3) → L3 → 사람 (.claude/rules/verification.md) ─ 실패 → execute · flaky → 격리 + 사람
    ▼ (모든 task 통과)
 [gate]   V3 통합 gate: unit별 bin/verify --tier gate(+E2E·differential) → bin/evidence render (05-evidence)
    ▼
 [pr]     V4 출하 판단: gate 증거 확인 → bin/wt push → gh pr create --draft(본문에 증거 요약)  ◀── merge는 사람 (항상 lit)
    ▼
-[feedback] 05-feedback.md → 필요 시 plan/execute 재진입 → 교훈 고정(테스트 > rule > hook)
-[docs-sync] 변경 unit의 문서 갱신
+[feedback] 05-feedback.md → 필요 시 plan/execute 재진입 → 교훈 고정(테스트 > 정적 규칙 > rule > hook)
+{% if loops["docs-sync"].enabled %}[docs-sync] 변경 unit의 문서 갱신
+{% endif %}```
+
+## fast lane (`/quick`)
+
+불확실성이 낮은 작은 변경은 위 그래프 대신 이 경로를 씁니다. intake가 권하거나 사용자가 `/quick` 으로 바로 시작합니다.
+
 ```
+[quick] 중복 확인(bin/evidence overlap) → 계획서 01-brainstorm(경량) → 사용자가 방향 선택  ◀── 사람(생략 불가)
+   ▼
+   bin/wt create → 구현(단일 unit이면 lead 직접) → 커밋 → bin/verify --tier fast
+   ▼
+   bin/evidence fast-lane <unit> <slug>  ─ 3 → 정식 plan으로 승격(계획서가 /plan-spec 입력)
+   ▼ 0
+   bin/wt push → gh pr create --draft  ◀── merge는 사람
+```
+
+- **조건:** red zone·🚧 gate 비접촉 · diff {{ fast_lane.diff_lines_max if fast_lane is defined else 400 }}줄 이하(lock 제외) · yellow는 characterization 먼저 · 외부 발송·운영 데이터·배포 없음
+- **생략:** 02-spec·03-tasks·04-implementation, V0 검증 설계 승인, L2·L3 리뷰, gate tier, 05-evidence HTML
+- **유지:** 계획서와 방향 선택, worktree, fast green, 테스트 약화 금지, gate-guard, run 로그
 
 ## 모드
 
@@ -38,9 +56,6 @@ dark loop라도 아래 중 하나면 **그 건만** lit로 다룹니다(사용�
 {% if dark_policy.promote_to_lit_if.touches_risk_paths %}
 - 변경이 risk_paths를 건드림:{% for u in units %}{% if u.risk_paths %} {{ u.id }}=`{{ u.risk_paths | join("`, `") }}`{% endif %}{% endfor %}
 
-{% endif %}
-{% if dark_policy.promote_to_lit_if.judge_unclear %}
-- judge 답이 `unclear` 이거나 escalate
 {% endif %}
 {% if dark_policy.promote_to_lit_if.diff_lines_over %}
 - diff가 {{ dark_policy.promote_to_lit_if.diff_lines_over }}줄 초과

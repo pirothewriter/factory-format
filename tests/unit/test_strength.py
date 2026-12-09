@@ -97,8 +97,8 @@ def test_no_ctx_backward_compatible():
     assert evidence.decide(ev(), V)["code"] == 0
 
 
-def test_review_required_skips_l1():
-    # 목적: L0'가 리뷰를 요구하면 L1을 지시하지 않는다 — L1은 올리기만 하므로 결과가 판정을 바꾸지 못함
+def test_review_required_has_no_l1():
+    # 목적: L0'가 리뷰를 요구하면 L2_REQUIRED만 지시한다(L1 judge 삭제 — 개편 Phase 2.2)
     for d in (ev(gates=["state-machine-change"]),                       # 강도 1단계 부족(green zone)
               ev(attempts=[red(), green(rc="unsupported")])):          # red-check unsupported
         r = evidence.decide(d, V, ctx())

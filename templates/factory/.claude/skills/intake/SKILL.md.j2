@@ -1,6 +1,6 @@
 ---
 name: intake
-description: "새 기능·버그·변경 요청을 받았을 때 가장 먼저 사용. bin/judge로 유형·위험을 분류하고 영향 unit을 정한 뒤 00-intake.md를 남기고 plan loop로 넘긴다."
+description: "새 기능·버그·변경 요청을 받았을 때 가장 먼저 사용. 겹치는 기존 작업을 확인하고, 유형·위험·불확실성을 분류하고 영향 unit을 정한 뒤 00-intake.md를 남기고 경로(fast lane /quick 또는 plan)를 권한다."
 argument-hint: "<요청 설명>"
 ---
 
@@ -16,36 +16,44 @@ argument-hint: "<요청 설명>"
 1. slug를 만든다 — `<오늘 날짜(date +%Y%m%d)>-<요청의 한글 요약>` (규칙: `.claude/rules/work-discipline.md` "spec 디렉토리 이름", 예: `20261016-채팅-스크롤-버그-수정`). 같은 slug의 `doc/specs/<slug>/` 가 있으면 이어서 쓸지 사용자에게 묻는다
 2. `bin/run-log loop_start '{"loop":"intake","slug":"<slug>"}'`
 
-## 2. 영향 unit 추정
+## 2. 중복 확인
+
+```
+bin/evidence overlap "<요청 원문>" [--paths <요청에 나온 경로…>]
+```
+
+후보가 나오면 의미가 같은지 판단하고, 같아 보이면 **이어서 할지(그 slug로) · 새로 할지 · 취소할지** 사용자에게 묻는다. 후보가 없으면 그대로 진행한다.
+
+## 2-1. 영향 unit 추정
 
 - `CLAUDE.md` units 표와 `doc/architecture.md` 를 기준으로, 요청에 나온 경로·화면·API·도메인 용어로 영향 unit을 고른다
 - 판단이 서지 않으면 `explorer` 에게 "어느 unit의 어느 경로가 관련되는가 — 결론과 file:line만" 을 조사시킨다
 - risk_paths 접촉 가능성도 함께 본다:{% for u in units %}{% if u.risk_paths %} {{ u.id }}=`{{ u.risk_paths | join("`, `") }}`{% endif %}{% endfor %}
 
 
-## 3. 분류 (L1 judge)
+## 3. 분류
 
-state 파일(스크래치 경로)을 만든다:
+lead가 직접 정한다(별도 판정 모델을 부르지 않는다). 근거는 2의 조사 결과다.
 
-```json
-{"request": "<요청 원문>", "units": ["<추정 unit>"], "paths": ["<관련 경로>"], "notes": "<explorer 결론 요약>"}
-```
+- **유형:** feature · bugfix · refactor · migration · chore
+- **위험:** `high` — risk_paths 접촉, 데이터·스키마·결제·권한·외부 계약 변경 / `medium` — 여러 unit 또는 공개 API / `low` — 그 밖
+- **불확실성과 경로:**
 
-```
-bin/judge --role classify --question prompts/judge/intake-type.md --state <state.json>
-bin/judge --role classify --question prompts/judge/intake-risk.md --state <state.json>
-```
+  | 불확실성 | 신호 | 경로 |
+  |---|---|---|
+  | low | 재현이 명확한 버그, 문구·스타일, 단일 unit, 기존 패턴 반복 | `/quick`{% if fast_lane is defined and not fast_lane.enabled %} (꺼져 있음 → `/plan`){% endif %} |
+  | mid | 새 기능, 여러 unit, 계약 변경 | `/plan` |
+  | high | 낯선 도메인, 요구가 열려 있음, 탐색이 필요함 | `/plan` — brainstorm에서 사람이 주도(스파이크 먼저) |
 
-- 종료 코드 0이면 답(`answer`)을 채택한다
-- 3(escalate·unclear)이면 사람에게 유형·위험을 묻는다(이 건은 lit로 승격)
-- 2·4(오류)이면 출력 그대로 기록하고 사람에게 묻는다
+  위험이 `high` 이거나 red zone 접촉이 예상되면 불확실성과 무관하게 `/plan` 이다
+- 하나라도 확신이 서지 않으면 정하지 말고 사용자에게 묻는다(이 건은 lit로 승격)
 
 ## 4. 승격 판단
 
 다음 중 하나라도 해당하면 이후 dark loop도 이 건은 **lit로 다룬다**고 기록한다.
 
 - 위험 판정이 `high`
-- judge 답이 `unclear` 이거나 escalate
+- 유형·위험을 확신하지 못해 사용자에게 물었음
 - risk_paths 접촉이 예상됨
 
 ## 5. 00-intake.md 작성
@@ -56,12 +64,15 @@ bin/judge --role classify --question prompts/judge/intake-risk.md --state <state
 # Intake: <요청 요약>
 
 - **Slug:** <slug>
-- **유형:** feature | bugfix | refactor | migration | chore  (judge p=…)
-- **위험:** low | medium | high  (judge p=…)
+- **유형:** feature | bugfix | refactor | migration | chore
+- **위험:** low | medium | high — <근거 한 줄>
+- **불확실성:** low | mid | high — <근거 한 줄>
+- **경로:** quick | plan — <근거>
+- **겹치는 작업:** 없음 | <slug·worktree·task> — <이어서/새로/취소 결정>
 - **영향 unit:** <unit-id …>
 - **risk_paths 접촉:** 예/아니오 — <경로>
 - **lit 승격:** 예/아니오 — <사유>
-- **검증 방식:** 유형이 `migration` 이면 `differential 필요 — 옛 시스템이 oracle` (plan-spec이 `## Differential` 절을 필수로 만든다), 그 밖은 `check-first`
+{% if verification.differential != "off" %}- **검증 방식:** 유형이 `migration` 이면 `differential 필요 — 옛 시스템이 oracle` (plan-spec이 `## Differential` 절을 필수로 만든다), 그 밖은 `check-first`{% else %}- **검증 방식:** `check-first` (유형이 `migration` 이면 differential 장치가 꺼져 있음을 알리고, 켜려면 `factory.yaml` `verification.differential: auto` 로 바꾸고 시드의 differential skill을 가져와야 한다고 안내){% endif %}
 
 ## 요청 원문
 <원문>
@@ -70,16 +81,17 @@ bin/judge --role classify --question prompts/judge/intake-risk.md --state <state
 <explorer 결론 + file:line>
 ```
 
-`bin/console --mode doc --body doc/specs/<slug>/00-intake.md --out doc/specs/<slug>/00-intake.html` 로 HTML을 만들고 경로를 안내한다.
+HTML은 만들지 않는다 — 사용자가 요청할 때만 `bin/console --mode doc --body doc/specs/<slug>/00-intake.md --out doc/specs/<slug>/00-intake.html`.
 
 ## 6. 다음 단계
 {% if loops.intake.mode == "lit" %}
 
-🔆 분류 결과를 보여주고 확인을 받은 뒤 `/plan doc/specs/<slug>/00-intake.md` 로 넘긴다.
+🔆 분류 결과와 권하는 경로를 보여주고 확인을 받은 뒤 넘긴다.
 {% else %}
 
-- lit 승격이면 분류 결과를 보여주고 확인을 받은 뒤 넘긴다
-- 아니면 바로 `/plan doc/specs/<slug>/00-intake.md` 로 넘긴다
+- lit 승격이면 분류 결과와 권하는 경로를 보여주고 확인을 받은 뒤 넘긴다
+- 아니면 바로 넘긴다
 {% endif %}
-- `bin/run-log loop_end '{"loop":"intake","slug":"<slug>","type":"…","risk":"…","promoted":true|false}'`
-- 아주 작은 chore(한 unit, 한두 파일, risk_paths 비접촉)는 사용자가 원하면 plan을 건너뛰고 tasks 한 개짜리 `03-tasks.md` 를 직접 만들어 `/execute` 로 갈 수 있다 — 이때도 사용자 확인을 받는다
+- 경로 quick → `/quick <요청>` (같은 slug를 쓴다 — 00-intake.md가 있으면 quick은 1단계의 slug·중복 확인을 건너뛴다)
+- 경로 plan → `/plan doc/specs/<slug>/00-intake.md`
+- `bin/run-log loop_end '{"loop":"intake","slug":"<slug>","type":"…","risk":"…","uncertainty":"…","route":"quick|plan","promoted":true|false}'`

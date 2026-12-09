@@ -190,11 +190,8 @@ allowed-tools: Read, Grep, Glob, Write, Task, Agent, WebSearch, WebFetch, Bash(g
 
 ### Step 9: HTML 생성 & 안내
 
-1. HTML을 만든다.
-   ```bash
-   bin/console --mode doc --body doc/specs/{slug}/01-brainstorm.md --out doc/specs/{slug}/01-brainstorm.html
-   ```
-2. 사용자에게 두 경로(md, html)와 Clarification 질문 수를 존댓말로 안내하고, 다음 단계로 `/plan-clarify doc/specs/{slug}/01-brainstorm.md` 를 권한다.
+1. HTML은 만들지 않는다 — 사용자가 요청할 때만 `bin/console --mode doc --body doc/specs/{slug}/01-brainstorm.md --out doc/specs/{slug}/01-brainstorm.html`. 결정은 2의 질문(plan-clarify의 결정 콘솔·대화)으로 받는다
+2. 사용자에게 md 경로와 Clarification 질문 수를 존댓말로 안내하고, 다음 단계로 `/plan-clarify doc/specs/{slug}/01-brainstorm.md` 를 권한다.
 
 ---
 

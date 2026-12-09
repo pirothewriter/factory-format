@@ -10,7 +10,6 @@ PRICES = {
     "opusplan": (4.0, 20.0),  # 계획은 opus, 실행은 sonnet — 보수적으로 opus 단가
     "sonnet": (2.0, 10.0),
     "haiku": (0.10, 0.50),
-    "jev": (0.042, 0.0),
 }
 
 # 역할 종류 → (model alias, effort)
@@ -48,7 +47,7 @@ LOOP_DEFAULTS = {
     "verify": (True, "dark"),
     "pr": (True, "lit"),
     "feedback": (True, "lit"),
-    "docs-sync": (True, "dark"),
+    "docs-sync": (False, "dark"),  # 개편 Phase 6 — opt-in
     "nightly-maintenance": (False, "dark"),
     "ci-triage": (False, "dark"),
 }
@@ -60,8 +59,6 @@ def price_key(model: str) -> str:
     m = (model or "").lower()
     if m in PRICES:
         return m
-    if "jev" in m:
-        return "jev"
     if m.startswith("claude-"):
         family = m.split("-")[1]
         if family in PRICES:

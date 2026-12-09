@@ -88,6 +88,28 @@
           "items": {
             "type": "string"
           }
+        },
+        "boundary_machine": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "boundary",
+              "enforceable"
+            ],
+            "properties": {
+              "boundary": {
+                "type": "string"
+              },
+              "enforceable": {
+                "type": "boolean"
+              },
+              "how": {
+                "type": "string"
+              }
+            }
+          }
         }
       }
     },
@@ -245,6 +267,9 @@
           "type": "string"
         },
         "note": {
+          "type": "string"
+        },
+        "apply": {
           "type": "string"
         }
       }

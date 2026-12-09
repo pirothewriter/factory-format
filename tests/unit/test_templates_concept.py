@@ -13,21 +13,21 @@ def out(tmp_path, factory_sample):
 
 
 def test_verification_rule_replaces_cascade(out):
-    # 목적: judge-cascade 대신 verification rule(V0~V4·S0~S4·용어 4종·모델 판정은 올리기만), 참조가 남지 않음
+    # 목적: judge-cascade 대신 verification rule(V0~V4·S0~S4·용어), 참조가 남지 않음
     assert not (out / ".claude/rules/judge-cascade.md").exists()
     s = (out / ".claude/rules/verification.md").read_text()
-    for x in ("V0", "V1", "V2", "V3", "V4", "S0", "S4", "검증", "판정", "리뷰", "올리기만", "L0'"):
+    for x in ("V0", "V1", "V2", "V3", "V4", "S0", "S4", "검증", "판정", "리뷰", "L0'"):
         assert x in s, x
     left = [p for p in out.rglob("*") if p.is_file() and p.suffix in (".md", ".toml") and "judge-cascade" in p.read_text()]
     assert left == []
     assert check.find_placeholders(out) == []
 
 
-def test_verify_skill_l1_escalates_only_and_strength(out):
-    # 목적: L1 결과 no·unclear는 실패 카운트가 아니라 L2로, 강도 escalate(LIT·HUMAN) 처리가 있음
+def test_verify_skill_without_l1_and_strength(out):
+    # 목적: L1 단계 없이 L0' → L2 → L3, 범위 이탈·n/a는 L2_REQUIRED로, 강도 escalate(LIT·HUMAN) 처리가 있음
     s = (out / ".claude/skills/verify/SKILL.md").read_text()
-    l1 = s[s.index("## 3. L1"):s.index("## 4. L2")]
-    assert "실패 카운트 +1" not in l1 and "L2" in l1
+    assert "## 3. L2" in s and "## 4. L3" in s and "L1" not in s and "bin/judge" not in s
+    assert "L2_REQUIRED: scope-drift" in s and "L2_REQUIRED: task-done" in s and "L3_REQUIRED" in s
     assert "LIT: strength" in s and "HUMAN_REQUIRED: strength" in s and "mergeable" in s
 
 

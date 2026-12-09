@@ -67,7 +67,7 @@ def test_factory_rejects_unknown_top_level_key(factory_sample):
 
 
 def test_verdict_llm_subschema():
-    # 목적: LLM용 판정 서브스키마를 별도로 꺼내 검증할 수 있는지(bin/judge가 사용)
+    # 목적: LLM용 판정 서브스키마를 별도로 꺼내 검증할 수 있는지(bin/xreview가 사용)
     validate({"answer": "yes", "confidence": 0.7, "reasons": []}, "verdict", defs="verdict_llm")
     with pytest.raises(BootstrapError):
         validate({"answer": "yes"}, "verdict", defs="verdict_llm")

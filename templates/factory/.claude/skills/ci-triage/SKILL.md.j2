@@ -1,3 +1,4 @@
+{# when: loops["ci-triage"].enabled #}
 ---
 name: ci-triage
 description: "(비활성 템플릿) 대상 레포의 실패한 CI 실행을 읽고 원인을 분류해 수정 제안(또는 intake 항목)을 만드는 loop. factory.yaml에서 loops.ci-triage.enabled=true로 켠 뒤 /loop로 수동 실행한다."
@@ -14,7 +15,7 @@ argument-hint: "[unit] [run-id]"
 
 1. 실패한 CI 실행을 찾는다: `cd <unit 레포> && gh run list --status failure --limit 5` (gh가 없으면 사용자에게 실패 로그를 붙여 달라고 한다)
 2. 실패 로그를 읽는다: `gh run view <run-id> --log-failed` — 출력이 크면 실패 단계 주변만 본다
-3. 원인을 분류한다(state에 로그 요약을 넣어 `bin/judge --role classify` 로 판정해도 된다):
+3. 원인을 분류한다:
    - **flaky**: 재실행으로 통과하는 비결정적 실패 — 재현 근거와 함께 보고만
    - **환경**: CI 설정·시크릿·러너 문제 — 사람에게 보고(🚧 외부 설정 변경은 gate)
    - **코드 회귀**: 최근 커밋이 깨뜨림 — 원인 커밋(file:line)과 수정 방향

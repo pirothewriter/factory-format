@@ -23,12 +23,6 @@
     "harness.codex": {
       "value": false
     },
-    "judge.provider": {
-      "value": {
-        "provider": "claude",
-        "model": "haiku"
-      }
-    },
     "domain": {
       "value": [
         {

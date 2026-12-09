@@ -10,7 +10,6 @@ import re
 import shutil
 import subprocess
 import sys
-import urllib.request
 
 from .common import BootstrapError, work_dir, write_json
 
@@ -77,37 +76,21 @@ def detect_optional() -> dict:
     if gh:
         r = _run(["gh", "auth", "status"])
         gh_authed = bool(r and r.returncode == 0)
-    ollama_running = False
-    if shutil.which("ollama"):
-        try:
-            with urllib.request.urlopen("http://localhost:11434/api/tags", timeout=2) as resp:
-                ollama_running = resp.status == 200
-        except OSError:
-            ollama_running = False
     return {
         "gh": gh,
         "gh_authed": gh_authed,
         "codex": shutil.which("codex") is not None,
-        "ollama": shutil.which("ollama") is not None,
-        "ollama_running": ollama_running,
-        # 키 값은 절대 기록하지 않는다(존재 여부만)
-        "openrouter_key": bool(os.environ.get("OPENROUTER_API_KEY")),
-        "typesafe_key": bool(os.environ.get("TYPESAFE_API_KEY")),
     }
 
 
 def status_line(info: dict, opt: dict) -> str:
     mark = lambda b: "✓" if b else "✗"  # noqa: E731
     return (f"claude {info['claude_version']} ✓ python {info['python']} ✓ git ✓ jq ✓ | "
-            f"gh {mark(opt['gh_authed'])} codex {mark(opt['codex'])} "
-            f"ollama {mark(opt['ollama_running'])} TYPESAFE_API_KEY {mark(opt.get('typesafe_key'))} "
-            f"OPENROUTER_API_KEY {mark(opt['openrouter_key'])}")
+            f"gh {mark(opt['gh_authed'])} codex {mark(opt['codex'])}")
 
 
 def warnings(opt: dict) -> list[str]:
     w = []
-    if not opt.get("typesafe_key") and not opt["openrouter_key"]:
-        w.append("TYPESAFE_API_KEY·OPENROUTER_API_KEY 없음 → judge 기본 provider를 claude/haiku로 설정합니다")
     if not opt["gh_authed"]:
         w.append("gh 미설치/미인증 → draft PR 자동 생성은 PR 단계에서 사람에게 안내합니다")
     if not opt["codex"]:

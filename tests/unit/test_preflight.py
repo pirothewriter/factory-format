@@ -44,16 +44,16 @@ def test_old_claude_or_missing_flags(monkeypatch):
 
 def test_env_json_never_contains_key_value(tmp_path, monkeypatch):
     # 목적: API 키 값이 .work/env.json(디스크)에 남지 않는지 — 존재 여부(bool)만 기록
-    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-secret-value")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-secret-value")  # 더 이상 읽지 않지만 어디에도 남지 않아야 한다
     monkeypatch.setenv("FACTORY_SKIP_CLAUDE_CHECK", "1")
     monkeypatch.setenv("FACTORY_WORK_ROOT", str(tmp_path))
     assert preflight.main(["--run", "r1"]) == 0
     raw = (tmp_path / "r1" / "env.json").read_text()
     assert "sk-or-secret-value" not in raw
-    assert json.loads(raw)["tools"]["openrouter_key"] is True
+    assert "openrouter_key" not in json.loads(raw)["tools"]
 
 
 def test_warnings_for_missing_optional_tools():
     # 목적: 선택 도구가 없을 때 실패가 아니라 기본값 변경 안내만 하는지
-    w = preflight.warnings({"openrouter_key": False, "gh_authed": False, "codex": False})
-    assert len(w) == 3 and any("haiku" in x for x in w)
+    w = preflight.warnings({"gh_authed": False, "codex": False})
+    assert len(w) == 2 and any("codex" in x for x in w)

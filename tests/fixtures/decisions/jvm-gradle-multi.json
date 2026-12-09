@@ -25,12 +25,6 @@
     "harness.codex": {
       "value": false
     },
-    "judge.provider": {
-      "value": {
-        "provider": "claude",
-        "model": "haiku"
-      }
-    },
     "verify.core": {
       "value": {
         "test": "cd .. && ./gradlew :core:test"

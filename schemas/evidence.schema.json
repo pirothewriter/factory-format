@@ -173,6 +173,13 @@
       "minimum": 1,
       "description": "task **Budget:** — fast green 시도 상한(넘으면 BUDGET_STOP)"
     },
+    "paths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "task **Paths:** 또는 **Files to Modify:** 경로 — 밖의 변경은 L2_REQUIRED: scope-drift"
+    },
     "strength": {
       "type": "object",
       "additionalProperties": false,
@@ -257,6 +264,54 @@
         },
         "ref": {
           "type": "string"
+        }
+      }
+    },
+    "visual": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "human_checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "result",
+          "at"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "result": {
+            "enum": [
+              "pass",
+              "fail"
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "diff_sha": {
+            "type": "string"
+          },
+          "after_attempts": {
+            "type": "integer",
+            "minimum": 0
+          }
         }
       }
     }

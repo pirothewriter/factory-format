@@ -167,10 +167,7 @@ AskUserQuestion:
    | q1 | 상태 관리 방식 | Redux | 결정 콘솔 | 2026-01-01 |
    ```
    방식은 `결정 콘솔` 또는 `대화` 로 적는다.
-3. 저장 후 HTML을 다시 만든다.
-   ```bash
-   bin/console --mode doc --body doc/specs/{slug}/01-brainstorm.md --out doc/specs/{slug}/01-brainstorm.html
-   ```
+3. `01-brainstorm.html` 이 이미 있을 때만 다시 만든다(`bin/console --mode doc --body doc/specs/{slug}/01-brainstorm.md --out doc/specs/{slug}/01-brainstorm.html`)
 4. 기록한다: `bin/run-log note '{"loop":"plan","slug":"{slug}","step":"clarify","resolved":N}'`
 
 ### Step 6: 추가 clarification 평가

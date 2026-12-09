@@ -1,20 +1,15 @@
 #!/usr/bin/env python3
 """bin/factory-sync — factory.yaml 의 models·providers 변경을 생성물에 반영 (Task 3.5)
 
-  bin/factory-sync [--dry-run] [--skip-eval]
+  bin/factory-sync [--dry-run]
 
 갱신 범위(이것만 바꾼다 — 사용자가 다듬은 본문은 건드리지 않는다):
 - .claude/agents/<role>.md  frontmatter의 model · effort
 - .claude/settings.json     model(lead) · env.ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL (다른 키 보존)
 - .codex/agents/<role>.toml model 줄 (models.codex_roles 기준 추가·수정·삭제)
-bin/judge·bin/xreview 는 실행할 때 factory.yaml 을 읽으므로 갱신할 것이 없다.
+bin/xreview 는 실행할 때 factory.yaml 을 읽으므로 갱신할 것이 없다.
 
-판정자 eval(하네스 보강 1.3): L1 판정자 설정(models.wrappers.judge·classify, judge.routes·accept_threshold,
-prompts/judge)의 지문이 evals/judge/baseline.json 과 다르면 `bin/judge-eval --accept` 를 먼저 돌린다.
-- 실패하면 아무것도 바꾸지 않고 종료 1 (judge.eval.on_change: required, 기본)
-- --skip-eval: eval 없이 진행(런 로그에 escalation 기록). baseline은 그대로라 bin/judge는 계속 escalate만 한다
-- judge.eval.on_change: warn 이면 경고만, off 면 검사하지 않는다
-- reviewer·senior-reviewer 모델 변경은 자동 eval이 없어 경고만 한다
+reviewer·senior-reviewer 모델 변경은 자동 eval이 없어 경고만 한다
 시드 업그레이드 전파와는 무관하다(팩토리 내부 동기화).
 
 종료 코드: 0 성공(변경 없음 포함) · 1 검증 실패 · 2 사용 오류
@@ -126,47 +121,11 @@ def plan(root: pathlib.Path, cfg: dict) -> tuple[list[tuple[pathlib.Path, str, s
     return changes, warnings
 
 
-def judge_eval_gate(root: pathlib.Path, cfg: dict, *, dry: bool, skip: bool) -> int:
-    """판정자 설정 지문이 바뀌었으면 eval을 통과해야 진행한다. 0 진행 · 1 중단."""
-    try:
-        from factory_bootstrap import judge_eval
-    except ImportError:
-        return 0
-    pol = judge_eval.policy(cfg)
-    same, fp, base = judge_eval.status(root, cfg)
-    if same or pol["on_change"] == "off":
-        return 0
-    head = f"판정자 설정이 바뀌었습니다(지문 {fp} ≠ baseline {(base or {}).get('fingerprint')})"
-    if pol["on_change"] == "warn":
-        print(f"  ⚠ {head} — judge.eval.on_change: warn 이라 eval 없이 진행합니다", file=sys.stderr)
-        return 0
-    if dry:
-        print(f"  ⚠ {head} — 실제 실행 시 bin/judge-eval --accept 를 먼저 돌립니다")
-        return 0
-    if skip:
-        print(f"  ⚠ {head} — --skip-eval: eval 없이 진행합니다. bin/judge는 eval 통과 전까지 escalate만 합니다",
-              file=sys.stderr)
-        rl = root / "bin" / "run-log"
-        if rl.is_file():
-            subprocess.run([sys.executable, str(rl), "escalation",
-                            json.dumps({"to": "human", "reason": "judge_eval_skipped", "fingerprint": fp})],
-                           capture_output=True, env={**os.environ, "FACTORY_ROOT": str(root)})
-        return 0
-    print(f"  {head} → bin/judge-eval --accept")
-    r = subprocess.run([sys.executable, str(root / "bin" / "judge-eval"), "--accept"],
-                       env={**os.environ, "FACTORY_ROOT": str(root)})
-    if r.returncode != 0:
-        print("✗ 판정자 eval 실패 — 아무것도 바꾸지 않았습니다. 설정을 되돌리거나 사례·문구를 고친 뒤 다시 실행하세요"
-              "(eval 없이 진행: --skip-eval)", file=sys.stderr)
-        return 1
-    return 0
-
-
 def main(argv: list[str]) -> int:
     if any(a in ("-h", "--help") for a in argv):
         print(__doc__.strip())
         return 0
-    unknown = [a for a in argv if a not in ("--dry-run", "--skip-eval")]
+    unknown = [a for a in argv if a not in ("--dry-run",)]
     if unknown:
         print(f"✗ 알 수 없는 인자: {unknown}", file=sys.stderr)
         return 2
@@ -185,9 +144,6 @@ def main(argv: list[str]) -> int:
     except (BootstrapError, OSError) as e:
         print(f"✗ factory.yaml 검증 실패 — 아무것도 바꾸지 않았습니다:\n{e}", file=sys.stderr)
         return 1
-    code = judge_eval_gate(root, cfg, dry=dry, skip="--skip-eval" in argv)
-    if code:
-        return code
     changes, warnings = plan(root, cfg)
     for w in sem_warnings + warnings:
         print(f"  ⚠ {w}", file=sys.stderr)

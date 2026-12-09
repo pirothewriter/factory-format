@@ -210,11 +210,7 @@ AskUserQuestion:
 ### Step 7: 결과 기록 & HTML
 
 1. `doc/specs/{slug}/04-implementation.md` 끝에 `## 문서 갱신 (doc-update)` 절을 추가하거나 갱신한다 — 일자, Step 5 요약 표, 반영/미반영 항목, 수정한 파일(`[unit]`/`[factory]` 구분). 04-implementation.md가 없으면 이 절만 담아 새로 만든다.
-2. HTML을 다시 만든다.
-   ```bash
-   bin/console --mode doc --body doc/specs/{slug}/04-implementation.md --out doc/specs/{slug}/04-implementation.html
-   ```
-3. 종료를 기록한다: `bin/run-log loop_end '{"loop":"docs-sync","slug":"{slug}","files_updated":N}'`. docs-sync를 단독 loop로 돌렸다면 런 요약 규칙(`.claude/rules/loops.md` §런 요약)을 따른다.
+2. 종료를 기록한다: `bin/run-log loop_end '{"loop":"docs-sync","slug":"{slug}","files_updated":N}'`. docs-sync를 단독 loop로 돌렸다면 런 요약 규칙(`.claude/rules/loops.md` §런 요약)을 따른다.
 
 ### Step 8: 요약 제시
 

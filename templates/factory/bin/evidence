@@ -3,7 +3,7 @@
 
   bin/evidence init <slug> <task> [--base SHA]     03-tasks.md의 Check·수용 기준으로 증거 파일 초기화(attempts 보존)
                                                    task 시작 시점 커밋(task_base)을 기록 — 기본은 unit worktree의 HEAD
-  bin/evidence add-judgment <slug> <task> '<json>' 판정 기록 추가 ({"level":"L1","question":"…","answer":"yes","p":0.9})
+  bin/evidence add-judgment <slug> <task> '<json>' 판정 기록 추가 ({"level":"L2","answer":"mergeable","note":"…"})
   bin/evidence check <slug> <task> [--json]        결정적 task-done 판정(L0') — 모델을 호출하지 않는다
   bin/evidence render <slug>                       doc/specs/<slug>/05-evidence.md + .html
   bin/evidence render <slug> --task X.Y --brief    리뷰 dispatch용 증거 요약(stdout, 작성자 서술 없음)
@@ -23,6 +23,14 @@
                                                    05-feedback.md 'Rework 기록'에 원인. task 시작 뒤 커밋이 있으면 거부
   bin/evidence outcome <slug> success|flawed|blocked|manual [--note N]   런 결과 분류 기록(health 지표의 기준)
                                                    success 출하 가능 · flawed 통과했지만 결함 발견 · blocked 막혀 중단 · manual 사람이 직접 마무리
+  bin/evidence fast-lane <unit> <slug> [--json]    fast lane(/quick) 전달 전 확인: worktree 깨끗함·red zone 없음·diff 상한·
+                                                   yellow characterization·테스트 약화 없음·지금 코드 그대로 fast green
+                                                   (0 전달 가능 · 1 아직 안 됨 · 3 정식 plan으로 승격)
+  bin/evidence status [<slug>] [--json]            task별 상태(대기·red·실패·green·리뷰·통과·막힘)와 마지막 실패 한 줄
+                                                   slug가 없으면 미완료 task가 있는 spec 전부
+  bin/evidence human-check <slug> --task X.Y --result pass|fail [--items I …] [--note N]   사람 실기 확인 기록(UI task)
+  bin/evidence visual-batch <slug> [--json]        묶음 끝에 사람에게 한 번에 물을 실기 확인 목록(run.apply 명령 포함)
+  bin/evidence overlap "<요청>" [--paths P …] [--json]   겹칠 수 있는 기존 spec·열린 worktree·미완료 task 후보(키워드·경로)
 
 종료 코드: 0 성공·통과 후보 · 1 실패 · 3 escalate(다음 단계는 출력의 next)·skip 위치 특정 불가 · 5 flaky
            · 2 사용 오류(잘못된 slug/task, 스키마 위반, 파일 없음)
@@ -111,38 +119,9 @@ def run_log(root: pathlib.Path, event: str, data: dict) -> None:
 
 
 def cmd_check(root: pathlib.Path, evidence, a) -> int:
-    from factory_bootstrap.common import BootstrapError
-
-    path = evidence.evidence_path(root, a.slug, a.task)
-    data = evidence.load(path)
-    if data is None:
-        raise BootstrapError(f"증거 파일이 없습니다: {path.relative_to(root)} (bin/evidence init → bin/verify)")
-    cfg = load_cfg(root)
-    unit = next((u for u in cfg.get("units", []) if u["id"] == data.get("unit")), None)
-    gate_path = evidence.evidence_path(root, a.slug, f"{data['unit']}-gate") if data.get("unit") else None
-    ctx = {"unit": unit, "gates": {g["id"]: g for g in cfg.get("gates", [])},
-           "gate_evidence": evidence.load(gate_path) if gate_path else None}
-    r = evidence.decide(data, evidence.unit_vcfg(cfg, data.get("unit")), ctx)
-    try:
-        if evidence.design_status(root, a.slug, a.task) != "approved":
-            r["reasons"].append("design: unapproved")  # 경고만 — 판정 코드는 바꾸지 않는다(OQ5)
-    except BootstrapError:
-        pass
-    data = evidence.load(path)
-    data["strength"] = r["strength"]
-    evidence.save(path, data)
-    evidence.add_judgment(root, a.slug, a.task, {"level": "L0'", "question": "task-done(evidence)",
-                                                  "answer": r["verdict"], "verdict": r["verdict"] if r["verdict"] in ("pass", "fail", "escalate") else "fail",
-                                                  "by": "bin/evidence check", "note": r["line"]})
+    r = evidence.check_task(root, load_cfg(root), a.slug, a.task)
     run_log(root, "verify", {"slug": a.slug, "task": a.task, "level": "L0'", "result": r["verdict"]})
-    st = r["strength"]
-    print(f"[{a.task}] {r['line']}")
-    print(f"  강도: 달성 {st['achieved']} · 요구 {st['required']}" + (f" · 권장 {st['recommended']}" if st.get("recommended") else ""))
-    for x in r["reasons"]:
-        if x:
-            print(f"  - {x}")
-    for x in r["next"]:
-        print(f"  → {x}")
+    print("\n".join(evidence.check_lines(a.task, r)))
     if a.json:
         print(json.dumps(r, ensure_ascii=False))
     return r["code"]
@@ -188,6 +167,101 @@ def cmd_quarantine(root: pathlib.Path, evidence, a) -> int:
             return 3
         print(f"✓ 제안 diff: {patch.relative_to(root)} — 적용하지 않았습니다. 사용자 승인 후 "
               f"`git -C <worktree> apply {patch}` 로 적용하고 `bin/evidence quarantine resolve {a.id} --accepted`")
+    return 0
+
+
+def cmd_fast_lane(root: pathlib.Path, a) -> int:
+    from factory_bootstrap import verify_runtime as vr
+
+    cfg = load_cfg(root)
+    units = {u["id"]: u for u in cfg.get("units") or []}
+    if a.unit not in units:
+        print(f"✗ 알 수 없는 unit: {a.unit} (가능: {', '.join(units)})", file=sys.stderr)
+        return 2
+    r = vr.fast_lane_check(root, cfg, units[a.unit], a.slug)
+    mark = {0: "✓", 1: "✗", 3: "⤴"}[r["code"]]
+    print(f"{mark} fast-lane [{a.unit}] {r['line']}")
+    for x in r["reasons"]:
+        print(f"  - {x}")
+    run_log(root, "verify", {"slug": a.slug, "unit": a.unit, "level": "fast-lane", "exit": r["code"],
+                             "result": {0: "pass", 1: "fail", 3: "escalate"}[r["code"]]})
+    if r["code"] == 3:
+        run_log(root, "escalation", {"slug": a.slug, "unit": a.unit, "to": "plan", "reason": "fast_lane"})
+    if a.json:
+        print(json.dumps(r, ensure_ascii=False))
+    return r["code"]
+
+
+def cmd_status(root: pathlib.Path, evidence, a) -> int:
+    rows = evidence.status(root, a.slug)
+    if a.json:
+        print(json.dumps(rows, ensure_ascii=False))
+        return 0
+    if not rows:
+        print("진행 중인 task가 없습니다")
+        return 0
+    for spec in rows:
+        counts = {}
+        for t in spec["tasks"]:
+            counts[t["state"]] = counts.get(t["state"], 0) + 1
+        print(f"## {spec['slug']} — " + " · ".join(f"{k} {v}" for k, v in counts.items()))
+        for t in spec["tasks"]:
+            extra = f" (fast 실패 {t['fast_failures']}회)" if t["fast_failures"] else ""
+            print(f"  {t['task']:<6} {t['state']:<8} {t['title']}{extra}" + (f" — {t['note']}" if t["note"] else ""))
+    return 0
+
+
+def cmd_human_check(root: pathlib.Path, evidence, a) -> int:
+    rec = evidence.add_human_check(root, a.slug, a.task, items=a.items, result=a.result, note=a.note, by=a.by)
+    mark = "✓" if rec["result"] == "pass" else "✗"
+    print(f"{mark} 사람 실기 확인 [{a.task}] {rec['result']} — 항목 {len(rec['items'])}개" + (f" · {a.note}" if a.note else ""))
+    if rec["result"] == "fail":
+        print("  → task를 execute로 돌립니다: 지적을 고치고 green을 다시 만든 뒤, 묶음 끝에서 재확인합니다")
+    run_log = root / "bin" / "run-log"
+    if run_log.is_file():
+        subprocess.run([sys.executable, str(run_log), "verify",
+                        json.dumps({"slug": a.slug, "task": a.task, "level": "human-check", "verdict": rec["result"],
+                                    "note": a.note}, ensure_ascii=False)],
+                       capture_output=True, env={**os.environ, "FACTORY_ROOT": str(root)})
+    return 0
+
+
+def cmd_visual_batch(root: pathlib.Path, evidence, a) -> int:
+    b = evidence.visual_batch(root, load_cfg(root), a.slug)
+    if a.json:
+        print(json.dumps(b, ensure_ascii=False))
+        return 0
+    if not b["tasks"]:
+        print("사람이 확인할 화면 변경이 없습니다(UI task가 없거나 모두 확인됨)")
+        return 0
+    print(f"## 실기 확인 묶음 — {a.slug} (task {len(b['tasks'])}개, 질문은 AskUserQuestion 한 번으로)")
+    for ap in b["apply"]:
+        print(f"  먼저 반영: [{ap['unit']}] cd {ap['cwd']} && {ap['cmd']}")
+    if not b["apply"]:
+        print("  반영 명령(run.apply) 없음 — 사람이 직접 앱에서 확인합니다")
+    for t in b["tasks"]:
+        tag = " (확인 뒤 코드 변경 — 재확인)" if t["state"] == "stale" else ""
+        print(f"  [{t['task']}] {t['title']}{tag}")
+        for it in t["items"]:
+            print(f"    - {it}")
+    print(f"  답을 받으면 task마다: bin/evidence human-check {a.slug} --task <X.Y> --result pass|fail --note \"…\"")
+    return 0
+
+
+def cmd_overlap(root: pathlib.Path, evidence, a) -> int:
+    found = evidence.overlap(root, a.request, a.paths)
+    if a.json:
+        print(json.dumps(found, ensure_ascii=False))
+        return 0
+    if not found:
+        print("✓ 겹치는 기존 작업 후보 없음")
+        return 0
+    print(f"⚠ 겹칠 수 있는 기존 작업 {len(found)}건 — 이어서 할지·새로 할지·취소할지 사용자에게 묻습니다")
+    for f in found[:10]:
+        why = ", ".join(filter(None, [("키워드 " + "·".join(f["keywords"])) if f["keywords"] else "",
+                                      ("경로 " + ", ".join(f["paths"][:3])) if f["paths"] else "",
+                                      (f"미완료 task {f['open_tasks']}개" if f.get("open_tasks") else "")]))
+        print(f"  - [{f['kind']}] {f['ref']} — {why}")
     return 0
 
 
@@ -256,6 +330,27 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("task")
     p.add_argument("--cause", required=True, choices=["context", "capability", "structure", "spec"])
     p.add_argument("--reason", required=True, help="무엇이 없어서 실패했나(맥락·능력·구조·명세)")
+    p = sub.add_parser("fast-lane")
+    p.add_argument("unit")
+    p.add_argument("slug")
+    p.add_argument("--json", action="store_true")
+    p = sub.add_parser("status")
+    p.add_argument("slug", nargs="?")
+    p.add_argument("--json", action="store_true")
+    p = sub.add_parser("overlap")
+    p.add_argument("request")
+    p.add_argument("--paths", nargs="*", default=[])
+    p.add_argument("--json", action="store_true")
+    p = sub.add_parser("human-check")
+    p.add_argument("slug")
+    p.add_argument("--task", required=True)
+    p.add_argument("--items", nargs="*", default=[], help="확인한 항목(생략하면 task의 **Visual:** 항목)")
+    p.add_argument("--result", required=True, choices=["pass", "fail"])
+    p.add_argument("--note", default="")
+    p.add_argument("--by", default="human")
+    p = sub.add_parser("visual-batch")
+    p.add_argument("slug")
+    p.add_argument("--json", action="store_true")
     p = sub.add_parser("outcome")
     p.add_argument("slug")
     p.add_argument("result", choices=["success", "flawed", "blocked", "manual"])
@@ -280,6 +375,16 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  check 작성자: {d['check_author']} — red 기록은 `bin/verify … --expect red --by {d['check_author']}` 로 남겨야 합니다")
         elif a.cmd == "check":
             return cmd_check(root, evidence, a)
+        elif a.cmd == "fast-lane":
+            return cmd_fast_lane(root, a)
+        elif a.cmd == "status":
+            return cmd_status(root, evidence, a)
+        elif a.cmd == "overlap":
+            return cmd_overlap(root, evidence, a)
+        elif a.cmd == "human-check":
+            return cmd_human_check(root, evidence, a)
+        elif a.cmd == "visual-batch":
+            return cmd_visual_batch(root, evidence, a)
         elif a.cmd == "render":
             if a.brief:
                 if not a.task:

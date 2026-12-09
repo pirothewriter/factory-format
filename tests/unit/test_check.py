@@ -82,7 +82,7 @@ def test_missing_loop_skill_is_error(factory):
     # 목적: 활성 loop의 skill이 없으면 구조 오류(Task 3.3 이후 경고 예외 없음), 비활성 loop는 검사 대상 아님
     shutil.rmtree(factory / ".claude/skills/execute")
     shutil.rmtree(factory / ".claude/skills/intake")
-    shutil.rmtree(factory / ".claude/skills/ci-triage")
+    shutil.rmtree(factory / ".claude/skills/ci-triage", ignore_errors=True)  # 개편 6: 비활성이면 애초에 없음
     errors, warnings = check.check_structure(factory)
     assert any("`execute`" in e for e in errors) and any("`intake`" in e for e in errors)
     assert not any("ci-triage" in x for x in errors + warnings)

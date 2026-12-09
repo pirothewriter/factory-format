@@ -160,6 +160,31 @@
               }
             }
           }
+        },
+        "apply_candidates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "apply",
+              "source"
+            ],
+            "properties": {
+              "apply": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "boundary_tools": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },

@@ -41,6 +41,7 @@ VERIFICATION_DEFAULTS = {
     "lessons": "required",          # D11
     "differential": "auto",         # D10
     "property": "suggest",          # D9
+    "escalation": {"l3_after_failures": 2, "human_after_failures": 3},
 }
 TEST_GLOBS = {
     "typescript": ["**/*.test.*", "**/*.spec.*", "**/__tests__/**"],
@@ -49,21 +50,11 @@ TEST_GLOBS = {
     "java": ["src/test/**"], "kotlin": ["src/test/**"], "jvm": ["src/test/**"],
 }
 DEFAULT_TEST_GLOBS = ["**/test/**", "**/tests/**", "**/*test*.*", "**/*spec*.*"]
-# 판단 전용 모델(Jev)이 약한 질문은 LLM으로 보낸다 — tests/judge 회귀 실측:
-# review-needed(다단계 정책 판단) Jev 45% vs Haiku 100% (2026-10-13)
-# criteria-coverage(기준↔check 짝 대조) Jev 75~88%(실행마다 흔들림) vs Haiku 94~100% (2026-10-15, OQ5: Jev 85% 미만이면 Haiku)
-# task-done(n/a task 전용) Jev 75~92% vs Haiku 92% — 같은 기준 적용(2026-10-15)
-JUDGE_ROUTES = {"review-needed": {"provider": "claude", "model": "haiku",
-                                  "reason": "다단계 정책 판단 — 회귀 실측 Jev 45% / Haiku 100%"},
-                "criteria-coverage": {"provider": "claude", "model": "haiku",
-                                      "reason": "기준↔check 짝 대조 — 회귀 실측 Jev 75~88% / Haiku 94~100%"},
-                "task-done": {"provider": "claude", "model": "haiku",
-                              "reason": "n/a task 텍스트 판정 — 회귀 실측 Jev 75~92%(흔들림) / Haiku 92%"}}
 ROLE_ERR = ("subagent 역할은 Claude Code 안에서 실행되므로 Claude 모델만 지정할 수 있습니다. "
             "다른 provider는 models.wrappers로 옮겨주세요.")
 HEADER = """# factory.yaml — 이 팩토리의 단일 출처(single source of truth)
 # - models.roles: subagent 역할별 모델 (Claude 모델만: opus|sonnet|haiku|fable|opusplan|inherit|claude-*)
-# - models.wrappers: bin/judge·bin/xreview 등 래퍼 역할 (providers에 정의된 어떤 provider든 가능)
+# - models.wrappers: bin/xreview 같은 래퍼 역할 (providers에 정의된 provider — Codex 교차 리뷰는 kind: codex-cli)
 # - 모델·provider를 바꾼 뒤에는 bin/factory-sync 를 실행하세요.
 """
 
@@ -241,9 +232,9 @@ def validate_semantics(cfg: dict) -> list[str]:
             errors.append(f"models.roles.{role}.model={rm['model']!r}: {ROLE_ERR}")
     providers = cfg["providers"]
     for name, w in cfg["models"]["wrappers"].items():
-        for label, ref in (("provider", w.get("provider")), ("fallback.provider", (w.get("fallback") or {}).get("provider"))):
-            if ref and ref not in providers:
-                errors.append(f"models.wrappers.{name}.{label}={ref!r}: providers에 정의되지 않았습니다")
+        ref = w.get("provider")
+        if ref and ref not in providers:
+            errors.append(f"models.wrappers.{name}.provider={ref!r}: providers에 정의되지 않았습니다")
     for name in models.ALWAYS_LIT:
         lp = cfg["loops"].get(name)
         if lp and lp["mode"] == "dark":
@@ -273,11 +264,9 @@ def validate_semantics(cfg: dict) -> list[str]:
     extra = [k for k in cfg["models"]["roles"] if k not in roles] if roster else []
     if extra:
         warnings.append(f"models.roles에 roster에 없는 역할이 있습니다(무시됨): {extra}")
-    for qid, route in (cfg["judge"].get("routes") or {}).items():
-        if route["provider"] not in providers:
-            errors.append(f"judge.routes.{qid}.provider={route['provider']!r}: providers에 정의되지 않았습니다")
-    if cfg["judge"]["escalation"]["human_after_failures"] <= cfg["judge"]["escalation"]["l3_after_failures"]:
-        errors.append("judge.escalation.human_after_failures는 l3_after_failures보다 커야 합니다")
+    esc = cfg["verification"]["escalation"]
+    if esc["human_after_failures"] <= esc["l3_after_failures"]:
+        errors.append("verification.escalation.human_after_failures는 l3_after_failures보다 커야 합니다")
     if errors:
         raise BootstrapError("factory.yaml 의미 검증 실패:\n  - " + "\n  - ".join(errors))
     return warnings
@@ -332,6 +321,9 @@ def compose(intake: dict, proposal: dict, final: dict, env: dict, units: list[di
         rv = _value(dec, f"run.{uid}")
         run = parse_run_text(_custom(dec, f"run.{uid}")) if rv == "custom" or _custom(dec, f"run.{uid}") else (
             {k: rv[k] for k in ("start", "health", "stop") if rv.get(k)} if isinstance(rv, dict) else None)
+        av = _custom(dec, f"apply.{uid}") or _value(dec, f"apply.{uid}")
+        if isinstance(av, str) and av not in ("none", "custom", ""):
+            run = {**(run or {}), "apply": av}
         lang = (a.get("stack") or {}).get("lang") or st["lang"]
         tests = {"globs": hints.get("globs") or default_test_globs(lang)}
         for k in ("junit", "property_tool", "e2e_tool"):
@@ -342,6 +334,9 @@ def compose(intake: dict, proposal: dict, final: dict, env: dict, units: list[di
                  "verify": verify,
                  "tests": tests, "run": run,
                  "risk_paths": [r["glob"] for r in a.get("risk_paths", []) if r.get("glob")]}
+        bt = list(dict.fromkeys(t for s in u["stacks"] for t in s.get("boundary_tools") or []))
+        if bt:
+            entry["boundary_tools"] = bt
         yellow = [r["glob"] for r in a.get("yellow_paths", []) if r.get("glob")]
         if yellow:
             entry["zones"] = {"yellow": yellow}
@@ -360,20 +355,12 @@ def compose(intake: dict, proposal: dict, final: dict, env: dict, units: list[di
         model = _custom(dec, f"model.{r['role']}") or _value(dec, f"model.{r['role']}", r["model"])
         role_models[r["role"]] = {"model": model, "effort": r["effort"]}
 
-    if tools.get("typesafe_key"):
-        default_judge = {"provider": "typesafe", "model": "jev-latest"}
-    elif tools.get("openrouter_key"):
-        default_judge = {"provider": "openrouter", "model": "typesafe/jev-latest"}
-    else:
-        default_judge = {"provider": "claude", "model": "haiku"}
-    judge = dict(_value(dec, "judge.provider", default_judge))
-    if judge["provider"] != "claude":
-        judge["fallback"] = {"provider": "claude", "model": "haiku"}
-
+    optin = set(_list(_value(dec, "optin", [])))  # 개편 Phase 6 — 쓰이지 않던 장치는 고른 것만
     loops = {}
     for name, (enabled, mode) in models.LOOP_DEFAULTS.items():
         prop = (proposal.get("loops") or {}).get(name, {}).get("mode", mode)
-        loops[name] = {"enabled": enabled, "mode": _value(dec, f"loop.{name}", prop)}
+        loops[name] = {"enabled": enabled or name in optin, "mode": _value(dec, f"loop.{name}", prop)}
+    codex_on = bool(_value(dec, "harness.codex", bool(tools.get("codex"))))
 
     domain = _list(_value(dec, "domain", []))
     pick = lambda typ: {d["id"] for d in domain if isinstance(d, dict) and d.get("type") == typ}  # noqa: E731
@@ -388,31 +375,29 @@ def compose(intake: dict, proposal: dict, final: dict, env: dict, units: list[di
         "units": out_units,
         "providers": {
             "claude": {"kind": "claude-code"},
-            "typesafe": {"kind": "typesafe", "base_url": "https://api.typesafe.ai", "key_env": "TYPESAFE_API_KEY"},
-            "openrouter": {"kind": "openai-compatible", "base_url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY"},
             "codex": {"kind": "codex-cli", "model": None},
-            "ollama": {"kind": "ollama", "base_url": "http://localhost:11434", "model": "qwen3:8b"},
         },
         "models": {
             "pins": dict(models.PINS),
             "lead": {"model": _custom(dec, "model.lead") or _value(dec, "model.lead", models.LEAD_MODEL)},
             "roles": role_models,
-            "wrappers": {"judge": judge, "classify": copy.deepcopy(judge), "xreview": {"provider": "codex"}},
+            "wrappers": {"xreview": {"provider": "codex", "threshold": 0.8}} if "xreview" in optin and codex_on else {},
             "codex_roles": {},
         },
-        "judge": {"accept_threshold": 0.8, "escalation": {"l3_after_failures": 2, "human_after_failures": 3},
-                  "routes": dict(JUDGE_ROUTES) if judge["provider"] != "claude" else {}},
-        "verification": copy.deepcopy(VERIFICATION_DEFAULTS),
+        "verification": {**copy.deepcopy(VERIFICATION_DEFAULTS),
+                         "differential": VERIFICATION_DEFAULTS["differential"] if "differential" in optin else "off"},
+        "fast_lane": {"enabled": True, "diff_lines_max": 400},
         "loops": loops,
-        "dark_policy": {"promote_to_lit_if": {"touches_risk_paths": True, "judge_unclear": True, "diff_lines_over": 400}},
-        "execution": {"unit": "subagent", "parallel_max": None, "worktree_root": "{factory}/.worktrees"},
+        "dark_policy": {"promote_to_lit_if": {"touches_risk_paths": True, "diff_lines_over": 400}},
+        "execution": {"unit": "subagent", "parallel_max": None, "worktree_root": "{factory}/.worktrees",
+                      "heavy_concurrency": 1},
         "pr": {"auto_create": "draft", "merge": "human"},
         "gates": gates,
         "rules": [r for r in proposal["rules"] if r["id"] in pick("rule")],
         "skills": [s for s in proposal["skills"] if s["id"] in pick("skill")],
         "roster": roster,
         "dependency_patterns": list(proposal.get("dependency_patterns", [])),
-        "harness": {"claude": True, "codex": bool(_value(dec, "harness.codex", bool(tools.get("codex"))))},
+        "harness": {"claude": True, "codex": codex_on},
         "mcp": {"optional": _list(_value(dec, "mcp", []))},
         "logging": {"usage": True, "hooks": bool(_value(dec, "logging.hooks", False)), "runs_dir": "logs/runs"},
         "artifacts": {"publish_option": bool(_value(dec, "artifacts", False))},
@@ -431,18 +416,12 @@ def main(argv: list[str]) -> int:
     cfg = compose(read_json(wd / "intake.json"), read_json(wd / "proposal.json"), read_json(wd / "decisions.json"),
                   env, read_json(wd / "units.json"), analyses)
     warnings = apply_check_first_fallback(cfg) + validate_semantics(cfg)
-    jp = cfg["models"]["wrappers"]["judge"]["provider"]
-    key_env = cfg["providers"].get(jp, {}).get("key_env")
-    if key_env and not env.get("tools", {}).get({"TYPESAFE_API_KEY": "typesafe_key",
-                                                  "OPENROUTER_API_KEY": "openrouter_key"}.get(key_env, ""), False):
-        warnings.append(f"judge provider가 {jp}인데 {key_env}가 없습니다 — 키를 설정하기 전까지 "
-                        "bin/judge는 fallback(claude/haiku)으로 동작합니다")
     for w in warnings:
         print(f"  ⚠ {w}", file=sys.stderr)
     rows = feature_map_rows(read_json(wd / "decisions.json")["decisions"], analyses)
     write_json(wd / "feature_map.json", rows)
     path = write_yaml(wd / "factory.yaml", cfg)
     path.write_text(HEADER + path.read_text(encoding="utf-8"), encoding="utf-8")
-    print(f"  ✓ factory.yaml (unit {len(cfg['units'])} · 역할 {len(cfg['roster'])} · judge {cfg['models']['wrappers']['judge']['provider']}"
+    print(f"  ✓ factory.yaml (unit {len(cfg['units'])} · 역할 {len(cfg['roster'])}"
           f" · codex {'on' if cfg['harness']['codex'] else 'off'})")
     return 0

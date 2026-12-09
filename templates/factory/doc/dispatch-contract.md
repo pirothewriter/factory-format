@@ -1,6 +1,6 @@
 # 디스패치 계약
 
-멤버(서브에이전트) 프롬프트에 반드시 담는 필드입니다. **이 계약 + 해당 에이전트 정의(`.claude/agents/*.md`)가 이미 보유한 정보**를 조합합니다. 에이전트가 이미 아는 것(담당 경계·verify 명령·금지사항·커밋 금지)은 다시 쓰지 않습니다.
+멤버(서브에이전트) 프롬프트에 반드시 담는 필드입니다. **프롬프트 첫 줄은 `[<slug>/<task>]`** 입니다(task가 없으면 `[<slug>]`) — SubagentStop hook이 이 줄로 dispatch 기록과 리뷰 판정을 증거에 붙이므로, lead가 `bin/run-log dispatch`·`bin/evidence add-judgment` 를 따로 부르지 않습니다. **이 계약 + 해당 에이전트 정의(`.claude/agents/*.md`)가 이미 보유한 정보**를 조합합니다. 에이전트가 이미 아는 것(담당 경계·verify 명령·금지사항·커밋 금지)은 다시 쓰지 않습니다.
 
 ## 필수 필드
 
@@ -18,6 +18,7 @@
 ## 골격
 
 ```
+[{slug}/{X.Y}]
 ## 목표
 {무엇을 왜} — doc/specs/{slug}/03-tasks.md 의 Task {X.Y}
 
@@ -34,7 +35,7 @@
 Check: {03-tasks.md의 **Check:** 그대로}
 순서(check-first):
 1. check(테스트)를 먼저 작성하고 `bin/verify {unit} {slug} --tier fast --task {X.Y} --expect red` — 실패(red: ok)여야 한다. 통과하면 check가 아직 아무것도 검사하지 않는 것이니 check를 고친다
-2. 구현한 뒤 `bin/verify {unit} {slug} --tier fast --task {X.Y}` 를 통과할 때까지 반복한다. 보고 직전 마지막 실행에는 `--red-check` 를 붙이고 출력 표를 그대로 보고한다
+2. 구현한 뒤 `bin/verify {unit} {slug} --tier fast --task {X.Y}` 를 통과할 때까지 반복한다. 보고 직전 마지막 실행에는 `--red-check` 를 붙이고 출력 표와 `L0' 판정` 블록을 그대로 보고한다
 (Check가 refactor면 1 대신 변경 전에 `--tier fast` 를 한 번 돌려 기준선 green을 남긴다. n/a면 1을 건너뛴다)
 (**Property:** 가 있으면 property 테스트를 함께 쓰고, 찾은 최소 실패 사례는 예시 회귀 테스트로 저장한다)
 
@@ -65,6 +66,7 @@ Check: {03-tasks.md의 **Check:** 그대로}
   2. 수용 기준 중 check가 실제로 검사하지 않는 것이 있습니까?
   3. check 면제(n/a·refactor)나 red-check unsupported 사유가 타당합니까? 증거의 oracle 강도(달성/요구)가 위험에 맞습니까? integration이라 선언한 check가 실제 경계(DB·HTTP·파일)를 지납니까?
 - 답은 mergeable / fix-then-merge / rework 와 근거(`파일:라인`)로 받습니다. 질문 1에서 변형을 찾으면 fix-then-merge 이상입니다
+- 프롬프트 첫 줄 `[<slug>/<task>]` 를 빠뜨리지 않습니다. 리뷰어 보고 끝의 ```` ```verdict ```` 블록을 hook이 증거에 기록합니다. 블록이 없거나 형식이 틀리면 그때만 lead가 `bin/evidence add-judgment` 로 남깁니다
 
 ## 조사를 넘길 때
 

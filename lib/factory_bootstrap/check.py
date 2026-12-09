@@ -87,11 +87,26 @@ def _is_data(line: str, start: int, end: int, corpus: str) -> bool:
     return bool(window) and window in corpus
 
 
+PRUNE_DIRS = {"node_modules", "__pycache__", ".venv", "venv"}
+
+
+def _scan_files(root: pathlib.Path):
+    """검사 대상 파일 — 제외 경로(.worktrees·logs·.git 등)와 node_modules는 들어가지도 않는다.
+
+    rglob으로 전부 훑은 뒤 거르면 대상 레포 사본(.worktrees)이 큰 팩토리에서 몇 분씩 걸린다."""
+    for dp, dns, fns in os.walk(root):
+        rel_d = pathlib.Path(dp).relative_to(root).as_posix()
+        prefix = "" if rel_d == "." else rel_d + "/"
+        dns[:] = [d for d in dns if d not in PRUNE_DIRS and not (prefix + d + "/").startswith(SKIP_PREFIXES)]
+        for fn in fns:
+            yield pathlib.Path(dp) / fn
+
+
 def find_placeholders(root: pathlib.Path) -> list[str]:
     hits = []
     corpus = _data_corpus(root)
-    for p in sorted(root.rglob("*")):
-        if not p.is_file() or p.suffix not in SCAN_SUFFIXES:
+    for p in sorted(_scan_files(root)):
+        if p.suffix not in SCAN_SUFFIXES:
             continue
         rel = p.relative_to(root).as_posix()
         if rel.startswith(SKIP_PREFIXES) or p.name in SKIP_FILES:
@@ -293,6 +308,30 @@ def verify_plan(unit: dict) -> list[tuple[str, str]]:
     return out
 
 
+def measured_budgets(cfg: dict, results: list[dict]) -> dict[str, int]:
+    """DoD에서 잰 fast tier 시간 → unit별 예산 max(60, ceil(실측 × 2)). 실측이 없는 unit은 뺀다(개편 Phase 3.2)."""
+    import math
+
+    out = {}
+    for u in cfg["units"]:
+        times = [r["seconds"] for r in results if r["unit"] == u["id"] and str(r["kind"]).startswith("fast.")
+                 and r.get("code") is not None]  # 건너뛴 명령(확인 거절)은 실측이 아니다
+        if times:
+            out[u["id"]] = max(60, math.ceil(sum(times) * 2))
+    return out
+
+
+def write_measured_budgets(root: pathlib.Path, cfg: dict, results: list[dict]) -> pathlib.Path | None:
+    b = measured_budgets(cfg, results)
+    if not b:
+        return None
+    p = root / "doc" / "bootstrap" / "fast-budget.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"rule": "max(60, ceil(DoD fast 실측 × 2))", "units": b}, ensure_ascii=False, indent=2) + "\n",
+                 encoding="utf-8")
+    return p
+
+
 def budget_warnings(cfg: dict, results: list[dict]) -> list[str]:
     """fast tier 총 시간이 verification.fast_budget_sec를 넘은 unit — 경고만(DoD 실패 아님, OQ6)."""
     budget = (cfg.get("verification") or {}).get("fast_budget_sec")
@@ -397,6 +436,9 @@ def check_factory(root: pathlib.Path, *, verify: bool, yes: bool) -> int:
     status = "ready" if passed else "incomplete"
     status_file.write_text(status + "\n", encoding="utf-8")
     warns = budget_warnings(cfg, results)
+    bp = write_measured_budgets(root, cfg, results)
+    if bp:
+        print(f"  ✓ unit별 fast 예산(DoD 실측 × 2, 최소 60초) → {bp.relative_to(root)}")
     for w in warns:
         print(f"  ⚠ {w}")
     report = write_report(root, results, status, warns)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """bin/verify — unit의 fast/gate verify를 worktree에서 실행하고 증거를 남긴다 (L0)
 
-  bin/verify <unit> <slug> --tier fast|gate [--task X.Y] [--expect red|green] [--red-check] [--reuse] [--only <name>] [--by <role>]
+  bin/verify <unit> <slug> --tier fast|gate [--task X.Y] [--expect red|green] [--red-check [--no-check]] [--reuse] [--only <name>] [--by <role>]
 
 - 작업 경로는 bin/wt index에서 찾는다(--workdir로 직접 지정 가능). 변경 파일 기준은 task 시작 시점
   (bin/evidence init이 기록한 task_base, 없으면 첫 --expect red 시점) → 없으면 worktree 생성 시점. --base로 직접 지정 가능
@@ -12,7 +12,10 @@
 - --red-check: 구현만 base로 되돌린 임시 사본에서 이번 task의 테스트가 실패하는지 확인한다
 - --reuse: 같은 코드(head·diff 지문)·같은 명령으로 통과한 마지막 fast green이 있으면 다시 실행하지 않고 그 결과를 쓴다
   (시도를 쌓지 않아 예산을 쓰지 않는다). --red-check와 함께면 그 시도에 red-check 결과가 있어야 한다
-- 시도는 logs/evidence/<slug>/<task|unit-tier>.json 에 append된다
+- 시도는 logs/evidence/<slug>/<task|unit-tier>.json 에 append된다. --task의 증거 파일이 없으면 03-tasks.md로 먼저 만든다
+  (bin/evidence init과 같음 — task 시작 시점은 지금 worktree HEAD)
+- --red-check가 통과하면 끝에 L0' 판정(bin/evidence check와 같음)까지 하고 `L0' 판정: …` 블록을 출력한다(--no-check로 끔).
+  종료 코드는 verify 결과 그대로다 — 다음 단계는 L0' 블록의 `→` 줄이 정한다
 
 종료 코드: 0 통과 · 1 실패(fail·timeout·unexpected-pass·red-check 실패) · 5 flaky만 · 2 사용 오류 · 4 환경 오류
 """
@@ -38,6 +41,25 @@ def run_log(root: pathlib.Path, event: str, data: dict) -> None:
                        capture_output=True, env={**os.environ, "FACTORY_ROOT": str(root)})
 
 
+LEAD_BUDGET_NOTICE = 5  # 연속 예산 초과가 이 횟수 이상이면 lead에게 한 줄
+
+
+def l0p(root: pathlib.Path, cfg: dict, evidence, a) -> int | None:
+    """--red-check 통과 뒤 L0' 판정을 이어서 한다(장부 호출 1회 절약). 실패해도 verify 결과는 바꾸지 않는다."""
+    from factory_bootstrap.common import BootstrapError
+
+    try:
+        r = evidence.check_task(root, cfg, a.slug, a.task)
+    except BootstrapError as e:
+        print(f"  ⚠ L0' 판정을 건너뜁니다: {e}")
+        return None
+    run_log(root, "verify", {"slug": a.slug, "task": a.task, "level": "L0'", "result": r["verdict"]})
+    print(f"L0' 판정: {r['verdict']} (코드 {r['code']})")
+    for x in evidence.check_lines(a.task, r):
+        print("  " + x)
+    return r["code"]
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="bin/verify", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -47,6 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--task")
     ap.add_argument("--expect", choices=["red", "green"], default="green")
     ap.add_argument("--red-check", action="store_true")
+    ap.add_argument("--no-check", action="store_true", help="--red-check 뒤 L0' 판정을 하지 않음")
     ap.add_argument("--reuse", action="store_true", help="같은 코드로 이미 통과한 마지막 fast green이 있으면 재실행하지 않음")
     ap.add_argument("--only")
     ap.add_argument("--workdir", type=pathlib.Path, help="worktree 대신 이 경로에서 실행(테스트·수동 확인용)")
@@ -85,8 +108,19 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         unit = units[a.unit]
         key = a.task or f"{a.unit}-{a.tier}"
-        evidence.evidence_path(root, a.slug, key)  # slug·task 검증(실행 전에 거부)
+        epath = evidence.evidence_path(root, a.slug, key)  # slug·task 검증(실행 전에 거부)
         workdir = a.workdir.resolve() if a.workdir else None
+        if a.task and not epath.exists() and (root / "doc" / "specs" / a.slug / "03-tasks.md").is_file():
+            base = a.base
+            if not base:
+                try:
+                    wd = workdir or vr.resolve_workdir(root, unit, a.slug)[0]
+                    base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=wd, capture_output=True,
+                                          text=True).stdout.strip() or None
+                except BootstrapError:
+                    base = None
+            d = evidence.init(root, a.slug, a.task, task_base=base)
+            print(f"  ✓ 증거 초기화(자동): {epath.relative_to(root)} (check={d['check']['kind']}, 기준 {len(d['criteria'])}개)")
         prev = vr.reusable_green(root, unit, a.slug, a.task, red_check=a.red_check, workdir=workdir, base_sha=a.base,
                                  prefer_task_base=a.base is None) if a.reuse else None
         if prev:
@@ -97,6 +131,8 @@ def main(argv: list[str] | None = None) -> int:
                                      "level": "L0", "exit": 0, "duration_s": 0, "result": "pass", "reused": True})
             if a.json:
                 print(json.dumps(prev, ensure_ascii=False))
+            if a.red_check and not a.no_check:
+                l0p(root, cfg, evidence, a)
             return 0
         attempt = vr.verify_tier(root, cfg, unit, a.slug, a.tier, task=a.task, expect=a.expect, only=a.only,
                                  workdir=workdir, base_sha=a.base, prefer_task_base=a.base is None)
@@ -116,12 +152,15 @@ def main(argv: list[str] | None = None) -> int:
     print(vr.render_table(a.unit, attempt))
     vcfg = cfg.get("verification") or {}
     if "budget_exceeded" in attempt:
+        # 개편 Phase 3.2 — 예산 초과는 사람에게 올리지 않는다. 런 로그(런 요약)에만 남기고, 오래 이어지면 lead에게 한 줄
         n, alert = vr.update_budget(root, a.unit, attempt["budget_exceeded"], int(vcfg.get("fast_budget_alert_after", 2)))
         if alert:
-            print(f"🛑 BUDGET_ALERT [{a.unit}] fast tier가 {n}회 연속 예산({vcfg.get('fast_budget_sec')}초)을 넘었습니다 "
-                  f"— 사용자에게 알리고 fast.test 개선 task를 제안하세요(작업은 계속)")
-            run_log(root, "escalation", {"slug": a.slug, "task": a.task, "unit": a.unit, "to": "human",
-                                         "reason": "fast_budget", "consecutive": n})
+            run_log(root, "note", {"slug": a.slug, "task": a.task, "unit": a.unit, "kind": "fast_budget",
+                                   "consecutive": n, "budget_sec": vr.fast_budget(root, cfg, unit),
+                                   "duration_s": attempt["duration_s"]})
+        if n >= LEAD_BUDGET_NOTICE:
+            print(f"  ⚠ fast tier가 {n}회 연속 예산({vr.fast_budget(root, cfg, unit)}초)을 넘었습니다 — 관련 테스트만 고르는 "
+                  f"fast.test($CHANGED_FILES·$CHANGED_TESTS)가 동작하는지 확인하세요(사람에게 올리지 않음, 작업은 계속)")
     if a.task and a.tier == "fast" and a.expect == "green":
         for g in evidence.loop_guard(saved, evidence.unit_vcfg(cfg, a.unit)):  # 예산·진전 없음(하네스 보강 2.1)
             print(f"🛑 {g['code']} [{a.task}] {g['line']}")
@@ -133,6 +172,8 @@ def main(argv: list[str] | None = None) -> int:
                              "result": {0: "pass", 1: "fail", 5: "flaky"}.get(code, str(code))})
     if a.json:
         print(json.dumps(attempt, ensure_ascii=False))
+    if code == 0 and a.red_check and a.task and not a.no_check:
+        l0p(root, cfg, evidence, a)
     return code
 
 

@@ -5,11 +5,6 @@ on:
     branches: [main, "preflight/**"]
   pull_request:
   workflow_dispatch:
-    inputs:
-      judge_regression:
-        description: "judge 판정 회귀(Jev 실호출, TYPESAFE_API_KEY 시크릿 필요)도 실행"
-        type: boolean
-        default: false
 
 jobs:
   test:
@@ -46,24 +41,3 @@ jobs:
       - name: pytest gate (slow 포함 — bootstrap E2E·loop-sim)
         run: .venv/bin/python -m pytest -m ""
 
-  judge-regression:
-    name: judge 판정 회귀 (Jev 직결)
-    if: github.event_name == 'workflow_dispatch' && inputs.judge_regression
-    runs-on: ubuntu-latest
-    env:
-      TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - run: |
-          python -m venv .venv
-          .venv/bin/pip install -q -r requirements-dev.txt
-      # review-needed는 judge.routes로 Claude에 보내는 질문이라 CI(Claude 없음)에서는 제외한다
-      - run: .venv/bin/python tests/judge/run_regression.py --providers typesafe/jev-latest --questions intake-type,intake-risk,task-done,scope-drift
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: judge-regression-report
-          path: tests/judge/reports/

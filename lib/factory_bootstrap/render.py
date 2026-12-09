@@ -23,10 +23,16 @@ from . import __version__
 from .common import SCHEMAS, CONSOLE, TEMPLATES, BootstrapError, read_json, read_yaml, venv_python, work_dir
 
 WHEN_RE = re.compile(r"^\{#\s*when:\s*(.+?)\s*#\}\s*\n")
+# .j2가 아닌 파일의 조건부 생성(개편 Phase 6 — opt-in 장치). 경로 접두어 → jinja 식
+PATH_WHEN = [
+    (".claude/skills/doc-update/", 'loops["docs-sync"].enabled'),
+    ("bin/xreview", "models.wrappers.xreview is defined"),
+    ("schemas/verdict.schema.json", "models.wrappers.xreview is defined"),
+]
 TOKENS = {"__role__": ("roster", "role", "role"), "__unit__": ("units", "unit", "id"),
           "__rule__": ("rules", "rule", "id"), "__skill__": ("skills", "skill", "id")}
 # 팩토리 bin/* 이 재사용하는 시드 모듈 (→ <factory>/.factory/lib/factory_bootstrap/)
-RUNTIME_MODULES = ["common.py", "compose.py", "console.py", "models.py", "check.py", "reports.py", "evidence.py", "verify_runtime.py", "red_check.py", "test_integrity.py", "judge_eval.py",
+RUNTIME_MODULES = ["common.py", "compose.py", "console.py", "models.py", "check.py", "reports.py", "evidence.py", "verify_runtime.py", "red_check.py", "test_integrity.py", "stats.py", "hooks.py",
                    "detectors/__init__.py"]
 HISTORY_FILES = ["intake.json", "manifest.json", "units.json", "proposal.json", "decisions.json",
                  "decisions-console.json", "usage.jsonl", "env.json"]
@@ -65,6 +71,30 @@ def make_env(root: pathlib.Path) -> jinja2.Environment:
     return env
 
 
+def _boundary_suggest() -> dict:
+    from .detectors.runtime import BOUNDARY_SUGGEST
+
+    return dict(BOUNDARY_SUGGEST)
+
+
+def unmachined_boundaries(cfg: dict, analyses: dict | None) -> list[dict]:
+    """경계 규칙이 있는데 기계 검사 도구가 없는 unit(→ CLAUDE.md 첫 작업 후보). 개편 Phase 5.2"""
+    from .detectors.runtime import BOUNDARY_SUGGEST
+
+    out = []
+    for u in cfg["units"]:
+        a = (analyses or {}).get(u["id"]) or {}
+        bs = (a.get("structure") or {}).get("boundaries") or []
+        machine = {x["boundary"]: x for x in (a.get("structure") or {}).get("boundary_machine") or []}
+        if not bs or u.get("boundary_tools"):
+            continue
+        todo = [b for b in bs if (machine.get(b) or {}).get("enforceable", True)]
+        tool = BOUNDARY_SUGGEST.get((u.get("stack") or {}).get("lang") or "")
+        if todo and tool:
+            out.append({"unit": u["id"], "count": len(todo), "tool": tool})
+    return out
+
+
 def context(cfg: dict, factory_path: str, run_id: str, analyses: dict | None = None) -> dict:
     roles = {r["role"]: {**r, **cfg["models"]["roles"].get(r["role"], {})} for r in cfg.get("roster", [])}
     return {
@@ -78,6 +108,10 @@ def context(cfg: dict, factory_path: str, run_id: str, analyses: dict | None = N
         "units_by_id": {u["id"]: u for u in cfg["units"]},
         "enabled_loops": [k for k, v in cfg["loops"].items() if v["enabled"]],
         "analyses": analyses or {},
+        "boundary_suggest": _boundary_suggest(),
+        "unmachined_boundaries": unmachined_boundaries(cfg, analyses),
+        # app-drive 대상: 기동 명령(run.start)이 있는 unit. E2E 도구 없이 브라우저로 조작하는 실사용이 있어 run.start만 본다
+        "drive_units": [u for u in cfg["units"] if (u.get("run") or {}).get("start")],
         # 한 단어 명령(make, pytest 등)을 접두 허용하면 하위 명령 전체가 열리므로 두 단어 이상만 허용 규칙에 넣는다
         "verify_commands": verify_permission_prefixes(cfg),
         "unit_repos": list(dict.fromkeys(u["repo"] for u in cfg["units"])),
@@ -113,6 +147,9 @@ def render_tree(cfg: dict, staging: pathlib.Path, factory_path: str, run_id: str
             continue  # _macros/ 는 include·import 전용(출력하지 않음)
         is_tpl = rel.endswith(".j2")
         out_rel_base = rel[:-3] if is_tpl else rel
+        cond = next((expr for prefix, expr in PATH_WHEN if out_rel_base.startswith(prefix)), None)
+        if cond and not env.compile_expression(cond, undefined_to_none=False)(**base_ctx):
+            continue
         for out_rel, extra in _expand(out_rel_base, base_ctx):
             ctx = {**base_ctx, **extra}
             dst = staging / out_rel
@@ -144,12 +181,6 @@ def render_tree(cfg: dict, staging: pathlib.Path, factory_path: str, run_id: str
                 normalize_bin_script(dst)
                 dst.chmod(dst.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
             written.append(out_rel)
-    if (staging / "prompts" / "judge").is_dir():
-        # 판정자 eval 기준선 — 생성 시점 설정을 신뢰하고, 이후 바뀌면 bin/judge-eval을 통과해야 한다(하네스 보강 1.3)
-        from . import judge_eval
-
-        judge_eval.write_baseline(staging, judge_eval.fingerprint(staging, cfg), "bootstrap")
-        written.append(judge_eval.BASELINE)
     return written
 
 
