@@ -66,32 +66,32 @@ def overview_md(cfg: dict, proposal: dict | None = None) -> str:
                   f"- check-first: {vf.get('check_first')} · red-check: {'on' if vf.get('red_check') else 'off'}"
                   f" · flaky: 재실행 {vf.get('flaky', {}).get('reruns')}회 후 {vf.get('flaky', {}).get('action')}",
                   f"- fast 예산: {vf.get('fast_budget_sec') or '없음'}초 (연속 {vf.get('fast_budget_alert_after')}회 초과 시 알림)",
-                  "- 판정: L0 `bin/verify` → L0' `bin/evidence check` → L1 judge → L2 → L3 → 사람"]
+                  "- 판정: L0 `bin/verify` → L0' `bin/evidence check` → L2 → L3 → 사람"]
     lines += ["", "## 역할과 모델", "", "| 역할 | 종류 | 담당 | 모델 / effort |", "|---|---|---|---|",
               f"| lead (메인 세션) | lead | 전체 | {cfg['models']['lead']['model']} |"]
     for r in cfg.get("roster", []):
         m = cfg["models"]["roles"].get(r["role"], {})
         lines.append(f"| {r['role']} | {r['kind']} | {', '.join(r['units'])} | {m.get('model', '-')} / {m.get('effort', '-')} |")
     for name, w in cfg["models"]["wrappers"].items():
-        fb = f" → fallback {w['fallback']['provider']}/{w['fallback'].get('model')}" if w.get("fallback") else ""
-        lines.append(f"| bin/{'judge' if name in ('judge', 'classify') else name} ({name}) | wrapper | - | "
-                     f"{w['provider']}/{w.get('model') or '기본'}{fb} |")
+        if name == "xreview" and not cfg["harness"]["codex"]:
+            continue
+        lines.append(f"| bin/{name} | wrapper | - | {w['provider']}/{w.get('model') or '기본'} |")
     if proposal and proposal.get("cost_estimate", {}).get("per_role"):
         lines += ["", "## 비용 추정 (모델 배정별 상대 비용)", "", "| 역할 | 모델 | 상대 비용 |", "|---|---|---|"]
         lines += [f"| {c['role']} | {c['model']} | {c['relative_cost']} |" for c in proposal["cost_estimate"]["per_role"]]
         if proposal["cost_estimate"].get("note"):
             lines += ["", f"> {proposal['cost_estimate']['note']}"]
-    j = cfg["judge"]
+    j = cfg["verification"]["escalation"]
     lines += ["", "## 판정 cascade", "",
               "| 단계 | 판정자 | 언제 |", "|---|---|---|",
               "| L0 | unit verify 명령 | 항상 먼저 |",
-              f"| L1 | bin/judge ({cfg['models']['wrappers']['judge']['provider']}) | P ≥ {j['accept_threshold']}이면 수용 |",
-              "| L2 | reviewer | L1 escalate |",
-              f"| L3 | senior-reviewer{' + bin/xreview(Codex)' if cfg['harness']['codex'] else ''} | 같은 실패 {j['escalation']['l3_after_failures']}회 |",
-              f"| 사람 | 사용자 | 같은 실패 {j['escalation']['human_after_failures']}회 |",
+              "| L0' | bin/evidence check (모델 없음) | L0 직후 — 실행 증거·강도·범위 이탈 |",
+              "| L2 | reviewer | 강도 부족·범위 이탈·리뷰가 필요한 변경 |",
+              f"| L3 | senior-reviewer{' + bin/xreview(Codex)' if cfg['harness']['codex'] else ''} | 같은 실패 {j['l3_after_failures']}회 · red zone |",
+              f"| 사람 | 사용자 | 같은 실패 {j['human_after_failures']}회 |",
               "", "## 🚧 사람 승인 gate", ""]
     lines += [f"- **{g['title']}**{' (도메인)' if g.get('source') == 'domain' else ''} — {g['trigger']}" for g in cfg["gates"]]
-    lines += ["", "## loop", "", "그래프는 위 그림을 보세요. dark loop라도 risk_paths 접촉·judge unclear·큰 diff면 lit로 승격합니다."]
+    lines += ["", "## loop", "", "그래프는 위 그림을 보세요. dark loop라도 risk_paths 접촉·큰 diff면 lit로 승격합니다."]
     return "\n".join(lines) + "\n"
 
 
@@ -126,8 +126,7 @@ def max_concurrent_dispatch(events: list[dict], window_s: int = 60) -> int:
 
 
 def run_summary_md(events: list[dict], slug: str | None, cfg: dict | None = None, root=None) -> str:
-    # judge 이벤트에는 slug가 없으므로(bin/judge는 slug를 모른다) slug 필터에서도 포함한다
-    ev = [e for e in events if not slug or e.get("slug") == slug or (e.get("event") == "judge" and not e.get("slug"))]
+    ev = [e for e in events if not slug or e.get("slug") == slug]
     title = f"런 요약 — {slug}" if slug else "런 요약"
     counts = Counter(e.get("event") for e in ev)
     lines = [f"# {title}", "", f"- 생성: {dt.datetime.now():%Y-%m-%d %H:%M}", f"- 이벤트 {len(ev)}개 · " +
@@ -147,19 +146,6 @@ def run_summary_md(events: list[dict], slug: str | None, cfg: dict | None = None
         lines += ["| 이벤트 | task | 단계/대상 | 실패 횟수 |", "|---|---|---|---|"]
         lines += [f"| {e['event']} | {e.get('task', '-')} | {e.get('to') or e.get('level') or '-'} | {e.get('failures', '-')} |"
                   for e in esc]
-    else:
-        lines.append("- 없음")
-    judges = [e for e in ev if e.get("event") == "judge"]
-    lines += ["", "## 판정 호출 (모델·provider별)", ""]
-    if judges:
-        by = Counter((e.get("provider"), e.get("model")) for e in judges)
-        verd = Counter(e.get("verdict") for e in judges)
-        lat = [e["latency_ms"] for e in judges if isinstance(e.get("latency_ms"), (int, float))]
-        lines += ["| provider | model | 호출 수 |", "|---|---|---|"]
-        lines += [f"| {p} | {m} | {n} |" for (p, m), n in by.most_common()]
-        lines += ["", f"- 판정 결과: " + " · ".join(f"{k} {v}" for k, v in verd.most_common()),
-                  f"- 평균 지연: {sum(lat) / len(lat):.0f}ms" if lat else "- 평균 지연: -",
-                  f"- fallback 사용: {sum(1 for e in judges if e.get('fallback_used'))}회"]
     else:
         lines.append("- 없음")
     dispatches = [e for e in ev if e.get("event") == "dispatch"]

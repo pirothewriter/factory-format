@@ -72,8 +72,8 @@ def sample_result():
 
 
 def sample_verdict():
-    return {"verdict": "pass", "answer": "yes", "p": 0.93, "provider": "openrouter",
-            "model": "typesafe/jev-latest", "latency_ms": 160, "fallback_used": False}
+    return {"verdict": "pass", "answer": "yes", "p": 0.93, "provider": "codex",
+            "model": None, "latency_ms": 160, "fallback_used": False}
 
 
 @pytest.fixture

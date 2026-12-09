@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "verdict.schema.json",
-  "title": "bin/judge · bin/xreview 정규화 판정 결과",
+  "title": "bin/xreview 정규화 판정 결과",
   "type": "object",
   "additionalProperties": false,
   "required": ["verdict", "answer", "p", "provider", "model", "latency_ms", "fallback_used"],
@@ -19,7 +19,7 @@
   },
   "$defs": {
     "verdict_llm": {
-      "title": "LLM(claude/codex/ollama/openai-compatible)에 요구하는 판정 출력",
+      "title": "LLM(codex)에 요구하는 판정 출력",
       "type": "object",
       "additionalProperties": false,
       "required": ["answer", "confidence", "reasons"],

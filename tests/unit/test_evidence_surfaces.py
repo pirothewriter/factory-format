@@ -58,7 +58,7 @@ def test_render_md_and_pr_body_sections(tmp_path):
     assert "## 진행 궤적" in md and "| 1.1 | red ✓ → fast ✓ → red-check ok → ⚠ 테스트 약화 → 판정 L1 |" in md
     pr = evidence.pr_body(tmp_path, "s")
     assert "**직접 볼 곳(스키마·마이그레이션·API·의존성·CI):** `db/migrations/001.sql`" in pr
-    assert "**사람·리뷰어가 읽지 않은 변경:** task 1.1 — 결정적 검사와 L1 분류만 거침" in pr
+    assert "**사람·리뷰어가 읽지 않은 변경:** task 1.1 — 결정적 검사만 거침" in pr
 
 
 def test_render_md_empty_states(tmp_path):

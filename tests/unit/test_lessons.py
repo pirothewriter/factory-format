@@ -50,3 +50,20 @@ def test_run_log_lesson_and_render(tmp_path):
     md = (root / "doc/specs/cart/05-evidence.md").read_text()
     assert "rejects negative" in md and "음수 금액이 합계에" in md
     assert "**고정된 교훈:** 1건" in evidence.pr_body(root, "cart")
+
+
+def test_lesson_order_static_before_rule_and_kind_validated(tmp_path, factory_sample):
+    # 목적: 고정 순서 테스트 > 정적 규칙 > rule > hook(개편 5.1), run-log는 알 수 없는 lesson kind를 거부
+    s = (rendered(tmp_path, factory_sample) / ".claude/skills/feedback-resolve/SKILL.md").read_text()
+    step = s[s.index("교훈 고정"):]
+    assert step.index("회귀 테스트") < step.index("정적 규칙(static)") < step.index("**rule**") < step.index("**hook**")
+    assert "test|static|rule|hook|note" in step and "어떻게 고치는지" in step
+    root = tmp_path / "g"
+    (root / "bin").mkdir(parents=True)
+    (root / "bin/run-log").write_bytes((ROOT / "templates/factory/bin/run-log").read_bytes())
+    run = lambda k: subprocess.run([sys.executable, str(root / "bin/run-log"), "lesson",  # noqa: E731
+                                    json.dumps({"slug": "s", "kind": k, "ref": "r", "condition": "c"})],
+                                   capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "FACTORY_ROOT": str(root)})
+    assert run("static").returncode == 0
+    bad = run("lint")
+    assert bad.returncode == 2 and "정적 규칙" in bad.stderr

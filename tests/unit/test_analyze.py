@@ -129,7 +129,8 @@ def test_normalize_enforces_defaults():
     assert out["loops"]["plan"]["mode"] == "lit" and out["loops"]["verify"]["mode"] == "lit"
     assert set(out["loops"]) == set(models.LOOP_DEFAULTS)
     costs = {c["role"]: c["relative_cost"] for c in out["cost_estimate"]["per_role"]}
-    assert costs["senior-reviewer"] > costs["reviewer"] > costs["explorer"] > costs["judge (bin/judge)"]
+    assert costs["senior-reviewer"] > costs["reviewer"] > costs["explorer"]
+    assert not any("judge" in r for r in costs)  # L1 judge 삭제(개편 Phase 2.2)
 
 
 def test_synthesize_falls_back_to_heuristic(tmp_path, monkeypatch, capsys):

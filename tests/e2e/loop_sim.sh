@@ -110,20 +110,28 @@ cat > "$F/doc/specs/cart/03-tasks.md" <<'MD'
 **Unit:** ts-polyrepo-api
 **Check:** unit: tests/disc.test.sh
 MD
-run() { FACTORY_ROOT="$F" "$PY" "$F/bin/$1" "${@:2}"; }
+BOOK=0; VERIFIES=0
+run() {  # 장부성 호출(evidence·run-log)과 verify 횟수를 센다(개편 Phase 2.1 — verify 1회당 장부 1 이하)
+  case "$1" in evidence|run-log) BOOK=$((BOOK + 1)) ;; verify) VERIFIES=$((VERIFIES + 1)) ;; esac
+  FACTORY_ROOT="$F" "$PY" "$F/bin/$1" "${@:2}"
+}
 commit() { git -C "$WT" -c user.email=e2e@test -c user.name=e2e add -A; git -C "$WT" -c user.email=e2e@test -c user.name=e2e commit -q -m "$1"; }
 
 printf '\n== 정상 경로 (task 1.1)\n'
 expect 0 "bin/wt create" run wt create ts-polyrepo-api cart
 WT="$(FACTORY_ROOT="$F" "$PY" "$F/bin/wt" path ts-polyrepo-api cart 2>/dev/null)"
-expect 0 "evidence init 1.1" run evidence init cart 1.1
+BOOK=0; VERIFIES=0
 mkdir -p "$WT/src" "$WT/tests"
 printf '. src/sum.sh || exit 1\n[ "$(add 1 2)" = 3 ] || { echo "AssertionError: expected 3 got $(add 1 2)"; exit 1; }\n' > "$WT/tests/sum.test.sh"
-expect 0 "check 먼저 — red 확인" run verify ts-polyrepo-api cart --tier fast --task 1.1 --expect red
+expect 0 "check 먼저 — red 확인(증거 파일 자동 생성)" run verify ts-polyrepo-api cart --tier fast --task 1.1 --expect red
+grep -q "증거 초기화(자동)" "$T/last.log" && ok "bin/evidence init 없이 증거 생성" || fail "자동 init 없음"
 printf 'add() { echo $(($1 + $2)); }\n' > "$WT/src/sum.sh"
-expect 0 "구현 후 fast + red-check" run verify ts-polyrepo-api cart --tier fast --task 1.1 --red-check
-expect 0 "L0' 판정 통과 후보" run evidence check cart 1.1
-grep -q "L1: criteria-coverage, scope-drift" "$T/last.log" && ok "다음 단계 = L1 criteria-coverage·scope-drift" || fail "L1 지시 없음"
+expect 0 "구현 후 fast + red-check (+ L0' 판정)" run verify ts-polyrepo-api cart --tier fast --task 1.1 --red-check
+grep -q "L0' 판정: pass (코드 0)" "$T/last.log" && ok "verify 출력에 L0' 판정" || fail "L0' 판정 블록 없음"
+grep -q "L1" "$T/last.log" && fail "L1 지시가 남아 있음" || ok "다음 단계 지시 없음(L1 judge 삭제)"
+[ "$BOOK" -le "$VERIFIES" ] && ok "장부성 호출 $BOOK / verify $VERIFIES (1회당 1 이하)" || fail "장부성 호출 $BOOK > verify $VERIFIES"
+expect 0 "evidence status" run evidence status cart
+grep -q "1.1 *green" "$T/last.log" && ok "status에 task 1.1 green" || fail "status 표시 오류"
 "$PY" -c "import json,sys; s=json.load(open(sys.argv[1]))['strength']; sys.exit(0 if (s['achieved'],s['required'])==('S2','S2') else 1)" \
   "$F/logs/evidence/cart/1.1.json" && ok "증거에 강도 기록(S2/S2)" || fail "증거 strength 없음"
 commit "task 1.1"
@@ -265,6 +273,34 @@ grep -q "✓ red → green" "$F/doc/specs/cart/05-evidence.md" && ok "증거 표
 expect 0 "PR 본문 요약" run evidence render cart --pr-body
 grep -q "ts-polyrepo-api ✓" "$T/last.log" && ok "PR 요약에 gate 통과" || fail "PR 요약에 gate 없음"
 [ ! -s "$T/claude-calls.log" ] && ok "LLM 호출 0회" || fail "claude가 호출됨"
+
+printf '\n== fast lane (/quick) — 정상 1 · 부정 3\n'
+expect 0 "bin/wt create (quick)" run wt create ts-polyrepo-api quick1
+WQ="$(FACTORY_ROOT="$F" "$PY" "$F/bin/wt" path ts-polyrepo-api quick1 2>/dev/null)"
+cq() { git -C "$WQ" -c user.email=e2e@test -c user.name=e2e add -A; git -C "$WQ" -c user.email=e2e@test -c user.name=e2e commit -q -m "$1"; }
+mkdir -p "$WQ/src" "$WQ/tests"
+printf 'sub() { echo $(($1 - $2)); }\n' > "$WQ/src/sub.sh"
+printf '. src/sub.sh || exit 1\n[ "$(sub 3 1)" = 2 ] || { echo "AssertionError"; exit 1; }\n' > "$WQ/tests/sub.test.sh"
+cq "sub 추가"
+expect 0 "fast green (task 없음)" run verify ts-polyrepo-api quick1 --tier fast
+expect 0 "fast-lane 통과 — 전달 가능" run evidence fast-lane ts-polyrepo-api quick1
+grep -q "전달 가능" "$T/last.log" && ok "전달 가능 안내" || fail "전달 가능 안내 없음"
+printf 'sub() { echo $(($1 - $2 - 0)); }\n' > "$WQ/src/sub.sh"
+expect 1 "부정: 커밋 안 한 변경" run evidence fast-lane ts-polyrepo-api quick1
+cq "sub 수정"
+expect 1 "부정: fast green 이후 코드가 바뀜" run evidence fast-lane ts-polyrepo-api quick1
+grep -q "fast green 이후 코드가 바뀌었습니다" "$T/last.log" && ok "코드 변경 사유" || fail "코드 변경 사유 없음"
+"$PY" -c "import sys; open(sys.argv[1],'w').write(''.join(f'v{i}() {{ echo {i}; }}\n' for i in range(450)))" "$WQ/src/big.sh"
+cq "큰 변경"
+expect 0 "fast green (큰 변경)" run verify ts-polyrepo-api quick1 --tier fast
+expect 3 "부정: diff 상한 초과 → plan 승격" run evidence fast-lane ts-polyrepo-api quick1
+git -C "$WQ" reset -q --hard HEAD~1
+mkdir -p "$WQ/src/payments"
+printf 'pay() { echo 1; }\n' > "$WQ/src/payments/pay.sh"
+cq "결제 변경"
+expect 0 "fast green (red zone 변경)" run verify ts-polyrepo-api quick1 --tier fast
+expect 3 "부정: red zone 변경 → plan 승격" run evidence fast-lane ts-polyrepo-api quick1
+grep -q "red zone" "$T/last.log" && ok "red zone 사유" || fail "red zone 사유 없음"
 
 printf '\n'
 if [ "$FAILS" = 0 ]; then rm -rf "$T"; echo "loop-sim 전체 통과"; else echo "loop-sim 실패 ${FAILS}건 (작업 디렉토리 보존: $T)"; exit 1; fi

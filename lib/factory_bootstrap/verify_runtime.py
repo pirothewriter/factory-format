@@ -179,8 +179,128 @@ def _full_output(r: dict) -> str:
     return r.get("output") or r.get("tail", "")
 
 
+# ------------------------------------------------------------------ 무거운 실행 lock (개편 Phase 3.1)
+
+LOCK_DIR = "logs/.locks"
+STALE_LOCK_SEC = 3 * 3600
+
+
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":  # Windows의 os.kill(pid, 0)은 프로세스를 종료시키므로 쓰지 않는다
+        import ctypes
+
+        h = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        ok = ctypes.windll.kernel32.GetExitCodeProcess(h, ctypes.byref(code))
+        ctypes.windll.kernel32.CloseHandle(h)
+        return bool(ok) and code.value == 259  # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _stale(slot: pathlib.Path) -> bool:
+    import socket
+
+    try:
+        owner = json.loads((slot / "owner.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        try:  # owner.json을 쓰기 전 순간일 수 있다 — 오래된 빈 lock만 회수
+            return time.time() - slot.stat().st_mtime > 60
+        except OSError:
+            return True
+    if time.time() - float(owner.get("started", 0)) > STALE_LOCK_SEC:
+        return True
+    return owner.get("host") == socket.gethostname() and not _pid_alive(int(owner.get("pid", 0)))
+
+
+class HeavyLock:
+    """무거운 실행(gate tier·test_all 대체·재실행) 동시 상한. 원자적 mkdir(`logs/.locks/heavy-N`)이라 OS를 가리지 않는다.
+
+    `execution.heavy_concurrency`(기본 1)개 슬롯. 프로세스가 없거나 3시간 넘은 lock은 회수한다.
+    """
+
+    def __init__(self, root: pathlib.Path, slots: int = 1, label: str = "", poll: float = 1.0):
+        self.dir, self.slots, self.label, self.poll = root / LOCK_DIR, max(1, int(slots or 1)), label, poll
+        self.slot: pathlib.Path | None = None
+        self.waited_s = 0.0
+
+    def __enter__(self):
+        import socket
+        import sys
+
+        self.dir.mkdir(parents=True, exist_ok=True)
+        t0, told = time.monotonic(), False
+        while True:
+            for i in range(self.slots):
+                slot = self.dir / f"heavy-{i}"
+                try:
+                    slot.mkdir()
+                except FileExistsError:
+                    if _stale(slot):
+                        import shutil
+
+                        shutil.rmtree(slot, ignore_errors=True)
+                    continue
+                (slot / "owner.json").write_text(json.dumps({"pid": os.getpid(), "host": socket.gethostname(),
+                                                             "started": time.time(), "label": self.label}),
+                                                 encoding="utf-8")
+                self.slot = slot
+                self.waited_s = round(time.monotonic() - t0, 1)
+                return self
+            if not told:
+                print(f"  ⏳ 무거운 검증 대기 — 다른 실행이 끝나면 시작합니다(동시 {self.slots}개, {self.dir})", file=sys.stderr)
+                told = True
+            time.sleep(self.poll)
+
+    def __exit__(self, *exc):
+        if self.slot:
+            import shutil
+
+            shutil.rmtree(self.slot, ignore_errors=True)
+            self.slot = None
+        return False
+
+
+MEASURED_BUDGET = "doc/bootstrap/fast-budget.json"
+
+
+def fast_budget(root: pathlib.Path, cfg: dict, unit: dict) -> int | None:
+    """fast tier 예산(초): units[].fast_budget_sec(수동) → DoD 실측(doc/bootstrap/fast-budget.json) → verification.fast_budget_sec."""
+    if unit.get("fast_budget_sec"):
+        return int(unit["fast_budget_sec"])
+    p = root / MEASURED_BUDGET
+    if p.is_file():
+        try:
+            v = (json.loads(p.read_text(encoding="utf-8")).get("units") or {}).get(unit["id"])
+            if v:
+                return int(v)
+        except (OSError, json.JSONDecodeError, ValueError, TypeError):
+            pass
+    return (cfg.get("verification") or {}).get("fast_budget_sec")
+
+
+class _NoLock:
+    waited_s = 0.0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
 def run_command(name: str, cmd: str, cwd: pathlib.Path, env: dict, *, timeout: int, reruns: int,
-                out_cfg: dict, junit: pathlib.Path | None, quarantined: set[str]) -> dict:
+                out_cfg: dict, junit: pathlib.Path | None, quarantined: set[str], rerun_lock=None) -> dict:
+    """rerun_lock: 재실행 전에 잡을 lock(이미 무거운 lock 안이면 None). flaky·시간 초과 판정은 단독 재실행으로만 한다."""
     r = _run(cmd, cwd, env, timeout)
     rec = {"name": name, "cmd": cmd, "code": r["code"], "duration_s": r["seconds"]}
     if r["code"] == 0:
@@ -193,19 +313,28 @@ def run_command(name: str, cmd: str, cwd: pathlib.Path, env: dict, *, timeout: i
     rec["failures"] = fails[:50]
     rec["excerpt"] = summarize(out, out_cfg.get("max_lines_per_failure", 40), out_cfg.get("max_bytes_per_command", 4096))
     if r["code"] == 124:
+        # 부하 중 시간 초과일 수 있다 — 단독(lock 안) 재실행이 통과하면 pass(flaky로 격리하지 않는다)
+        if reruns:
+            with (rerun_lock or _NoLock()):
+                rr = _run(cmd, cwd, env, timeout)
+            rec.setdefault("reruns", []).append({"code": rr["code"], "duration_s": rr["seconds"], "alone": True})
+            if rr["code"] == 0:
+                rec.update(status="pass", note="부하 중 시간 초과 → 단독 재실행 통과")
+                return rec
         rec["status"] = "timeout"
         return rec
     names = {f["test"] for f in fails}
     if names and quarantined and names <= quarantined:
         rec["status"] = "quarantined"
         return rec
-    # 같은 코드로 재실행해 결과가 바뀌면 flaky — 통과로 치지 않는다(retry-as-fix 차단)
-    for _ in range(reruns):
-        rr = _run(cmd, cwd, env, timeout)
-        rec.setdefault("reruns", []).append({"code": rr["code"], "duration_s": rr["seconds"]})
-        if rr["code"] == 0:
-            rec["status"] = "flaky"
-            return rec
+    # 같은 코드로 재실행해 결과가 바뀌면 flaky — 통과로 치지 않는다(retry-as-fix 차단). 재실행은 단독(lock 안)으로
+    with (rerun_lock or _NoLock()):
+        for _ in range(reruns):
+            rr = _run(cmd, cwd, env, timeout)
+            rec.setdefault("reruns", []).append({"code": rr["code"], "duration_s": rr["seconds"], "alone": True})
+            if rr["code"] == 0:
+                rec["status"] = "flaky"
+                return rec
     rec["status"] = "fail"
     return rec
 
@@ -277,10 +406,18 @@ def verify_tier(root: pathlib.Path, cfg: dict, unit: dict, slug: str, tier: str,
     quarantined = evidence.open_quarantine(root, unit["id"])
     flaky_cfg = vcfg.get("flaky") or {"reruns": 1}
     reruns = 0 if expect == "red" else int(flaky_cfg.get("reruns", 1))
+    slots = int((cfg.get("execution") or {}).get("heavy_concurrency") or 1)
+    fallback = tier_map.get(FALLBACK_KEY)
+    heavy = tier == "gate" or bool(fallback and any(c == fallback for _, c in cmds))
+    label = f"{slug}:{task or unit['id']}:{tier}"
+    lock = HeavyLock(root, slots, label) if heavy else _NoLock()
     t0 = time.monotonic()
-    results = [run_command(n, c, workdir, env, timeout=TIMEOUTS[tier], reruns=reruns, out_cfg=vcfg.get("output") or {},
-                           junit=junit, quarantined=quarantined) for n, c in cmds]
+    with lock:
+        results = [run_command(n, c, workdir, env, timeout=TIMEOUTS[tier], reruns=reruns, out_cfg=vcfg.get("output") or {},
+                               junit=junit, quarantined=quarantined,
+                               rerun_lock=None if heavy else HeavyLock(root, slots, label + ":rerun")) for n, c in cmds]
     attempt = {"tier": tier, "expect": expect, "base_sha": base_sha, "head_sha": _head(workdir),
+               **({"heavy": True, "lock_wait_s": lock.waited_s} if heavy else {}),
                "changed_files": changed[:200], "commands": results,
                "duration_s": round(time.monotonic() - t0, 1),
                "flaky": [f["test"] for r in results if r["status"] == "flaky" for f in r.get("failures", [])]
@@ -295,7 +432,7 @@ def verify_tier(root: pathlib.Path, cfg: dict, unit: dict, slug: str, tier: str,
         from . import test_integrity
 
         attempt["test_integrity"] = test_integrity.run(workdir, base_sha, globs)
-    budget = vcfg.get("fast_budget_sec")
+    budget = fast_budget(root, cfg, unit)
     if tier == "fast" and expect == "green" and budget:
         attempt["budget_exceeded"] = attempt["duration_s"] > budget
     return attempt
@@ -391,5 +528,83 @@ def render_table(unit_id: str, attempt: dict) -> str:
     return "\n".join(lines)
 
 
+# ------------------------------------------------------------------ fast lane 전달 전 확인 (개편 Phase 1.1)
+
+LOCK_FILE_RE = re.compile(r"(^|/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|poetry\.lock|uv\.lock|Cargo\.lock|go\.sum|"
+                          r"Gemfile\.lock|composer\.lock|Pipfile\.lock|[^/]+\.lock)$")
+DEFAULT_FAST_LANE_DIFF_MAX = 400
+
+
+def diff_lines(workdir: pathlib.Path, base_sha: str | None) -> int:
+    """base 대비 추가+삭제 줄 수(lock 파일·바이너리 제외, untracked 파일은 줄 수를 더한다)."""
+    total = 0
+    if base_sha:
+        out = git_out(workdir, "diff", "--numstat", "--relative", base_sha)
+        for ln in out.splitlines():
+            parts = ln.split("\t")
+            if len(parts) == 3 and parts[0].isdigit() and not LOCK_FILE_RE.search(parts[2]):
+                total += int(parts[0]) + int(parts[1])
+    for f in git_out(workdir, "ls-files", "--others", "--exclude-standard").splitlines():
+        if f.strip() and not LOCK_FILE_RE.search(f):
+            try:
+                total += (workdir / f).read_text(encoding="utf-8", errors="ignore").count("\n")
+            except OSError:
+                pass
+    return total
+
+
+def fast_lane_check(root: pathlib.Path, cfg: dict, unit: dict, slug: str) -> dict:
+    """fast lane(`/quick`) 전달 전 기계 확인. {code, line, reasons}.
+
+    0 전달 가능 · 1 아직 안 됨(고치고 다시) · 3 정식 plan으로 승격.
+    증거는 `bin/verify <unit> <slug> --tier fast`(task 없음)가 남긴 `logs/evidence/<slug>/<unit>-fast.json`.
+    """
+    fl = cfg.get("fast_lane") or {}
+    diff_max = int(fl.get("diff_lines_max") or DEFAULT_FAST_LANE_DIFF_MAX)
+    workdir, base_sha = resolve_workdir(root, unit, slug)
+    data = evidence.load(evidence.evidence_path(root, slug, f"{unit['id']}-fast")) or {}
+    reasons: list[str] = []
+
+    def out(code: int, line: str) -> dict:
+        return {"code": code, "line": line, "reasons": reasons, "unit": unit["id"]}
+
+    dirty = [ln for ln in git_out(workdir, "status", "--porcelain").splitlines() if ln.strip()]
+    if dirty:
+        return out(1, f"worktree에 커밋하지 않은 변경 {len(dirty)}개 — 커밋한 뒤 다시 확인하세요")
+    changed = changed_files(workdir, base_sha)
+    if not changed:
+        return out(1, "base 대비 변경이 없습니다")
+    zones = evidence.touched_zones(unit, changed)
+    if zones.get("red"):
+        reasons.append(f"red zone(risk_paths): {', '.join(zones['red'][:5])}")
+        return out(3, "red zone(risk_paths)을 바꿨습니다 — fast lane 대상이 아닙니다. 계획서를 /plan-spec 입력으로 승격하세요")
+    n = diff_lines(workdir, base_sha)
+    if n > diff_max:
+        reasons.append(f"diff {n}줄 > 상한 {diff_max}줄(lock 파일 제외)")
+        return out(3, f"diff가 {n}줄로 fast lane 상한({diff_max}줄)을 넘습니다 — 정식 plan으로 승격하세요")
+    green = next((a for a in reversed(data.get("attempts") or [])
+                  if a.get("tier") == "fast" and a.get("expect", "green") == "green"), None)
+    if not green:
+        return out(1, f"fast green 기록이 없습니다 — bin/verify {unit['id']} {slug} --tier fast")
+    if exit_code(green) != 0:
+        return out(1, "마지막 fast 실행이 통과하지 않았습니다")
+    if green.get("diff_sha") != diff_sha(workdir, base_sha, changed):
+        return out(1, f"fast green 이후 코드가 바뀌었습니다 — bin/verify {unit['id']} {slug} --tier fast 를 다시 실행하세요")
+    ti = green.get("test_integrity") or {}
+    if ti.get("result") == "weakened" and (cfg.get("verification") or {}).get("test_integrity", True):
+        from .test_integrity import describe
+
+        reasons += [describe(f) for f in ti.get("findings") or []]
+        return out(3, "기존 테스트 약화가 감지됐습니다 — fast lane으로 넘길 수 없습니다(정식 plan의 L2 리뷰로)")
+    if zones.get("yellow") and not evidence.characterized(data, unit):
+        reasons.append(f"yellow zone: {', '.join(zones['yellow'][:5])}")
+        return out(1, "yellow zone을 바꿨는데 현재 동작을 고정한 기록(테스트만 바꾼 fast green)이 없습니다 — "
+                      "characterization 테스트를 먼저 커밋·green으로 남기세요")
+    reasons.append(f"변경 {len(changed)}개 파일 · diff {n}줄 · fast green {green.get('duration_s', '-')}초")
+    return out(0, "fast lane 전달 가능 — bin/wt push 후 gh pr create --draft")
+
+
 __all__ = ["FIXED_ENV", "FALLBACK_KEY", "verify_tier", "exit_code", "update_budget", "render_table", "summarize",
-           "mask", "parse_junit", "failure_names", "match_any", "changed_files", "build_env"]
+           "mask", "parse_junit", "failure_names", "match_any", "changed_files", "build_env",
+           "fast_lane_check", "diff_lines",
+           "HeavyLock", "fast_budget"]

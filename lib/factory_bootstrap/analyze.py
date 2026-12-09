@@ -183,8 +183,7 @@ def normalize_proposal(p: dict, units: list[dict], analyses: list[dict]) -> dict
     p["loops"] = loops
     p["cost_estimate"] = {
         "per_role": [{"role": "lead", "model": models.LEAD_MODEL, "relative_cost": models.relative_cost(models.LEAD_MODEL)}]
-        + [{"role": r["role"], "model": r["model"], "relative_cost": models.relative_cost(r["model"])} for r in roster]
-        + [{"role": "judge (bin/judge)", "model": "jev", "relative_cost": models.relative_cost("jev")}],
+        + [{"role": r["role"], "model": r["model"], "relative_cost": models.relative_cost(r["model"])} for r in roster],
         "note": "대표 호출(입력 10k·출력 2k 토큰) 1회 비용 × 1000 USD. 역할 간 상대 비교용입니다.",
     }
     for key in ("rules", "gates", "skills", "dependency_patterns", "risk_evidence"):

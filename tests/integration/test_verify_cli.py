@@ -132,19 +132,20 @@ def test_expect_red(factory):
 
 
 def test_budget_consecutive_alert_and_reset(factory):
-    # 목적: fast 예산 초과가 2회 연속이면 BUDGET_ALERT(작업은 계속), 예산 안으로 들어오면 카운터 0 (OQ6)
+    # 목적: fast 예산 초과가 2회 연속이면 런 로그에만 기록(사람 escalation 아님, 개편 3.2), 예산 안으로 들어오면 카운터 0
     root, repo, base, cfg = factory
     set_fast(root, cfg, {"test": "sleep 1.1"}, fast_budget_sec=1)
     r1 = run(root, repo, base, "--tier", "fast", "--task", "1.1")
     r2 = run(root, repo, base, "--tier", "fast", "--task", "1.1")
     assert r1.returncode == r2.returncode == 0
-    assert "BUDGET_ALERT" not in r1.stdout and "BUDGET_ALERT" in r2.stdout
+    assert "BUDGET_ALERT" not in r1.stdout + r2.stdout and "연속 예산" not in r2.stdout  # 5회 전에는 lead에게도 조용
     assert attempts(root)[-1]["budget_exceeded"] is True
     set_fast(root, cfg, {"test": "true"}, fast_budget_sec=60)
     run(root, repo, base, "--tier", "fast", "--task", "1.1")
     assert json.loads((root / "logs/evidence/_budget.json").read_text())["api"] == 0
     events = [json.loads(l) for f in (root / "logs/runs").glob("*.jsonl") for l in f.read_text().splitlines()]
-    assert any(e["event"] == "escalation" and e.get("reason") == "fast_budget" for e in events)
+    assert any(e["event"] == "note" and e.get("kind") == "fast_budget" and e["consecutive"] == 2 for e in events)
+    assert not any(e["event"] == "escalation" and e.get("reason") == "fast_budget" for e in events)
 
 
 def test_gate_tier_key_without_task(factory):
@@ -196,8 +197,11 @@ def test_glob_matching(path, globs, ok):
 
 
 def test_timeout_kills_and_marks(tmp_path, monkeypatch):
-    # 목적: 타임아웃은 timeout 상태(재실행 없음)로 기록
+    # 목적: 타임아웃은 단독 재실행 1회 뒤에도 넘으면 timeout 상태로 기록(개편 3.1 — flaky로 격리하지 않음)
     r = vr.run_command("test", "sleep 5", tmp_path, vr.build_env("s", [], []), timeout=1, reruns=1,
+                       out_cfg={}, junit=None, quarantined=set())
+    assert r["status"] == "timeout" and len(r["reruns"]) == 1 and r["reruns"][0]["alone"] is True
+    r = vr.run_command("test", "sleep 5", tmp_path, vr.build_env("s", [], []), timeout=1, reruns=0,
                        out_cfg={}, junit=None, quarantined=set())
     assert r["status"] == "timeout" and "reruns" not in r
 

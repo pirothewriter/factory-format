@@ -51,7 +51,8 @@ def test_settings_json_gate_guard_and_deny(rendered):
     pre = s["hooks"]["PreToolUse"][0]
     assert pre["matcher"] == "Bash|Edit|Write|MultiEdit|NotebookEdit"
     assert pre["hooks"][0]["command"] == '"$CLAUDE_PROJECT_DIR"/bin/gate-guard'
-    assert "SubagentStop" not in s["hooks"]  # logging.hooks 기본 off
+    stop = s["hooks"]["SubagentStop"][0]["hooks"][0]  # 장부 hook — 항상 켬, 동기(판정이 lead보다 먼저 기록되도록)
+    assert stop["command"] == '"$CLAUDE_PROJECT_DIR"/bin/run-log subagent_stop -' and "async" not in stop
     deny = s["permissions"]["deny"]
     assert {"Bash(git push:*)", "Bash(gh pr merge:*)", "Read(./**/.env)"} <= set(deny)
     assert "Read(//abs/path/acme-api/**/.env)" in deny
@@ -90,12 +91,23 @@ def test_git_workflow_has_gates_and_draft_exception(rendered):
     assert "(도메인)" in gw
 
 
-def test_judge_cascade_reflects_config(rendered):
-    # 목적: cascade 규칙에 임계값·escalation 횟수·provider가 factory.yaml 값으로 들어감
+def test_cascade_reflects_config(rendered):
+    # 목적: cascade 규칙에 escalation 횟수(verification.escalation)가 들어가고 L1 judge 단계가 없음
     out, cfg = rendered
     jc = (out / ".claude/rules/verification.md").read_text()
-    assert "P ≥ 0.8" in jc and "실패 2회" in jc and "실패 3회" in jc
-    assert "openrouter" in jc and "bin/xreview" in jc  # codex on
+    assert "실패 2회" in jc and "실패 3회" in jc and "bin/xreview" in jc  # codex on
+    assert "bin/judge" not in jc and "| L1 |" not in jc and "scope-drift" in jc
+
+
+def test_no_judge_left_in_rendered_factory(rendered):
+    # 목적: L1 judge 삭제(개편 Phase 2.2) — 생성물 어디에도 bin/judge·prompts/judge·evals/judge·Jev가 남지 않음
+    out, _ = rendered
+    assert not (out / "bin/judge").exists() and not (out / "bin/judge-eval").exists()
+    assert not (out / "prompts").exists() and not (out / "evals").exists()
+    left = [p.relative_to(out).as_posix() for p in out.rglob("*")
+            if p.is_file() and ".factory" not in p.parts and p.suffix in ("", ".md", ".json", ".yaml", ".toml")
+            and any(w in p.read_text(encoding="utf-8", errors="ignore") for w in ("bin/judge", "prompts/judge", "judge_eval", "Jev"))]
+    assert left == []
 
 
 def test_domain_rule_and_notices(rendered):
@@ -216,27 +228,64 @@ def test_p2_loop_skills_render(tmp_path, factory_sample):
     out = tmp_path / "f"
     render.render_tree(factory_sample, out, str(out), "r1", analyses={})
     _, intake = frontmatter(out / ".claude/skills/intake/SKILL.md")
-    assert "**dark**" in intake and "bin/judge --role classify" in intake and "src/payments/**" in intake
+    assert "**dark**" in intake and "bin/judge" not in intake and "src/payments/**" in intake
     _, pr = frontmatter(out / ".claude/skills/pr/SKILL.md")
     assert "bin/wt push" in pr and "--draft" in pr and "꺼져 있다" not in pr
     assert "gh pr merge" in pr  # '하지 않는 것'에 명시
-    for name in ("nightly-maintenance", "ci-triage"):
-        _, body = frontmatter(out / f".claude/skills/{name}/SKILL.md")
-        assert "⏸ **비활성**" in body
+    for name in ("nightly-maintenance", "ci-triage"):  # 개편 6: 비활성 loop skill은 생성하지 않음
+        assert not (out / f".claude/skills/{name}").exists(), name
+    import copy
+
+    base = copy.deepcopy(factory_sample)  # 새 기본값(opt-in 모두 끔)
+    base["loops"]["docs-sync"]["enabled"] = False
+    base["verification"]["differential"] = "off"
+    base["models"]["wrappers"] = {}
+    out0 = tmp_path / "default"
+    render.render_tree(base, out0, str(out0), "r1", analyses={})
+    for name in ("doc-update", "differential", "app-drive"):
+        assert not (out0 / f".claude/skills/{name}").exists(), name
+    assert not (out0 / "bin/xreview").exists() and "bin/xreview" not in (out0 / ".claude/settings.json").read_text()
+    assert "/doc-update" not in (out0 / ".claude/skills/feedback-resolve/SKILL.md").read_text()
+    assert "[docs-sync]" not in (out0 / ".claude/rules/loops.md").read_text()
     factory_sample["pr"]["auto_create"] = "off"
     factory_sample["loops"]["ci-triage"]["enabled"] = True
     out2 = tmp_path / "g"
     render.render_tree(factory_sample, out2, str(out2), "r1", analyses={})
     assert "꺼져 있다" in (out2 / ".claude/skills/pr/SKILL.md").read_text()
     assert "⏸" not in (out2 / ".claude/skills/ci-triage/SKILL.md").read_text()
+    assert not (out2 / ".claude/skills/nightly-maintenance").exists()
+
+
+def test_optin_matrix(tmp_path, factory_sample):
+    # 목적: opt-in 장치는 켠 조건마다 렌더된다(개편 Phase 6)
+    import copy
+
+    cases = [
+        ("docs-sync", lambda c: c["loops"]["docs-sync"].update(enabled=True), [".claude/skills/doc-update/SKILL.md"]),
+        ("differential", lambda c: c["verification"].update(differential="auto"), [".claude/skills/differential/SKILL.md"]),
+        ("xreview", lambda c: c["models"]["wrappers"].update(xreview={"provider": "codex", "threshold": 0.8}),
+         ["bin/xreview", "schemas/verdict.schema.json"]),
+        ("nightly", lambda c: c["loops"]["nightly-maintenance"].update(enabled=True), [".claude/skills/nightly-maintenance/SKILL.md"]),
+        ("app-drive", lambda c: c["units"][0].update(run={"start": "npm run dev", "health": "curl -fsS localhost:5173"}),
+         [".claude/skills/app-drive/SKILL.md"]),
+    ]
+    for name, on, files in cases:
+        cfg = copy.deepcopy(factory_sample)
+        on(cfg)
+        out = tmp_path / name
+        render.render_tree(cfg, out, str(out), "r1", analyses={})
+        for f in files:
+            assert (out / f).is_file(), (name, f)
+    assert "Bash(bin/xreview:*)" in (tmp_path / "xreview/.claude/settings.json").read_text()
+    assert "/doc-update" in (tmp_path / "docs-sync/.claude/skills/feedback-resolve/SKILL.md").read_text()
 
 
 def test_option_rendering_on_off(tmp_path, factory_sample):
-    # 목적: logging.hooks·agent-teams·mcp·artifacts 옵션이 켜고 끌 때 정확히 생성/생략(Task 3.7)
+    # 목적: agent-teams·mcp·artifacts 옵션이 켜고 끌 때 정확히 생성/생략(Task 3.7)
     out = tmp_path / "off"
     render.render_tree(factory_sample, out, str(out), "r1", analyses={})
     s = json.loads((out / ".claude/settings.json").read_text())
-    assert set(s["hooks"]) == {"PreToolUse"} and "teammateMode" not in s and "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS" not in s["env"]
+    assert set(s["hooks"]) == {"PreToolUse", "SubagentStop"} and "teammateMode" not in s and "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS" not in s["env"]
     assert json.loads((out / ".mcp.json.example").read_text())["mcpServers"] == {}
     assert "claude.ai Artifact" not in (out / "CLAUDE.md").read_text()
 
@@ -247,10 +296,25 @@ def test_option_rendering_on_off(tmp_path, factory_sample):
     on = tmp_path / "on"
     render.render_tree(factory_sample, on, str(on), "r1", analyses={})
     s = json.loads((on / ".claude/settings.json").read_text())
-    hook = s["hooks"]["SubagentStop"][0]["hooks"][0]
-    assert hook["async"] is True and hook["command"] == "bin/run-log subagent_stop -"
     assert s["teammateMode"] == "in-process" and s["env"]["CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"] == "1"
     mcp = json.loads((on / ".mcp.json.example").read_text())["mcpServers"]
     assert set(mcp) == {"zent", "context7"} and mcp["zent"]["env"]["ZENT_INDEX_ROOT"] == "/abs/path/acme-api"
     md = (on / "CLAUDE.md").read_text()
     assert "claude.ai Artifact" in md and "enabledMcpjsonServers" in md
+
+
+def test_app_drive_when_unit_without_e2e_tool(tmp_path, factory_sample):
+    # 목적: tests에 e2e_tool이 없는 unit이 섞여 있어도 app-drive when 조건이 StrictUndefined로 깨지지 않는다(이식 중 발견)
+    import copy
+
+    cfg = copy.deepcopy(factory_sample)
+    cfg["units"][0]["run"] = {"start": "npm run dev", "health": "curl -fsS localhost:5173"}
+    cfg["units"][0]["tests"] = {"globs": ["**/*.test.ts"]}
+    out = tmp_path / "f"
+    render.render_tree(cfg, out, str(out), "r1", analyses={})
+    # E2E 도구가 없어도 run.start가 있으면 생성(브라우저로 조작하는 실사용 — lolesports 팩토리)
+    assert "npm run dev" in (out / ".claude/skills/app-drive/SKILL.md").read_text()
+    cfg["units"][0]["run"] = {"apply": "npm run apply:factory"}  # 반영 명령만 있으면 생성 안 함
+    out2 = tmp_path / "g"
+    render.render_tree(cfg, out2, str(out2), "r1", analyses={})
+    assert not (out2 / ".claude/skills/app-drive").exists()

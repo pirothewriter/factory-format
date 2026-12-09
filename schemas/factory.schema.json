@@ -10,7 +10,6 @@
     "units",
     "providers",
     "models",
-    "judge",
     "loops",
     "dark_policy",
     "execution",
@@ -118,83 +117,6 @@
         }
       }
     },
-    "judge": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "accept_threshold",
-        "escalation"
-      ],
-      "properties": {
-        "accept_threshold": {
-          "type": "number",
-          "exclusiveMinimum": 0,
-          "maximum": 1
-        },
-        "escalation": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "l3_after_failures",
-            "human_after_failures"
-          ],
-          "properties": {
-            "l3_after_failures": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "human_after_failures": {
-              "type": "integer",
-              "minimum": 1
-            }
-          }
-        },
-        "eval": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "판정자 eval(bin/judge-eval) — 판정자 설정이 바뀌면 evals/judge 사례를 통과해야 쓴다",
-          "properties": {
-            "on_change": {
-              "enum": [
-                "required",
-                "warn",
-                "off"
-              ]
-            },
-            "threshold": {
-              "type": "number",
-              "exclusiveMinimum": 0,
-              "maximum": 1
-            }
-          }
-        },
-        "routes": {
-          "type": "object",
-          "description": "질문 id별 provider 라우팅(예: 다단계 정책 판단은 LLM으로). bin/judge --provider가 없을 때 적용",
-          "additionalProperties": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "provider"
-            ],
-            "properties": {
-              "provider": {
-                "type": "string"
-              },
-              "model": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "reason": {
-                "type": "string"
-              }
-            }
-          }
-        }
-      }
-    },
     "verification": {
       "type": "object",
       "additionalProperties": false,
@@ -208,7 +130,8 @@
         "evidence_doc",
         "lessons",
         "differential",
-        "property"
+        "property",
+        "escalation"
       ],
       "properties": {
         "check_first": {
@@ -307,6 +230,25 @@
             "required_risk",
             "off"
           ]
+        },
+        "escalation": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "같은 task 실패가 이 횟수에 닿으면 L3(senior-reviewer)·사람으로 올린다",
+          "required": [
+            "l3_after_failures",
+            "human_after_failures"
+          ],
+          "properties": {
+            "l3_after_failures": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "human_after_failures": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
         }
       }
     },
@@ -346,9 +288,6 @@
             "touches_risk_paths": {
               "type": "boolean"
             },
-            "judge_unclear": {
-              "type": "boolean"
-            },
             "diff_lines_over": {
               "type": [
                 "integer",
@@ -384,6 +323,11 @@
         },
         "worktree_root": {
           "type": "string"
+        },
+        "heavy_concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "무거운 검증(gate tier·test_all 대체·재실행) 동시 실행 상한(기본 1, logs/.locks/heavy-N)"
         }
       }
     },
@@ -617,6 +561,21 @@
           "type": "boolean"
         }
       }
+    },
+    "fast_lane": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "fast lane(/quick) — 불확실성 낮은 작은 변경을 계획서·방향 선택·fast green·draft PR로 처리",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "diff_lines_max": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "lock 파일 제외 diff 상한(넘으면 정식 plan으로 승격)"
+        }
+      }
     }
   },
   "$defs": {
@@ -749,10 +708,6 @@
             {
               "type": "object",
               "additionalProperties": false,
-              "required": [
-                "start",
-                "health"
-              ],
               "properties": {
                 "start": {
                   "type": "string",
@@ -774,8 +729,26 @@
                 "ready_timeout_s": {
                   "type": "integer",
                   "minimum": 1
+                },
+                "apply": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "작업 결과를 실제 앱에 반영하는 명령(예: npm run apply:factory). 실기 확인 전에 한 번 실행"
                 }
-              }
+              },
+              "anyOf": [
+                {
+                  "required": [
+                    "start",
+                    "health"
+                  ]
+                },
+                {
+                  "required": [
+                    "apply"
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -786,6 +759,18 @@
             "advisory"
           ],
           "description": "unit별 check-first 강도(없으면 verification.check_first). 테스트 러너가 없는 unit은 bootstrap이 advisory로 둔다"
+        },
+        "fast_budget_sec": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "이 unit의 fast tier 예산(초). 없으면 DoD 실측(doc/bootstrap/fast-budget.json) → verification.fast_budget_sec"
+        },
+        "boundary_tools": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "경계(의존 방향) 규칙을 검사하는 도구(감지값)"
         }
       }
     },
@@ -799,10 +784,7 @@
         "kind": {
           "enum": [
             "claude-code",
-            "typesafe",
-            "openai-compatible",
-            "codex-cli",
-            "ollama"
+            "codex-cli"
           ]
         },
         "base_url": {
@@ -857,23 +839,11 @@
             "null"
           ]
         },
-        "fallback": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "provider"
-          ],
-          "properties": {
-            "provider": {
-              "type": "string"
-            },
-            "model": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          }
+        "threshold": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "description": "확신(p)이 이 값 이상일 때만 pass/fail로 받는다(기본 0.8)"
         }
       }
     },

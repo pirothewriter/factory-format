@@ -12,7 +12,7 @@ def test_overview_md_contains_tables(factory_sample):
     # 목적: 개요에 unit·역할·모델·cascade·gate가 factory.yaml 값으로 들어감
     md = reports.overview_md(factory_sample, sample_proposal())
     assert "| api |" in md and "pnpm tsc --noEmit" in md and "senior-reviewer | senior-reviewer" in md
-    assert "bin/judge (judge)" in md and "openrouter/typesafe/jev-latest" in md
+    assert "bin/judge" not in md and "L1" not in md and "| L0' | bin/evidence check" in md
     assert "같은 실패 2회" in md and "결제 로직 변경** (도메인)" in md and "상대 비용" in md
 
 
@@ -30,12 +30,8 @@ def events():
         {"ts": "2026-10-13T10:00:00+09:00", "event": "dispatch", "slug": "s1", "role": "api-engineer"},
         {"ts": "2026-10-13T10:00:20+09:00", "event": "dispatch", "slug": "s1", "role": "web-engineer"},
         {"ts": "2026-10-13T10:05:00+09:00", "event": "dispatch", "slug": "s1", "role": "api-engineer"},
-        {"ts": "2026-10-13T10:06:00+09:00", "event": "judge", "provider": "typesafe", "model": "jev-latest",
-         "verdict": "pass", "latency_ms": 210, "fallback_used": False},
-        {"ts": "2026-10-13T10:06:05+09:00", "event": "judge", "provider": "claude", "model": "haiku",
-         "verdict": "escalate", "latency_ms": 5000, "fallback_used": True},
         {"ts": "2026-10-13T10:07:00+09:00", "event": "verify", "slug": "s1", "task": "1.1", "unit": "api",
-         "result": "pass", "level": "L1"},
+         "result": "pass", "level": "L0'"},
         {"ts": "2026-10-13T10:08:00+09:00", "event": "verify", "slug": "s1", "task": "1.2", "result": "fail", "failures": 2},
         {"ts": "2026-10-13T10:08:01+09:00", "event": "escalation", "slug": "s1", "task": "1.2", "to": "L3"},
         {"ts": "2026-10-13T10:09:00+09:00", "event": "pr", "slug": "s1", "unit": "api", "url": "https://github.com/a/b/pull/1"},
@@ -44,11 +40,11 @@ def events():
 
 
 def test_run_summary_aggregates(factory_sample):
-    # 목적: 런 요약이 dark 통과 목록·escalation·provider별 판정·동시 dispatch·PR을 정확히 집계
+    # 목적: 런 요약이 dark 통과 목록·escalation·동시 dispatch·PR을 정확히 집계
     md = reports.run_summary_md(events(), "s1", factory_sample)
-    assert "| 1.1 | api | L1 |" in md  # verify loop가 dark → 사람이 읽어야 할 목록
+    assert "| 1.1 | api | L0' |" in md  # verify loop가 dark → 사람이 읽어야 할 목록
     assert "| escalation | 1.2 | L3 |" in md and "| verify | 1.2 |" in md
-    assert "| typesafe | jev-latest | 1 |" in md and "fallback 사용: 1회" in md and "평균 지연: 2605ms" in md
+    assert "판정 호출" not in md
     assert "dispatch 3회" in md and "동시 dispatch 최대 2건" in md
     assert "https://github.com/a/b/pull/1" in md and "other" not in md
 

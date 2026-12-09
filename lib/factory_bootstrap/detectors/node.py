@@ -4,7 +4,7 @@ from __future__ import annotations
 import pathlib
 
 from . import candidate, read_json_safe
-from .runtime import node_e2e, node_run
+from .runtime import node_apply, node_boundary_tools, node_e2e, node_run
 
 LOCKFILES = [("pnpm-lock.yaml", "pnpm"), ("yarn.lock", "yarn"), ("bun.lockb", "bun"), ("bun.lock", "bun"),
              ("package-lock.json", "npm")]
@@ -90,4 +90,6 @@ def detect(path: pathlib.Path) -> dict | None:
         "tests": tests_hint(path, pm, pkg, scripts),
         "run_candidates": node_run(path, pm, {**(pkg.get("devDependencies") or {}), **(pkg.get("dependencies") or {})},
                                    scripts),
+        "apply_candidates": node_apply(pm, scripts),
+        "boundary_tools": node_boundary_tools(path, {**(pkg.get("devDependencies") or {}), **(pkg.get("dependencies") or {})}),
     }

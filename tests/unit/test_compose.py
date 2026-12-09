@@ -24,7 +24,7 @@ def ctx():
     p["gates"] = [{"id": "pay", "title": "결제 변경", "trigger": "src/payments/**", "rationale": "금전"}]
     proposal = analyze.normalize_proposal(p, units, [])
     analyses = {"api": sample_analysis(), "web": {**sample_analysis(), "unit": "web", "path": "/tmp/web"}}
-    env = {"tools": {"openrouter_key": True, "codex": False}}
+    env = {"tools": {"codex": False}}
     data, defaults = decide.build_console_data(RUN, proposal, units, analyses, env)
     def rec(it):
         vals = [o.get("value", o["label"]) for o in it["options"] if o.get("recommended")]
@@ -48,8 +48,10 @@ def test_composed_config_is_valid(ctx):
     assert compose.validate_semantics(cfg) == []
     assert [u["id"] for u in cfg["units"]] == ["api", "web"]
     assert cfg["units"][0]["verify"] == {"fast": {"test": "pnpm test"}, "gate": {"test": "pnpm test"}} and cfg["units"][0]["risk_paths"] == ["src/auth/**"]
-    assert cfg["models"]["wrappers"]["judge"] == {"provider": "openrouter", "model": "typesafe/jev-latest",
-                                                   "fallback": {"provider": "claude", "model": "haiku"}}
+    assert cfg["models"]["wrappers"] == {}  # 개편 6: xreview는 opt-in(+ codex 하네스)
+    assert cfg["verification"]["differential"] == "off" and cfg["loops"]["docs-sync"]["enabled"] is False
+    assert set(cfg["providers"]) == {"claude", "codex"} and "judge" not in cfg
+    assert cfg["verification"]["escalation"] == {"l3_after_failures": 2, "human_after_failures": 3}
     assert cfg["models"]["roles"]["senior-reviewer"]["model"] == "opus"
     assert {g["source"] for g in cfg["gates"]} == {"common", "domain"}  # 도메인 초안 기본 채택
     assert cfg["rules"][0]["id"] == "money" and cfg["harness"]["codex"] is False
@@ -78,8 +80,16 @@ def test_non_claude_role_model_rejected(ctx):
 def test_undefined_provider_rejected(ctx):
     # 목적: wrappers가 정의되지 않은 provider를 참조하면 거부
     cfg = run_compose(ctx)
-    cfg["models"]["wrappers"]["judge"]["fallback"]["provider"] = "gemini"
+    cfg["models"]["wrappers"]["xreview"] = {"provider": "gemini", "threshold": 0.8}
     with pytest.raises(BootstrapError, match="providers에 정의되지 않았습니다"):
+        compose.validate_semantics(cfg)
+
+
+def test_escalation_order_rejected(ctx):
+    # 목적: 사람 escalation 임계값이 L3 임계값보다 작거나 같으면 거부(verification.escalation)
+    cfg = run_compose(ctx)
+    cfg["verification"]["escalation"] = {"l3_after_failures": 3, "human_after_failures": 3}
+    with pytest.raises(BootstrapError, match="human_after_failures"):
         compose.validate_semantics(cfg)
 
 

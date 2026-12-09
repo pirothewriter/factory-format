@@ -12,7 +12,7 @@ import pathlib
 import re
 
 from . import candidate
-from .runtime import jvm_run
+from .runtime import jvm_boundary_tools, jvm_run
 
 GRADLE_BUILD = ("build.gradle.kts", "build.gradle")
 GRADLE_SETTINGS = ("settings.gradle.kts", "settings.gradle")
@@ -116,6 +116,7 @@ def _gradle(path: pathlib.Path) -> dict | None:
         "verify_candidates": cands,
         "tests": _tests_hint(joined),
         "run_candidates": jvm_run(path, joined, run, "gradle"),
+        "boundary_tools": jvm_boundary_tools(joined),
     }
 
 
@@ -153,6 +154,7 @@ def _maven(path: pathlib.Path) -> dict | None:
         "verify_candidates": [candidate("build", build, "convention"), candidate("test", test, "convention")],
         "tests": _tests_hint(_read(pom)),
         "run_candidates": jvm_run(path, _read(pom), mrun, "maven"),
+        "boundary_tools": jvm_boundary_tools(_read(pom)),
     }
 
 

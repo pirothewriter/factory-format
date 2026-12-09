@@ -26,9 +26,9 @@ def proposal(risk="medium", units=None):
     return analyze.normalize_proposal(p, units, [])
 
 
-def build(risk="medium", key=True, codex=False, analyses=None):
+def build(risk="medium", codex=False, analyses=None):
     units = [unit()]
-    env = {"tools": {"openrouter_key": key, "codex": codex}}
+    env = {"tools": {"codex": codex}}
     return decide.build_console_data(RUN, proposal(risk, units), units, analyses or {"api": sample_analysis()}, env)
 
 
@@ -42,26 +42,11 @@ def test_console_data_is_schema_valid():
     from factory_bootstrap import console
     console.check_console_data(data)
     ids = {it["id"] for g in data["groups"] for it in g["items"]}
-    assert {"risk", "units", "verify.api", "roster", "model.lead", "model.api-engineer", "judge.provider",
-            "harness.codex", "loop.verify", "logging.hooks"} <= ids
+    assert {"risk", "units", "verify.api", "roster", "model.lead", "model.api-engineer",
+            "harness.codex", "loop.verify"} <= ids
+    assert "logging.hooks" not in ids  # SubagentStop hook은 항상 켬(개편 Phase 2.1)
     assert "loop.plan" not in ids and "loop.pr" not in ids  # 항상 lit
-
-
-def test_high_risk_recommends_claude_but_defaults_to_jev():
-    # 목적: OQ6 — high면 'claude 제한'에 추천 배지, 그러나 미응답 기본값은 Jev 유지
-    data, defaults = build(risk="high")
-    judge = item(data, "judge.provider")
-    rec = [o["label"] for o in judge["options"] if o.get("recommended")]
-    assert rec == ["judge provider를 claude로 제한 (Haiku)"]
-    assert defaults["judge.provider"] == "Jev (OpenRouter)"
-    final = decide.fill_defaults(data, {"runId": RUN, "decided_at": "x", "decisions": core_answers(data)}, defaults)
-    assert final["decisions"]["judge.provider"]["value"] == {"provider": "openrouter", "model": "typesafe/jev-latest"}
-
-
-def test_no_key_defaults_to_haiku():
-    # 목적: OPENROUTER_API_KEY가 없으면 기본 judge를 Haiku로(실행 불가능한 기본값 방지)
-    data, defaults = build(key=False)
-    assert defaults["judge.provider"].startswith("judge provider를 claude")
+    assert "judge.provider" not in ids  # L1 judge 삭제
 
 
 def test_verify_options_from_analysis_and_scan():
@@ -94,7 +79,6 @@ def test_fill_defaults_and_missing_core():
     res = {"runId": RUN, "decided_at": "x", "decisions": core_answers(data)}
     final = decide.fill_defaults(data, res, defaults)
     assert final["decisions"]["model.api-engineer"]["value"] == "sonnet"
-    assert final["decisions"]["logging.hooks"]["value"] is False
     assert final["decisions"]["mcp"]["value"] == []
     assert "model.lead" in final["filled_by_default"]
     del res["decisions"]["roster"]

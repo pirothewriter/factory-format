@@ -31,10 +31,7 @@ units:
     risk_paths: []
 providers:
   claude:     { kind: claude-code }
-  typesafe:   { kind: typesafe, base_url: "https://api.typesafe.ai", key_env: TYPESAFE_API_KEY }
-  openrouter: { kind: openai-compatible, base_url: "https://openrouter.ai/api/v1", key_env: OPENROUTER_API_KEY }
   codex:      { kind: codex-cli, model: null }
-  ollama:     { kind: ollama, base_url: "http://localhost:11434", model: "qwen3:8b" }
 models:
   pins:
     opus: claude-opus-5-5
@@ -50,13 +47,8 @@ models:
     senior-reviewer: { model: opus,   effort: high }
     doc-writer:      { model: haiku,  effort: low }
   wrappers:
-    judge:    { provider: openrouter, model: typesafe/jev-latest, fallback: { provider: claude, model: haiku } }
-    classify: { provider: openrouter, model: typesafe/jev-latest, fallback: { provider: claude, model: haiku } }
-    xreview:  { provider: codex }
+    xreview:  { provider: codex, threshold: 0.8 }
   codex_roles: {}
-judge:
-  accept_threshold: 0.8
-  escalation: { l3_after_failures: 2, human_after_failures: 3 }
 verification:
   check_first: required
   red_check: true
@@ -68,6 +60,7 @@ verification:
   lessons: required
   differential: auto
   property: suggest
+  escalation: { l3_after_failures: 2, human_after_failures: 3 }
 loops:
   intake:    { enabled: true,  mode: dark }
   plan:      { enabled: true,  mode: lit }
@@ -79,7 +72,7 @@ loops:
   nightly-maintenance: { enabled: false, mode: dark }
   ci-triage:           { enabled: false, mode: dark }
 dark_policy:
-  promote_to_lit_if: { touches_risk_paths: true, judge_unclear: true, diff_lines_over: 400 }
+  promote_to_lit_if: { touches_risk_paths: true, diff_lines_over: 400 }
 execution:
   unit: subagent
   parallel_max: null

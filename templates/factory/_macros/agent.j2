@@ -4,7 +4,7 @@
   "engineer": " 담당 unit(" ~ (role.units | join(", ")) ~ ")의 구현 task를 dispatch할 때 사용.",
   "explorer": " 원인 불명·영향 범위 조사 등 광범위 탐색이 필요할 때 사용.",
   "qa": " 테스트 작성·실행이 필요할 때 사용.",
-  "reviewer": " L1 판정이 escalate일 때 L2 리뷰로 사용.",
+  "reviewer": " L0'(bin/evidence check)가 리뷰를 요구할 때 L2 리뷰로 사용.",
   "senior-reviewer": " 같은 실패가 반복(L3)되거나 risk_paths를 건드린 변경을 리뷰할 때 사용.",
   "doc-writer": " docs-sync loop에서 문서 갱신안이 필요할 때 사용.",
 }.get(role.kind, "") %}
@@ -105,6 +105,12 @@ fast tier 명령은 다음과 같다.
 근거:
 - [P0|P1|P2] 파일:라인 — 문제 — 두면 생기는 일 — 제안 (확인: 실제로 확인한 것)
 검증: 실행한 명령과 결과
+```
+
+보고의 **마지막**에 판정 블록을 붙인다. hook이 이 블록을 읽어 증거에 기록하므로 형식을 바꾸지 않는다(`answer` 는 셋 중 하나, `level` 은 {{ "L3" if role.kind == "senior-reviewer" else "L2" }}):
+
+```verdict
+{"level": "{{ "L3" if role.kind == "senior-reviewer" else "L2" }}", "answer": "mergeable", "note": "<근거 한 줄>"}
 ```
 {% elif role.kind == "doc-writer" %}
 - 코드 변경(diff)과 `doc/architecture.md`·대상 레포 README를 비교해 갱신이 필요한 부분만 고친다

@@ -278,7 +278,6 @@ blocked·거절·미착수 항목은 Pending에 남기고 `**Status:**` 로 현�
 3. **HTML을 다시 만든다.**
 ```bash
 bin/console --mode doc --body doc/specs/{slug}/05-feedback.md --out doc/specs/{slug}/05-feedback.html
-bin/console --mode doc --body doc/specs/{slug}/04-implementation.md --out doc/specs/{slug}/04-implementation.html
 ```
 
 4. 종료를 기록한다: `bin/run-log loop_end '{"loop":"feedback","slug":"{slug}","step":"resolve","fixed":N,"spec_updated":N,"deferred":N,"out_of_scope":N,"blocked":N}'`. feedback을 단독 loop로 돌렸다면 런 요약 규칙(`.claude/rules/loops.md` §런 요약)을 따른다.
@@ -294,24 +293,25 @@ bin/console --mode doc --body doc/specs/{slug}/04-implementation.md --out doc/sp
 - 이번에 `fixed` 로 해결한 리뷰 지적·피드백
 - verify에서 사람에게 넘어갔던(escalation to human) task를 사용자와 해결한 경우
 - flaky가 수정되어 `bin/evidence quarantine resolve … --fixed` 한 경우
-- **판정자가 틀린 경우** — L1(`bin/judge`)이 통과시킨 것이 리뷰·사람·사용 중에 결함으로 드러났거나, 근거가 충분한데 escalate를 반복한 경우
+- **판정자가 틀린 경우** — L0'·L2가 통과시킨 것이 사람·사용 중에 결함으로 드러났거나, 근거가 충분한데 escalate를 반복한 경우
 
 항목마다:
 
 1. **재발 조건**을 한 문장으로 적는다 — "어떤 상황에서 같은 실수가 다시 나는가"(예: "금액 계산에 음수 할인이 들어오면 합계가 음수가 된다")
 2. 고정 수단을 우선순위대로 고른다
    1. **회귀 테스트** — 대상 레포 worktree에 그 재발 조건을 검사하는 테스트를 추가한다. 같은 PR에 포함되고 red-check를 거친다(구현을 되돌리면 실패해야 한다)
-   2. **rule** — 테스트로 잡을 수 없는 판단 규칙이면 `.claude/rules/domain-<id>.md` 에 한 줄을 추가하거나 `.claude/rules/domain-lessons.md` 를 만든다
-   3. **hook** — 특정 명령·파일 접근을 기계적으로 막아야 하면 `factory.yaml` `gates[].block` 정규식(→ `bin/gate-guard`)이나 `.claude/settings.json` hook을 **제안 diff로만** 만든다. 실행 동작을 바꾸므로 🚧 사용자 승인을 받은 뒤에만 적용한다
-   - **판정자 오판이면 추가로 eval 사례**를 남긴다 — `evals/judge/<질문>.yaml` 의 `cases` 에 `{id: fb-<slug>-<n>, expect: <정답 또는 escalate>, state: {…그때 bin/judge에 넣었던 state…}}` 를 추가하고 `bin/judge-eval --questions <질문>` 으로 지금 판정자가 맞히는지 본다. 틀리면 질문 문구·라우팅(`judge.routes`)을 고치고 `bin/judge-eval --accept` 를 통과시킨다(사례 추가만으로는 baseline이 바뀌지 않는다)
-3. 셋 다 맞지 않으면 `doc/lessons.md` 에 기록한다: 날짜, slug, 재발 조건, 고정하지 못한 사유, 다시 검토할 시점
+   2. **정적 규칙(static)** — 같은 실수가 **코드 모양**으로 드러나면(금지된 import·레이어 경계 위반·디자인 토큰 대신 색상 하드코딩·금지 API) 대상 레포 worktree의 lint·의존성 규칙(eslint `no-restricted-*`·eslint-plugin-boundaries·dependency-cruiser·import-linter·ArchUnit·stylelint 등)에 규칙을 추가한다. 같은 PR에 넣고, **오류 메시지에 왜 막는지와 근본적으로 어떻게 고치는지**를 적는다(에이전트가 메시지만 보고 고칠 수 있어야 한다). 다크모드처럼 **여러 화면에 반복될 횡단 관심사**는 rule보다 이것을 먼저 제안한다. 레포에 lint 도구가 없으면 도입을 별도 task로 제안하고 rule로 내려간다
+   3. **rule** — 테스트·정적 규칙으로 잡을 수 없는 판단 규칙이면 `.claude/rules/domain-<id>.md` 에 한 줄을 추가하거나 `.claude/rules/domain-lessons.md` 를 만든다
+   4. **hook** — 특정 명령·파일 접근을 기계적으로 막아야 하면 `factory.yaml` `gates[].block` 정규식(→ `bin/gate-guard`)이나 `.claude/settings.json` hook을 **제안 diff로만** 만든다. 실행 동작을 바꾸므로 🚧 사용자 승인을 받은 뒤에만 적용한다
+   - **판정자 오판이면** 판정을 뒤집을 결정적 신호(테스트·정적 규칙·`bin/evidence check` 판정표 행)를 먼저 찾는다. 없으면 `doc/rubrics/review.md` 에 리뷰어가 볼 항목을 한 줄 추가한다
+3. 어느 것도 맞지 않으면 `doc/lessons.md` 에 기록한다: 날짜, slug, 재발 조건, 고정하지 못한 사유, 다시 검토할 시점
 4. 기록한다:
    ```
-   bin/run-log lesson '{"slug":"{slug}","kind":"test|rule|hook|eval|note","ref":"<테스트 이름·rule 파일·hook 제안 경로·lessons 행>","condition":"<재발 조건>"}'
+   bin/run-log lesson '{"slug":"{slug}","kind":"test|static|rule|hook|note","ref":"<테스트 이름·rule 파일·hook 제안 경로·lessons 행>","condition":"<재발 조건>"}'
    ```
    `05-evidence` 의 "고정된 교훈" 절과 PR 본문 요약에 자동으로 들어간다(`bin/evidence render`)
 
-rule이 늘어날수록 지시문이 무거워진다. 같은 재발 조건을 테스트로 잡을 수 있으면 rule을 쓰지 않는다.
+rule이 늘어날수록 지시문이 무거워진다. 같은 재발 조건을 테스트나 정적 규칙으로 잡을 수 있으면 rule을 쓰지 않는다 — 순서는 **테스트 > 정적 규칙 > rule > hook** 이다.
 
 ### Step 8: 요약 제시
 
@@ -328,7 +328,7 @@ rule이 늘어날수록 지시문이 무거워진다. 같은 재발 조건을 �
 | 보류 | {X} |
 | 범위 밖 | {X} |
 | 미해결 (blocked·미착수) | {X} |
-| 고정된 교훈 (테스트·rule·hook·note) | {X} |
+| 고정된 교훈 (테스트·정적 규칙·rule·hook·note) | {X} |
 
 **피드백 파일:** doc/specs/{slug}/05-feedback.md (HTML: doc/specs/{slug}/05-feedback.html)
 
@@ -346,7 +346,7 @@ rule이 늘어날수록 지시문이 무거워진다. 같은 재발 조건을 �
 3. /execute — 새 task를 구현합니다
 
 {즉시 수정만 있었으면:}
-- 문서 갱신이 필요한지 /doc-update 로 확인한 뒤 pr loop로 진행해주세요
+{% if loops["docs-sync"].enabled %}- 문서 갱신이 필요한지 /doc-update 로 확인한 뒤 pr loop로 진행해주세요{% else %}- pr loop로 진행해주세요{% endif %}
 
 {보류 항목이 있으면:}
 **보류 항목 ({count}건):**

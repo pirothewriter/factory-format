@@ -118,7 +118,7 @@ def test_codex_missing_exit_4(env):
     ({"answer": "unclear", "confidence": 1.0, "reasons": []}, 3, "escalate"),
 ])
 def test_codex_output_normalized(env, out, code, verdict):
-    # 목적: codex 출력(answer·confidence)이 judge와 같은 규칙으로 pass/fail/escalate와 종료 코드 0/1/3에 대응되는지
+    # 목적: codex 출력(answer·confidence)이 임계값(models.wrappers.xreview.threshold) 규칙으로 pass/fail/escalate와 종료 코드 0/1/3에 대응되는지
     r = xreview(env, with_codex(env, out))
     assert r.returncode == code, r.stderr
     v = json.loads(r.stdout)

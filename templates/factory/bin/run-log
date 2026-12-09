@@ -4,8 +4,10 @@
   bin/run-log <event> '<json object>'
   echo '{"k": 1}' | bin/run-log note -
 
-- event: loop_start, loop_end, dispatch, verify, judge, escalation, pr, note, subagent_stop, lesson, gate_block, outcome
+- event: loop_start, loop_end, dispatch, verify, escalation, pr, note, subagent_stop, lesson, gate_block, outcome
 - runs_dir: factory.yaml logging.runs_dir (기본 logs/runs). PyYAML이 없어도 동작한다.
+- `bin/run-log subagent_stop -` 는 SubagentStop hook 입력(stdin)을 받아 dispatch 기록(역할·slug·task·소요 시간)을 남기고,
+  리뷰어 보고 끝의 ```verdict``` 블록을 증거 판정으로 붙인다(lib hooks.py). 이 경로는 실패해도 항상 종료 코드 0이다.
 - 종료 코드: 0 기록 · 2 사용 오류(알 수 없는 event, 유효하지 않은 JSON)
 """
 from __future__ import annotations
@@ -18,7 +20,8 @@ import re
 import subprocess
 import sys
 
-EVENTS = ("loop_start", "loop_end", "dispatch", "verify", "judge", "escalation", "pr", "note", "subagent_stop", "lesson", "gate_block", "outcome")
+LESSON_KINDS = ("test", "static", "rule", "hook", "note")
+EVENTS = ("loop_start", "loop_end", "dispatch", "verify", "escalation", "pr", "note", "subagent_stop", "lesson", "gate_block", "outcome")
 DEFAULT_RUNS_DIR = "logs/runs"
 
 
@@ -51,6 +54,8 @@ def append(event: str, data: dict, root: pathlib.Path | None = None) -> pathlib.
         raise ValueError(f"알 수 없는 event: {event} (허용: {', '.join(EVENTS)})")
     if not isinstance(data, dict):
         raise ValueError("JSON은 객체({...})여야 합니다")
+    if event == "lesson" and data.get("kind") not in LESSON_KINDS:
+        raise ValueError(f"lesson kind는 {'|'.join(LESSON_KINDS)} 중 하나입니다(고정 순서: 테스트 > 정적 규칙 > rule > hook)")
     root = root or factory_root()
     now = dt.datetime.now().astimezone()
     d = runs_dir(root)
@@ -63,6 +68,23 @@ def append(event: str, data: dict, root: pathlib.Path | None = None) -> pathlib.
     return path
 
 
+def hook_subagent_stop(raw: str) -> int:
+    """SubagentStop hook — 어떤 실패도 세션을 막지 않는다(항상 0)."""
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+        root = factory_root()
+        sys.path.insert(0, str(root / ".factory" / "lib"))
+        from factory_bootstrap import hooks
+
+        append("dispatch", hooks.subagent_stop(root, payload))
+    except Exception as e:  # noqa: BLE001
+        try:
+            append("note", {"hook": "subagent_stop", "error": str(e)[:200]})
+        except Exception:  # noqa: BLE001
+            pass
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if len(argv) != 2 or argv[0] in ("-h", "--help"):
@@ -71,6 +93,8 @@ def main(argv: list[str] | None = None) -> int:
     event, raw = argv
     if raw == "-":
         raw = sys.stdin.read()
+    if event == "subagent_stop":
+        return hook_subagent_stop(raw)
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as e:

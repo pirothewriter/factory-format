@@ -47,6 +47,55 @@ def node_run(path: pathlib.Path, pm: str, deps: dict, scripts: dict) -> list[dic
     return out
 
 
+APPLY_SCRIPT_RE = re.compile(r"^(apply|sync|deploy:local)([:_-].*)?$")
+
+
+def node_apply(pm: str, scripts: dict) -> list[dict]:
+    """작업 결과를 실제 앱에 반영하는 스크립트 후보(apply*·sync*·deploy:local*) — 실기 확인 전에 실행(개편 Phase 4.1)."""
+    return [{"apply": f"{pm} run {name}", "source": f"scripts.{name}"}
+            for name in sorted(scripts) if APPLY_SCRIPT_RE.match(name)][:3]
+
+
+# 경계(의존 방향) 규칙을 기계로 검사하는 도구 — 개편 Phase 5.2
+BOUNDARY_SUGGEST = {"typescript": "eslint-plugin-boundaries 또는 dependency-cruiser",
+                    "javascript": "eslint-plugin-boundaries 또는 dependency-cruiser",
+                    "python": "import-linter", "java": "ArchUnit", "kotlin": "ArchUnit"}
+
+
+def _texts(path: pathlib.Path, patterns: tuple[str, ...]) -> str:
+    out = []
+    for pat in patterns:
+        for f in list(path.glob(pat))[:5]:
+            try:
+                out.append(f.read_text(encoding="utf-8", errors="replace"))
+            except OSError:
+                pass
+    return "\n".join(out)
+
+
+def node_boundary_tools(path: pathlib.Path, deps: dict) -> list[str]:
+    out = []
+    if "eslint-plugin-boundaries" in deps:
+        out.append("eslint-plugin-boundaries")
+    if "dependency-cruiser" in deps or any(path.glob(".dependency-cruiser.*")):
+        out.append("dependency-cruiser")
+    eslint = _texts(path, (".eslintrc*", "eslint.config.*"))
+    if "no-restricted-paths" in eslint or "no-restricted-imports" in eslint:
+        out.append("eslint(no-restricted-paths·imports)")
+    return out
+
+
+def python_boundary_tools(path: pathlib.Path, deps: str) -> list[str]:
+    cfg = _texts(path, ("pyproject.toml", "setup.cfg", ".importlinter"))
+    if "import-linter" in deps or "importlinter" in cfg:
+        return ["import-linter"]
+    return []
+
+
+def jvm_boundary_tools(build_text: str) -> list[str]:
+    return ["ArchUnit"] if "archunit" in build_text.lower() else []
+
+
 def node_e2e(path: pathlib.Path, pmx: str, deps: dict) -> str | None:
     if "@playwright/test" in deps or any(path.glob("playwright.config.*")):
         return f"{pmx} playwright test"

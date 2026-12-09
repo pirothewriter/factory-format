@@ -16,10 +16,10 @@
     "PreToolUse": [
       {"matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit",
        "hooks": [{"type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/bin/gate-guard", "timeout": 10}]}
-    ]{% if logging.hooks %},
+    ],
     "SubagentStop": [
-      {"hooks": [{"type": "command", "async": true, "command": "bin/run-log subagent_stop -"}]}
-    ]{% endif %}
+      {"hooks": [{"type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/bin/run-log subagent_stop -", "timeout": 15}]}
+    ]
 
   },
   "permissions": {
@@ -53,11 +53,12 @@
 {% endif %}
       "Bash(gh run list:*)",
       "Bash(gh run view:*)",
-      "Bash(bin/judge:*)",
-      "Bash(bin/judge-eval:*)",
+      "Bash(bin/factory-stats:*)",
       "Bash(bin/verify:*)",
       "Bash(bin/evidence:*)",
+{% if models.wrappers.xreview is defined %}
       "Bash(bin/xreview:*)",
+{% endif %}
       "Bash(bin/wt:*)",
       "Bash(bin/run-log:*)",
       "Bash(bin/console:*)",

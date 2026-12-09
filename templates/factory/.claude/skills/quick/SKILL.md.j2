@@ -1,0 +1,105 @@
+{# when: fast_lane is not defined or fast_lane.enabled #}
+---
+name: quick
+description: "불확실성이 낮은 작은 변경(재현이 명확한 버그, 문구·스타일, 단일 unit, 기존 패턴 반복)을 fast lane으로 끝까지 처리할 때 사용. 계획서(01-brainstorm) → 사용자가 구현 방향 선택 → worktree 구현 → bin/verify fast → bin/evidence fast-lane 확인 → draft PR. spec·tasks·검증 설계 승인·L2/L3 리뷰·gate tier는 생략한다. red zone·diff {{ fast_lane.diff_lines_max if fast_lane is defined else 400 }}줄 초과·테스트 약화면 정식 plan으로 승격한다. '/quick', '간단히 고쳐줘', intake가 fast lane을 권했을 때 트리거."
+argument-hint: "<요청 설명>"
+---
+
+# quick — fast lane
+
+**요청:** $ARGUMENTS
+
+정식 plan loop(spec → tasks → V0 승인 → execute → verify → gate → pr)는 불확실성이 높은 작업에 맞춘 경로다. 무엇을 바꿀지 이미 분명한 작은 변경에는 문서·승인·리뷰 왕복이 작업보다 비싸다. 이 skill은 그 경로를 **방향 선택 한 번 + 기계 확인**으로 줄인다.
+
+**사람이 개입하는 곳:** ① 2단계 구현 방향 선택(생략하지 않는다) ② draft PR 리뷰·merge. 그 사이는 확인 없이 진행하고 런 요약에 남긴다.
+
+## fast lane 조건
+
+구현 **전에** 점검하고, 전달 직전에 `bin/evidence fast-lane` 이 다시 확인한다. 하나라도 어긋나면 fast lane이 아니다 → 7(승격).
+
+- 변경 예상 경로에 red zone(risk_paths)이 없다:{% for u in units %}{% if u.risk_paths %} {{ u.id }}=`{{ u.risk_paths | join("`, `") }}`{% endif %}{% endfor %}
+
+- 🚧 gate(`.claude/rules/git-workflow.md`)에 닿지 않는다 — 경로가 green이어도 의미가 닿으면 해당한다
+- diff {{ fast_lane.diff_lines_max if fast_lane is defined else 400 }}줄 이하(lock 파일 제외)
+- yellow zone은 가능 — 단 **바꾸기 전에** 테스트만 바꾼 상태로 `bin/verify <unit> <slug> --tier fast` green(characterization)을 남긴다
+- 외부 발송·운영 데이터 변경·배포가 필요하지 않다
+
+## 1. 시작
+
+1. slug를 만든다 — `<오늘 날짜(date +%Y%m%d)>-<요청의 한글 요약>` (`.claude/rules/work-discipline.md` "spec 디렉토리 이름"). intake에서 넘어왔으면 그 slug를 쓰고 2를 건너뛴다
+2. **중복 확인:** `bin/evidence overlap "<요청 원문>" [--paths <예상 경로…>]` — 후보가 나오면 이어서 할지·새로 할지·취소할지 사용자에게 묻는다
+3. `bin/run-log loop_start '{"loop":"quick","slug":"<slug>"}'`
+4. 영향 unit마다 `bin/wt create <unit> <slug>` — 코드는 이 worktree(`bin/wt path <unit> <slug>`)에서 읽는다. 셸 `cd` 는 호출 사이에 유지되지 않으므로 절대 경로나 `git -C <worktree>` 를 쓴다
+
+## 2. 계획서와 구현 방향 선택
+
+`doc/specs/<slug>/01-brainstorm.md` 를 `plan-brainstorm` 과 같은 6절 구조로 **경량**하게 쓴다(승격되면 `/plan-spec` 이 그대로 이어받는다). HTML은 만들지 않는다(사용자가 요청하면 `bin/console --mode doc`).
+
+1. **의도와 가정** — 요구 한 줄·완료 조건, 모호한 점마다 정한 답과 이유, 범위 밖, 영향 unit, **fast lane 점검 결과**(위 조건별 예/아니오)
+2. **사전 읽기 기록** — 읽은 파일과 요점(`파일:라인`)
+3. **코드베이스 지도** — 바뀔 모듈, 영향 범위, zone(red·yellow·green)
+4. **근본 원인** — 버그일 때만(재현·근거). 기능이면 "해당 없음"
+5. **구현 방향 안** — 2~3안(변경 범위·장단점), **권장안과 이유**, 검증 방법(돌릴 테스트)
+6. **Clarification** — 사용자가 정할 질문
+
+`AskUserQuestion` 으로 방향을 묻는다 — 권장안을 맨 앞에 "(권장)"으로, 계획서 경로를 질문에 적는다. 확인할 것이 방향 하나뿐이면 "계획대로 진행 (권장)" / 다른 안. 답을 6절에 `**Answer:**` 로 기록한다. 조건이 어긋났으면 구현하지 말고 7로 간다.
+
+## 3. 구현
+
+- 고른 방향대로 구현한다. 그 방향으로 안 된다고 드러나면 다른 안으로 바꾸지 말고 계획서에 사유를 적고 다시 묻는다
+- **단일 unit의 작은 변경은 lead가 worktree에서 직접 구현한다**(dispatch 왕복이 더 비싸다). 여러 unit이면 담당 `*-engineer` 를 한 메시지에서 동시에 dispatch한다(`doc/dispatch-contract.md`)
+- 변경은 요청에 직접 닿는 줄만. 인접 코드 정리·리팩터링을 하지 않는다
+- 동작을 바꾸면 테스트를 함께 쓴다. 가능하면 먼저 `bin/verify <unit> <slug> --tier fast --expect red` 로 실패를 확인한다. **기존 테스트를 약화하지 않는다**(삭제·skip·assertion 완화는 7로 간다)
+
+## 4. 커밋과 검증
+
+1. 파일을 이름으로 골라 `git -C <worktree> add <파일…>`(`-A` 금지) 후 커밋한다. 메시지는 레포의 기존 `git log` 형식을 따른다
+2. **커밋한 뒤** 건드린 unit마다:
+   ```
+   bin/verify <unit> <slug> --tier fast
+   ```
+   - 1(실패) → 출력을 읽고 고쳐 다시 커밋·검증한다. 재실행으로 통과시키지 않는다
+   - 5(flaky) → 7로 간다(격리는 사람이 정한다)
+   - 같은 실패를 3번 고쳐도 안 되거나 `BUDGET_STOP`·`NO_PROGRESS` 가 나오면 멈추고 사용자에게 보고한다
+
+## 5. 전달 전 확인
+
+unit마다:
+
+```
+bin/evidence fast-lane <unit> <slug>
+```
+
+| 종료 코드 | 처리 |
+|---|---|
+| 0 | 전달 가능 → 6 |
+| 1 | 아직 안 됨 — 출력 사유대로(커밋 안 한 변경·fast green 이후 코드 변경·characterization 없음) 고치고 다시 4·5 |
+| 3 | fast lane이 아니다(red zone·diff 상한 초과·테스트 약화) → 7 |
+
+## 6. draft PR
+
+{% if pr.auto_create != "draft" %}
+> ⚠ 이 팩토리는 PR 자동 생성이 꺼져 있다(`pr.auto_create: off`). push와 PR 생성 모두 사용자에게 먼저 묻는다.
+
+{% endif %}
+1. `bin/wt push <unit> <slug>` — `git push` 를 직접 쓰지 않는다
+2. worktree 경로에서 `gh pr create --draft --title "<한 줄 요약>" --body-file <scratch>/pr-body.md`. 본문:
+   - 요청 요약, 선택한 구현 방향, 계획서 경로(`doc/specs/<slug>/01-brainstorm.md`, 팩토리 레포 기준)
+   - 검증: unit별 `bin/verify --tier fast` 결과 한 줄과 `bin/evidence fast-lane` 출력
+   - "fast lane 변경입니다 — spec·tasks·리뷰어 판정 없이 계획서와 fast 검증만 거쳤습니다. merge 전 사람 리뷰가 필요합니다."
+3. `bin/run-log pr '{"slug":"<slug>","unit":"<unit>","url":"<PR URL>","draft":true,"lane":"fast"}'`
+4. `bin/evidence outcome <slug> success` · `bin/run-log loop_end '{"loop":"quick","slug":"<slug>"}'`
+5. 사용자에게 PR 링크와 다음 할 일(리뷰 → ready → merge, merge 후 `bin/wt remove <unit> <slug>`)을 안내한다
+
+## 7. 승격 (fast lane 이탈)
+
+구현하지 않았으면 그대로, 구현했으면 worktree와 커밋을 그대로 둔 채:
+
+1. 계획서 1절에 이탈 사유(어느 조건이 어긋났는지, `bin/evidence fast-lane` 출력)를 적는다
+2. `bin/run-log escalation '{"slug":"<slug>","to":"plan","reason":"fast_lane"}'`
+3. 사용자에게 이탈 사유를 알리고 정식 plan으로 이어갈지 묻는다. 이어가면 `/plan-clarify <slug>` 또는 `/plan-spec <slug>` — 계획서가 그대로 입력이 된다
+
+## 하지 않는 것
+
+- 02-spec·03-tasks·04-implementation 문서, V0 검증 설계 승인, L2·L3 리뷰, gate tier, 05-evidence HTML
+- 대상 레포 기본 브랜치에 직접 push, force push, `gh pr ready`·`gh pr merge`

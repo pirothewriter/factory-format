@@ -25,12 +25,6 @@
     "harness.codex": {
       "value": true
     },
-    "judge.provider": {
-      "value": {
-        "provider": "claude",
-        "model": "haiku"
-      }
-    },
     "verify.ts-polyrepo-api": {
       "value": {
         "test": "pnpm run test",

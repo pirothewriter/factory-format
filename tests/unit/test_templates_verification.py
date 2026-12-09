@@ -10,16 +10,16 @@ def positions(text, needles):
 
 
 def test_verify_skill_cascade_order_and_branches(rendered):
-    # 목적: verify skill이 L0 → L0' → L1 → L2 → L3 순서와 각 도구의 종료 코드 분기(0/1/3/5)를 모두 담음
+    # 목적: verify skill이 L0 → L0' → L2 → L3 순서와 각 도구의 종료 코드 분기(0/1/3/5)를 모두 담음
     out, _ = rendered
     s = (out / ".claude/skills/verify/SKILL.md").read_text()
     body = s[s.index("## 1. L0"):]  # frontmatter description의 언급은 제외하고 본문 절 순서만 본다
-    p = positions(body, ["--red-check", "## 2. L0'", "criteria-coverage.md", "## 4. L2", "## 5. L3"])
+    p = positions(body, ["--red-check", "## 2. L0'", "## 3. L2", "## 4. L3", "## 5. flaky"])
     assert p == sorted(p)
-    for marker in ("| 5 | flaky → 6", "L2_REQUIRED: reviewer-q1", "quarantine add", "propose-skip", "BUDGET_ALERT",
+    for marker in ("| 5 | flaky → 5", "L2_REQUIRED: reviewer-q1", "L2_REQUIRED: scope-drift", "quarantine add", "propose-skip", "사람에게 올리지 않는다",
                    "bin/evidence render", "engineer의 보고 서술은 넣지 않는다"):
         assert marker in s, marker
-    assert "task-done.md --state <state.json>     # n/a task만" in s
+    assert "bin/judge" not in s and "L2_REQUIRED: task-done" in s
 
 
 def test_execute_has_check_first_and_gate(rendered):
@@ -60,6 +60,7 @@ def test_cascade_rule_reflects_verification(rendered):
     s = (out / ".claude/rules/verification.md").read_text()
     assert "| L0' |" in s and "재실행으로 통과시키지 않습니다" in s
     assert f"{cfg['verification']['fast_budget_sec']}초" in s and f"{cfg['verification']['fast_budget_alert_after']}회" in s
+    assert "사람에게 올리지 않습니다" in s and "logs/.locks/heavy-N" in s
 
 
 def test_settings_allow_new_bins_only(rendered):
@@ -78,17 +79,17 @@ def test_new_docs_and_no_placeholders(rendered):
 
 
 def test_loop_dedup_wording(rendered):
-    # 목적: 작업 순서 중복 정리(20261202) — L0 재사용, 리뷰 확정 시 L1 생략, red zone은 L2 없이 L3,
+    # 목적: 작업 순서 중복 정리(20261202) — L0 재사용, red zone은 L2 없이 L3,
     #       intake 조사 재사용, 결정을 받았으면 spec 승인 생략, 03-tasks.html은 배치 단위
     out, _ = rendered
     verify = (out / ".claude/skills/verify/SKILL.md").read_text()
-    assert "--red-check --reuse" in verify and "**L1 없이** 4" in verify and "**L2 없이** 5" in verify
+    assert "--red-check --reuse" in verify and "**L2 없이** 4" in verify
     rule = (out / ".claude/rules/verification.md").read_text()
-    assert "--red-check --reuse" in rule and "**L1을 건너뜁니다**" in rule and "**red zone 변경**(L2 대신)" in rule
+    assert "--red-check --reuse" in rule and "L3_REQUIRED: red-zone" in rule and "**red zone 변경**(L2 대신)" in rule
     agent = (out / ".claude/agents/api-engineer.md").read_text()
     assert "마지막 실행에는 `--red-check`" in agent
     assert "intake 재사용" in (out / ".claude/skills/plan-brainstorm/SKILL.md").read_text()
     assert "이 단계를 건너뛰고" in (out / ".claude/skills/plan/SKILL.md").read_text()
     assert "skipped-decided" in (out / ".claude/skills/plan-spec/SKILL.md").read_text()
     ex = (out / ".claude/skills/execute/SKILL.md").read_text()
-    assert "**배치가 끝날 때**" in ex and "갱신할 때마다 `bin/console" not in ex
+    assert "bin/evidence status <slug>" in ex and "갱신할 때마다 `bin/console" not in ex  # 진행 중 HTML 재생성 없음(개편 2.1)

@@ -15,6 +15,12 @@
 - 대상 레포 원본 직접 수정: unit 레포 경로 아래 파일에 대한 Edit/Write(worktree는 허용)
 - 도메인 gate: factory.yaml `gates[].block` 의 정규식(명령 문자열에 search)
 
+오탐을 줄이는 예외(개편 Phase 3.3):
+- heredoc 본문(`<<EOF … EOF`)은 명령이 아니라 데이터이므로 검사 전에 걷어낸다(커밋 메시지·문서 본문의 "git push" 등).
+  단 셸·원격 실행기(bash·sh·zsh·ssh·eval 등)로 넘기는 heredoc은 명령이므로 그대로 검사한다
+- `bin/gate-guard` 자신만 부르는 명령(`--check '<명령>'` 시험)은 검사하지 않는다 — `&&`·`;`·`|` 로 다른 명령을 이으면 검사한다
+- 팩토리가 만든 로컬 브랜치(`factory/*`)의 `git branch -D` 는 허용한다(원격 삭제·다른 브랜치는 여전히 gate)
+
 막히면 종료 코드 2와 사유(stderr)를 돌려준다 — Claude Code가 도구 실행을 취소하고 사유를 모델에 전달한다.
 사람이 직접 실행할 때(`! <명령>`)는 hook을 거치지 않는다. 규칙 자체가 깨지면(예외) 막지 않고 경고만 한다(종료 1).
 
@@ -31,6 +37,9 @@ import subprocess
 import sys
 
 SEGMENT_SPLIT = re.compile(r"&&|\|\||;|\||\n|`|\$\(")
+HEREDOC_RE = re.compile(r"<<-?[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+SELF_RE = re.compile(r"^(?:\S*/)?bin/gate-guard$")
+SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish", "ssh", "eval", "source", ".", "su", "sudo", "doas", "xargs", "env"}
 ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 WRAPPERS = {"sudo", "command", "env", "nohup", "time", "exec", "xargs"}
 GIT_OPTS_WITH_ARG = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
@@ -58,6 +67,47 @@ def load_cfg(root: pathlib.Path) -> dict:
 
 
 # ------------------------------------------------------------------ 명령 해석
+
+def _feeds_shell(before: str) -> bool:
+    """heredoc을 받는 프로그램이 셸·원격 실행기인가(그러면 본문은 명령이다)."""
+    seg = SEGMENT_SPLIT.split(before)[-1].strip()
+    try:
+        toks = shlex.split(seg, posix=True)
+    except ValueError:
+        toks = seg.split()
+    while toks and ASSIGN.match(toks[0]):
+        toks = toks[1:]
+    return bool(toks) and _prog(toks[0]) in SHELLS
+
+
+def self_only(command: str) -> bool:
+    """`bin/gate-guard …` 한 명령뿐인가 — 연산자(&&·;·|·리다이렉트)·명령 치환·줄바꿈이 없어야 한다."""
+    if "\n" in command.strip() or "`" in command or "$(" in command:
+        return False
+    try:
+        lex = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        toks = list(lex)
+    except ValueError:
+        return False
+    return bool(toks) and bool(SELF_RE.match(toks[0])) and not any(t and set(t) <= set("&|;()<>") for t in toks)
+
+
+def strip_heredocs(command: str) -> str:
+    """heredoc 본문을 걷어낸다 — 여는 줄(`cat <<EOF > f`)은 남기고 다음 줄부터 종료 표지 줄까지 지운다."""
+    lines = command.split("\n")
+    out, i = [], 0
+    while i < len(lines):
+        line = lines[i]
+        out.append(line)
+        tags = [m.group(2) for m in HEREDOC_RE.finditer(line) if not _feeds_shell(line[:m.start()])]
+        i += 1
+        for tag in tags:
+            while i < len(lines) and lines[i].strip() != tag:
+                i += 1
+            i += 1  # 종료 표지 줄
+    return "\n".join(out)
+
 
 def segments(command: str) -> list[list[str]]:
     out = []
@@ -123,6 +173,9 @@ def check_tokens(toks: list[str], repos: list[pathlib.Path]) -> tuple[str, str] 
         if sub == "clean" and _has_flag(rest, "--force", short="f"):
             return "history-rewrite", "git clean -f는 사람 승인 gate입니다"
         if sub == "branch" and ("-D" in rest or "--delete" in rest and "--force" in rest):
+            names = [a for a in rest if not a.startswith("-")]
+            if names and all(n.startswith("factory/") for n in names) and not _has_flag(rest, "--remotes", short="r"):
+                return None  # 팩토리가 만든 로컬 worktree 브랜치 정리
             return "history-rewrite", "브랜치 강제 삭제(-D)는 사람 승인 gate입니다"
         if sub == "filter-branch" or sub == "filter-repo":
             return "history-rewrite", "히스토리 재작성은 사람 승인 gate입니다"
@@ -196,7 +249,10 @@ def context(root: pathlib.Path) -> tuple[list[pathlib.Path], pathlib.Path, list[
 
 
 def check_command(command: str, root: pathlib.Path) -> tuple[str, str] | None:
+    if self_only(command):
+        return None  # 규칙 시험(bin/gate-guard --check '<명령>')
     repos, _, gates = context(root)
+    command = strip_heredocs(command)
     for toks in segments(command):
         hit = check_tokens(toks, repos)
         if hit:

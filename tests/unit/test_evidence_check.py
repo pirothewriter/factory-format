@@ -48,9 +48,12 @@ CASES = [
     ("red-check 안 돌림", data(attempts=[red(), green(rc=None)]), 1, "red-check 기록이 없습니다"),
     ("unsupported", data(attempts=[red(), green(rc="unsupported")]), 3, "L2_REQUIRED: reviewer-q1"),
     ("refactor 기준선 없음", data("refactor", [green(rc="exempt")]), 3, "기준선"),
-    ("refactor 기준선 있음", data("refactor", [green(changed=()), green(rc="exempt")]), 0, "L1: scope-drift"),
-    ("n/a", data("n/a", [green(rc="exempt")]), 3, "L1: task-done"),
-    ("정상", data(attempts=[red(), green()]), 0, "L1: criteria-coverage, scope-drift"),
+    ("refactor 기준선 있음", data("refactor", [green(changed=()), green(rc="exempt")]), 0, "refactor"),
+    ("n/a", data("n/a", [green(rc="exempt")]), 3, "L2_REQUIRED: task-done"),
+    ("정상", data(attempts=[red(), green()]), 0, "red-check ok"),
+    ("범위 밖 변경", {**data(attempts=[red(), green()]), "paths": ["src/b.ts"]}, 3, "L2_REQUIRED: scope-drift"),
+    ("범위 안 변경", {**data(attempts=[red(), green()]), "paths": ["src/**"]}, 0, "red-check ok"),
+    ("refactor 범위 밖", {**data("refactor", [green(changed=()), green(rc="exempt")]), "paths": ["lib/"]}, 3, "scope-drift"),
     ("격리된 실패는 실패 아님", data(attempts=[red(), green("pass", "quarantined")]), 0, "quarantined"),
 ]
 
@@ -92,6 +95,19 @@ def test_cli_records_judgment_without_network(tmp_path, monkeypatch):
                        text=True, env={"PATH": "/usr/bin:/bin", "FACTORY_ROOT": str(root), "PYTHONPATH": str(tmp_path)})
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout.strip().splitlines()[-1])
-    assert out["verdict"] == "pass" and out["next"] == ["L1: criteria-coverage, scope-drift"]
+    assert out["verdict"] == "pass" and out["next"] == []
     saved = json.loads((root / "logs/evidence/s/1.1.json").read_text())
     assert saved["judgments"][-1]["level"] == "L0'" and saved["judgments"][-1]["verdict"] == "pass"
+
+
+def test_scope_drift_paths_parsing_and_tests_excluded():
+    # 목적: L1 scope-drift 질문을 대신하는 결정적 검사 — Paths 줄·Files to Modify 목록을 읽고, 테스트 파일·접두어 경로는 범위 안
+    body = "**Paths:** `src/a.ts`, src/util/\n"
+    assert evidence._paths_field(body) == ["src/a.ts", "src/util/"]
+    body = "**Files to Modify:**\n- `src/a.ts` (설명)\n- `path/to/file.ts` (unit 루트 기준 경로)\n\n---\n"
+    assert evidence._paths_field(body) == ["src/a.ts"]
+    unit = {"tests": {"globs": ["tests/**"]}}
+    d = {**data(attempts=[red(), green(changed=("src/a.ts", "src/util/x.ts", "tests/a.test.ts", "README.md"))]),
+         "paths": ["src/a.ts", "src/util/"]}
+    assert evidence.scope_drift(d, unit) == ["README.md"]
+    assert evidence.scope_drift({**d, "paths": []}, unit) == []  # 경로를 적지 않은 task는 검사하지 않음

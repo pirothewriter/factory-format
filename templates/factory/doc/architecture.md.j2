@@ -28,9 +28,13 @@
 {% endif %}
 {% if a.get("structure", {}).get("boundaries") %}
 
-**경계 규칙**
+**경계 규칙** — 기계 규칙(lint·의존성 규칙)으로 옮긴 경계는 지시문 없이 막힙니다. 옮길 수 있는데 아직 없으면 첫 작업 후보입니다
+{% set bm = {} %}{% for x in a.structure.get("boundary_machine") or [] %}{% set _ = bm.update({x.boundary: x}) %}{% endfor %}
+
+| 경계 | 기계 규칙? |
+|---|---|
 {% for b in a.structure.boundaries %}
-- {{ b }}
+| {{ b }} | {% if bm.get(b) %}{% if bm[b].enforceable %}가능{% if bm[b].how %} — {{ bm[b].how }}{% endif %}{% else %}불가(산문 rule){% endif %}{% elif u.get("boundary_tools") %}도구 있음({{ u.boundary_tools | join(", ") }}) — 규칙 확인{% elif boundary_suggest.get(u.stack.lang) %}미확인 — {{ boundary_suggest[u.stack.lang] }} 후보{% else %}미확인{% endif %} |
 {% endfor %}
 {% endif %}
 {% if a.get("test_harness") %}

@@ -4,7 +4,7 @@ from __future__ import annotations
 import pathlib
 
 from . import candidate, read_toml_safe
-from .runtime import python_run
+from .runtime import python_boundary_tools, python_run
 
 RUN_PREFIX = {"uv": "uv run ", "poetry": "poetry run ", "pip": ""}
 
@@ -66,4 +66,5 @@ def detect(path: pathlib.Path) -> dict | None:
         "verify_candidates": cands,
         "tests": tests,
         "run_candidates": python_run(path, pre, deps),
+        "boundary_tools": python_boundary_tools(path, deps),
     }

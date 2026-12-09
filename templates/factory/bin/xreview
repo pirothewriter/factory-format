@@ -208,7 +208,7 @@ def call_codex(prompt: str, model: str | None, cwd: pathlib.Path, schema: dict, 
 # ---------------------------------------------------------------- 정규화
 
 def normalize(raw: dict, *, threshold: float, model: str | None, latency_ms: int, provider: str = "codex") -> dict:
-    """bin/judge 와 같은 규칙: 확신(p) ≥ 임계값이고 unclear가 아니면 pass/fail, 아니면 escalate."""
+    """확신(p) ≥ 임계값(models.wrappers.xreview.threshold)이고 unclear가 아니면 pass/fail, 아니면 escalate."""
     if not isinstance(raw, dict):
         raise ProviderError("codex 출력이 객체가 아닙니다")
     ans, conf = raw.get("answer"), raw.get("confidence")
@@ -287,7 +287,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_USAGE
 
     prompt = build_prompt(a.unit, a.slug, checklist, stat, diff, truncated)
-    threshold = float(cfg["judge"]["accept_threshold"])
+    threshold = float((cfg["models"]["wrappers"].get("xreview") or {}).get("threshold", 0.8))
     t0 = time.monotonic()
     try:
         raw = call_codex(prompt, model, unit_dir, codex_schema(), a.timeout)

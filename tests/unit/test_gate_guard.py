@@ -42,7 +42,14 @@ BLOCKED = [
     ("git push -f", "history-rewrite"),
     ("cd x && git reset --hard HEAD~1", "history-rewrite"),
     ("git clean -fdx", "history-rewrite"),
-    ("git branch -D factory/x", "history-rewrite"),
+    ("git branch -D main", "history-rewrite"),
+    ("git branch -D factory/x main", "history-rewrite"),
+    ("git branch -D -r factory/x", "history-rewrite"),
+    ("bin/gate-guard --check x && git push", "remote-create"),
+    ("bin/gate-guard --check x; npm publish", "publish"),
+    ("bash <<'EOF'\ngit push origin main\nEOF", "remote-create"),
+    ("ssh host <<EOF\nnpm publish\nEOF", "publish"),
+    ("cat <<EOF > a.txt\nx\nEOF\ngit push", "remote-create"),
     ("rm -rf /", "history-rewrite"),
     ("rm -rf ~", "history-rewrite"),
     ("sudo rm -fr ..", "history-rewrite"),
@@ -74,6 +81,12 @@ ALLOWED = [
     "npm test",
     "bash scripts/deploy.sh staging",
     "echo 'git push'",
+    "git branch -D factory/20261201-x",
+    "git branch -D factory/a factory/b",
+    "bin/gate-guard --check 'git push origin main && npm publish'",
+    "bin/gate-guard --check 'bash scripts/deploy.sh prod'",
+    "git commit -F - <<'EOF'\nfix: git push 금지 문구 정리\n\nnpm publish 는 사람이 합니다\nEOF",
+    "cat > doc/x.md <<EOF\ngh pr merge 12\nbash scripts/deploy.sh prod\nEOF",
 ]
 
 

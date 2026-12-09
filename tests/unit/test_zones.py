@@ -70,7 +70,7 @@ def test_compose_maps_yellow_paths_to_zones():
     proposal = analyze.normalize_proposal(sample_proposal(), units, [])
     analyses = {"api": {**sample_analysis(), "yellow_paths": [{"glob": "src/legacy/**", "reason": "테스트 없음"}]},
                 "web": {**sample_analysis(), "unit": "web", "path": "/tmp/web"}}
-    env = {"tools": {"openrouter_key": True, "codex": False}}
+    env = {"tools": {"codex": False}}
     data, defaults = decide.build_console_data("r1", proposal, units, analyses, env)
     validate(analyses["api"], "analysis")
     def rec(it):  # test_compose ctx와 같은 방식으로 핵심 항목을 추천안으로 채운다

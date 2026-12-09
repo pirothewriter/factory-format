@@ -47,4 +47,5 @@
 - **변경** / **검증·검증 안 함** / **미처리 발견** 세 줄을 반드시 포함합니다. 해당 없으면 "없음"
 - 실패한 검증은 숨기지 않고 **출력 그대로** 적습니다
 - 사용자가 지적해서 알게 된 결함은 `CLAUDE.md` 함정 절에 한 줄로 남깁니다
-- 산출물(spec·tasks·결정·리포트)은 md와 함께 `bin/console` 로 HTML을 만들고 경로를 안내합니다
+- HTML(`bin/console`)은 **사람이 결정하는 지점**에서만 만듭니다: plan 승인(02-spec·03-tasks)·결정 콘솔, 05-evidence, 05-feedback, 06-cr, 런 요약. 00-intake·01-brainstorm·04-implementation은 사용자가 요청할 때만 만듭니다
+- 진행 상황 보고는 기억으로 정리하지 않고 `bin/evidence status [<slug>]` 출력을 씁니다

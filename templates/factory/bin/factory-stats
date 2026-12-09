@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""bin/factory-stats — 팩토리 사용 지표(run 로그 + Claude Code 세션 transcript) 사후 집계
+
+  bin/factory-stats [--since DAYS] [--json] [--transcripts DIR] [--out FILE]
+
+- run 로그: factory.yaml logging.runs_dir (기본 logs/runs)
+- transcript: 기본 ~/.claude/projects/<팩토리 경로 인코딩>/ — 없으면 run 로그 지표만 출력
+- 지표: 작업 수·런 결과·경로별 소요 시간·사람 escalation·장부성 호출/verify·리드 토큰 비중·컨텍스트 압축·사람 메시지 분류·역할별 토큰
+- 종료 코드: 0 출력 · 2 사용 오류
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import pathlib
+import subprocess
+import sys
+
+
+def factory_root() -> pathlib.Path:
+    env = os.environ.get("FACTORY_ROOT")
+    return pathlib.Path(env).resolve() if env else pathlib.Path(__file__).resolve().parent.parent
+
+
+def runs_dir(root: pathlib.Path) -> pathlib.Path:
+    rel = None
+    try:
+        import yaml
+
+        rel = ((yaml.safe_load((root / "factory.yaml").read_text(encoding="utf-8")) or {}).get("logging") or {}).get("runs_dir")
+    except Exception:  # noqa: BLE001 — 설정이 없어도 기본 경로로 집계한다
+        rel = None
+    p = pathlib.Path(rel or "logs/runs")
+    return p if p.is_absolute() else root / p
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="bin/factory-stats", description="팩토리 사용 지표 사후 집계")
+    ap.add_argument("--since", type=int, default=None, help="최근 N일만")
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--transcripts", default=None, help="transcript 폴더(기본: ~/.claude/projects/<인코딩>)")
+    ap.add_argument("--out", default=None, help="결과를 파일로도 저장")
+    a = ap.parse_args(argv)
+    root = factory_root()
+    sys.path.insert(0, str(root / ".factory" / "lib"))
+    from factory_bootstrap import stats
+
+    s = stats.collect(root, runs_dir(root), pathlib.Path(a.transcripts) if a.transcripts else None, a.since)
+    text = json.dumps(s, ensure_ascii=False, indent=2) if a.json else stats.to_md(s)
+    print(text)
+    if a.out:
+        out = pathlib.Path(a.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8")
+    return 0
+
+
+def _reexec_into_factory_venv() -> None:
+    """팩토리 venv(.factory/venv)가 있으면 그 인터프리터로 다시 실행한다(PyYAML 보장)."""
+    root = pathlib.Path(os.environ.get("FACTORY_ROOT") or pathlib.Path(__file__).resolve().parent.parent)
+    venv = root / ".factory" / "venv"
+    py = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    use_venv = py.exists() and pathlib.Path(sys.prefix).resolve() != venv.resolve()
+    if os.name == "nt":
+        if use_venv or not sys.flags.utf8_mode:
+            exe = str(py) if use_venv else sys.executable
+            sys.exit(subprocess.run([exe, "-X", "utf8", str(pathlib.Path(__file__).resolve()), *sys.argv[1:]]).returncode)
+    elif use_venv:
+        os.execv(str(py), [str(py), str(pathlib.Path(__file__).resolve()), *sys.argv[1:]])
+
+
+if __name__ == "__main__":
+    _reexec_into_factory_venv()
+    sys.exit(main())
