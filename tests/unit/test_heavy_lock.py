@@ -1,4 +1,4 @@
-"""무거운 검증 lock·단독 재실행·unit별 fast 예산 — 개편 계획 Phase 3.1·3.2."""
+"""무거운 검증 lock·단독 재실행·unit별 fast 예산 — 개편 계획 Phase 3.1·3.2 (시간 초과는 재실행하지 않음)."""
 from __future__ import annotations
 
 import json
@@ -60,14 +60,15 @@ def test_live_lock_not_reclaimed():
     assert vr._pid_alive(os.getpid()) is True
 
 
-def test_timeout_under_load_rerun_alone_is_pass(tmp_path):
-    # 목적: 부하 중 시간 초과가 단독 재실행에서 통과하면 flaky로 격리하지 않고 pass(lol 교훈) — 재실행은 lock 안
+def test_timeout_is_not_rerun(tmp_path):
+    # 목적: 시간 초과는 재실행하지 않는다 — 다음 실행이면 통과할 명령이어도 timeout으로 남고 lock을 잡지 않는다
+    #       (실측: 단독 재실행 39건 중 28건이 또 시간 초과, 매번 상한만큼 더 기다림)
     marker = tmp_path / "ran"
     cmd = f'if [ -e "{marker}" ]; then exit 0; else touch "{marker}"; sleep 3; fi'
-    lock = vr.HeavyLock(tmp_path, 1, "rerun")
     rec = vr.run_command("test", cmd, tmp_path, dict(os.environ), timeout=1, reruns=1, out_cfg={}, junit=None,
-                         quarantined=set(), rerun_lock=lock)
-    assert rec["status"] == "pass" and "단독 재실행" in rec["note"] and rec["reruns"][0]["alone"] is True
+                         quarantined=set(), rerun_lock=vr.HeavyLock(tmp_path, 1, "rerun"))
+    assert rec["status"] == "timeout" and "reruns" not in rec and rec["timeout_s"] == 1
+    assert not (tmp_path / vr.LOCK_DIR).exists()
 
 
 def test_assertion_flip_is_still_flaky(tmp_path):
@@ -91,3 +92,20 @@ def test_unit_fast_budget_resolution_and_measurement(tmp_path):
     assert vr.fast_budget(tmp_path, cfg, {"id": "api"}) == 89
     assert vr.fast_budget(tmp_path, cfg, {"id": "api", "fast_budget_sec": 30}) == 30
     assert vr.fast_budget(tmp_path, cfg, {"id": "doc"}) == 60
+
+
+def test_slowest_parses_runner_durations():
+    # 목적: 시간 초과로 끊긴 출력에서 느린 항목을 뽑는다 — vitest 파일·테스트 줄, pytest --durations, 요약 줄은 제외
+    out = "\n".join([
+        " ✓ tests/a.test.ts (3 tests) 820ms",
+        " ❯ tests/b.test.ts (5 tests | 1 failed) 12.5s",
+        "   × 세이브를 만든다 5915ms",
+        "   Duration  152.30s (transform 1.2s, setup 0ms)",
+        "3.21s call     tests/test_x.py::test_slow",
+        "TestTimeoutError: Test timed out in 5000ms.",
+        "타임아웃(300s) — 프로세스 그룹을 종료했습니다",
+    ])
+    top = vr.slowest(out, n=3)
+    assert [t["item"] for t in top] == ["tests/b.test.ts (5 tests | 1 failed)", "세이브를 만든다", "tests/test_x.py::test_slow"]
+    assert [t["seconds"] for t in top] == [12.5, 5.9, 3.2]
+    assert vr.slowest("no durations here") == []

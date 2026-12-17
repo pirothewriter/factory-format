@@ -23,6 +23,7 @@ COMMON_GATES = [
     ("history-rewrite", "히스토리 파괴", "force push, reset --hard, clean -fd, 광범위 rm -rf"),
 ]
 VERIFY_KINDS = ("build", "test", "lint", "typecheck")
+RUNS_VERIFY = ("engineer", "qa")  # bin/verify를 직접 돌리는 역할 — 분석이 도구에서 Bash를 빼도 넣는다
 TIERS = ("fast", "gate")
 # 평면 4키 → 2단계 매핑(사양 agentic-verification-loop §2.1). fast는 싼 것부터 실행한다
 FAST_FROM_FLAT = ("lint", "typecheck", "test")
@@ -350,7 +351,10 @@ def compose(intake: dict, proposal: dict, final: dict, env: dict, units: list[di
         if r["role"] not in chosen_roles:
             continue
         r_units = [x for x in r["units"] if x in chosen_units] or list(chosen_units)
-        roster.append({"role": r["role"], "kind": r["kind"], "units": r_units, "tools": r["tools"],
+        role_tools = list(r["tools"])
+        if r["kind"] in RUNS_VERIFY and "Bash" not in role_tools:  # 완료 조건이 bin/verify 실행이다
+            role_tools.append("Bash")
+        roster.append({"role": r["role"], "kind": r["kind"], "units": r_units, "tools": role_tools,
                        "description": r.get("description") or r.get("rationale", "")})
         model = _custom(dec, f"model.{r['role']}") or _value(dec, f"model.{r['role']}", r["model"])
         role_models[r["role"]] = {"model": model, "effort": r["effort"]}

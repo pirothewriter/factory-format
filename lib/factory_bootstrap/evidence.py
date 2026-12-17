@@ -289,14 +289,24 @@ def attempt_budget(data: dict, vcfg: dict) -> int | None:
     return int(v) if v else None
 
 
+def _timed_out(a: dict) -> bool:
+    """실패 없이 시간 초과만 있는 시도 — 판정 불가라 시도 예산·진전 없음 판단에 넣지 않는다."""
+    st = {c["status"] for c in a.get("commands") or []}
+    return ("timeout" in st or (a.get("red_check") or {}).get("result") == "timeout") and "fail" not in st
+
+
 def _fail_sig(a: dict) -> tuple:
     return tuple(sorted((c["name"], c["status"]) for c in a.get("commands") or [] if c["status"] != "pass"))
 
 
 def loop_guard(data: dict, vcfg: dict) -> list[dict]:
-    """방금 기록한 fast green 시도 기준으로 멈춰야 할 이유 — [{code: BUDGET_STOP|NO_PROGRESS, line}]."""
-    greens = [a for a in data.get("attempts") or [] if a.get("tier") == "fast" and a.get("expect", "green") == "green"]
+    """방금 기록한 fast green 시도 기준으로 멈춰야 할 이유 — [{code: BUDGET_STOP|NO_PROGRESS|TIMEOUT_REPEAT, line}]."""
+    all_greens = [a for a in data.get("attempts") or [] if a.get("tier") == "fast" and a.get("expect", "green") == "green"]
     out = []
+    if len(all_greens) >= 2 and all(_timed_out(a) for a in all_greens[-2:]):
+        out.append({"code": "TIMEOUT_REPEAT",
+                    "line": "fast가 연속으로 시간 초과됐습니다. 다시 돌리지 말고 느린 항목·선택 범위·동시 실행 여부를 보고하세요"})
+    greens = [a for a in all_greens if not _timed_out(a)]
     budget = attempt_budget(data, vcfg)
     if budget and len(greens) > budget:
         out.append({"code": "BUDGET_STOP",
@@ -620,9 +630,13 @@ def _decide_rows(data: dict, vcfg: dict) -> dict:
     if not green:
         return out(1, "fail — fast tier green 기록이 없습니다(bin/verify --tier fast 를 먼저 실행)")
     statuses = {c["name"]: c["status"] for c in green["commands"]}
-    failed = [n for n, s in statuses.items() if s in ("fail", "timeout")]
+    failed = [n for n, s in statuses.items() if s == "fail"]
     if failed:
         return out(1, f"fail — fast 명령 실패: {', '.join(failed)}")
+    timed_out = [n for n, s in statuses.items() if s == "timeout"]
+    if timed_out:
+        return out(1, f"fail — fast 명령 시간 초과: {', '.join(timed_out)} — 판정 불가(실패 카운트는 올리지 않음). "
+                      "범위를 확인하고 다시 실행")
     flaky = [n for n, s in statuses.items() if s == "flaky"]
     if flaky:
         return out(5, f"flaky — {', '.join(flaky)}: 재실행으로 결과가 바뀌었습니다. 통과로 치지 않습니다",

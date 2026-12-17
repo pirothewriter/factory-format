@@ -48,6 +48,15 @@ def test_no_progress_needs_same_diff_and_same_failure():
     assert evidence.loop_guard(data([green("fail", None), green("fail", None)]), {}) == []   # 지문 없음(git 밖)
 
 
+def test_timeouts_skip_budget_and_stop_when_repeated():
+    # 목적: 시간 초과는 판정 불가라 시도 예산·진전 없음에 넣지 않고, 연속 2회면 TIMEOUT_REPEAT으로 멈춘다
+    assert evidence.loop_guard(data([green()] * 3 + [green("timeout")], budget=3), {}) == []
+    assert [g["code"] for g in evidence.loop_guard(data([green("timeout"), green("timeout")]), {})] == ["TIMEOUT_REPEAT"]
+    assert evidence.loop_guard(data([green("timeout"), green("fail")]), {}) == []
+    rc_to = dict(green(), red_check={"result": "timeout"})  # red-check 사본의 시간 초과도 같다
+    assert [g["code"] for g in evidence.loop_guard(data([green("timeout"), rc_to]), {})] == ["TIMEOUT_REPEAT"]
+
+
 def write_runs(root, events):
     d = root / "logs" / "runs"
     d.mkdir(parents=True)

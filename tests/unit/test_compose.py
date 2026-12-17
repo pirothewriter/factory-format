@@ -118,6 +118,16 @@ def test_unit_and_roster_selection(ctx):
     assert all(r["units"] == ["api"] for r in cfg["roster"])
 
 
+def test_engineer_and_qa_always_get_bash(ctx):
+    # 목적: 분석이 문서 전용 레포로 보고 engineer 도구에서 Bash를 빼도, bin/verify를 돌릴 수 있게 다시 넣는다
+    for r in ctx["proposal"]["roster"]:
+        if r["kind"] in ("engineer", "qa"):
+            r["tools"] = [t for t in r["tools"] if t != "Bash"]
+    cfg = run_compose(ctx)
+    for r in cfg["roster"]:
+        assert ("Bash" in r["tools"]) == (r["kind"] in ("engineer", "qa", "reviewer", "senior-reviewer")), r
+
+
 def test_parse_verify_text():
     # 목적: 사람이 콘솔에 자유 입력한 verify 문자열 해석 규칙
     assert compose.parse_verify_text("test: a; lint = b\ntypecheck:c") == {"test": "a", "lint": "b", "typecheck": "c"}

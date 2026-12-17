@@ -54,6 +54,18 @@ def no_scratch_left(root, repo):
     return ".redcheck" not in wts and not list((root / ".worktrees").glob(".redcheck-*"))
 
 
+def test_timeout_in_scratch_is_timeout_not_error(env, monkeypatch):
+    # 목적: 구현 없는 사본의 시간 초과는 판정 불가(timeout) — 실패(error)로 세지 않고 bin/verify 종료 코드 6
+    from factory_bootstrap import verify_runtime as vr
+    root, repo, *_ = env
+    (repo / "tests/test_sum.sh").write_text("sleep 5\n")
+    monkeypatch.setattr(red_check, "TIMEOUT", 1)
+    r = rc(env)
+    assert r["result"] == "timeout" and no_scratch_left(root, repo)
+    green = {"expect": "green", "commands": [{"name": "test", "status": "pass"}], "red_check": r}
+    assert vr.exit_code(green) == vr.EXIT_TIMEOUT
+
+
 def test_discriminating_test_is_ok(env):
     # 목적: 구현을 되돌리면 실패하는 테스트 → ok(assertion), 임시 worktree는 정리됨
     root, repo, *_ = env
