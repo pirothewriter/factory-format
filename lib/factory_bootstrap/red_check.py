@@ -144,7 +144,8 @@ def run(root: pathlib.Path, cfg: dict, unit: dict, slug: str, attempt: dict, *, 
         return {"result": "non-discriminating", "impl_files": impl, "test_files": tests,
                 "note": "구현을 base로 되돌려도 테스트가 통과합니다 — 테스트가 이번 변경을 검사하지 않습니다"}
     if r["code"] == 124:
-        return {"result": "error", "impl_files": impl, "test_files": tests, "note": "구현 없는 사본에서 테스트가 타임아웃"}
+        return {"result": "timeout", "impl_files": impl, "test_files": tests,
+                "note": "구현 없는 사본에서 테스트가 시간 초과 — 판정 불가(실패로 세지 않음)"}
     return {"result": "ok", "failure_kind": classify(out), "impl_files": impl, "test_files": tests}
 
 

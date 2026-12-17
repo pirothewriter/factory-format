@@ -8,6 +8,8 @@
 - 고정 환경(CI=1, TZ=UTC, LANG=C.UTF-8, PYTHONHASHSEED=0, FACTORY_SEED, NO_COLOR)으로 실행하고,
   $CHANGED_FILES·$CHANGED_TESTS(base 대비 변경 파일)를 주입한다. 비어 있으면 fast.test_all로 대체한다
 - 실패만 짧게 요약한다(JUnit XML이 있으면 우선). 실패한 명령은 코드 변경 없이 재실행해 결과가 바뀌면 flaky다
+- 시간 초과는 재실행하지 않고 판정 불가(종료 코드 6)로 남긴다 — 끊기기 전까지 느렸던 항목을 출력한다.
+  red 기대 실행의 시간 초과는 red가 아니다. 실패 카운트·시도 예산에 넣지 않고, 연속 2회면 🛑 TIMEOUT_REPEAT
 - --expect red: fast.test만 실행해 **실패해야** 한다(check가 아직 구현을 요구하는지 확인)
 - --red-check: 구현만 base로 되돌린 임시 사본에서 이번 task의 테스트가 실패하는지 확인한다
 - --reuse: 같은 코드(head·diff 지문)·같은 명령으로 통과한 마지막 fast green이 있으면 다시 실행하지 않고 그 결과를 쓴다
@@ -17,7 +19,7 @@
 - --red-check가 통과하면 끝에 L0' 판정(bin/evidence check와 같음)까지 하고 `L0' 판정: …` 블록을 출력한다(--no-check로 끔).
   종료 코드는 verify 결과 그대로다 — 다음 단계는 L0' 블록의 `→` 줄이 정한다
 
-종료 코드: 0 통과 · 1 실패(fail·timeout·unexpected-pass·red-check 실패) · 5 flaky만 · 2 사용 오류 · 4 환경 오류
+종료 코드: 0 통과 · 1 실패(fail·unexpected-pass·red-check 실패) · 6 시간 초과(판정 불가) · 5 flaky만 · 2 사용 오류 · 4 환경 오류
 """
 from __future__ import annotations
 
@@ -169,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     code = vr.exit_code(attempt)
     run_log(root, "verify", {"slug": a.slug, "task": a.task, "unit": a.unit, "tier": a.tier, "expect": a.expect,
                              "level": "L0", "exit": code, "duration_s": attempt["duration_s"],
-                             "result": {0: "pass", 1: "fail", 5: "flaky"}.get(code, str(code))})
+                             "result": {0: "pass", 1: "fail", 5: "flaky", 6: "timeout"}.get(code, str(code))})
     if a.json:
         print(json.dumps(attempt, ensure_ascii=False))
     if code == 0 and a.red_check and a.task and not a.no_check:

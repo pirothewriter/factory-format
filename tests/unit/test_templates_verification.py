@@ -16,7 +16,7 @@ def test_verify_skill_cascade_order_and_branches(rendered):
     body = s[s.index("## 1. L0"):]  # frontmatter description의 언급은 제외하고 본문 절 순서만 본다
     p = positions(body, ["--red-check", "## 2. L0'", "## 3. L2", "## 4. L3", "## 5. flaky"])
     assert p == sorted(p)
-    for marker in ("| 5 | flaky → 5", "L2_REQUIRED: reviewer-q1", "L2_REQUIRED: scope-drift", "quarantine add", "propose-skip", "사람에게 올리지 않는다",
+    for marker in ("| 5 | flaky → 5", "| 6 | 시간 초과", "L2_REQUIRED: reviewer-q1", "L2_REQUIRED: scope-drift", "quarantine add", "propose-skip", "사람에게 올리지 않는다",
                    "bin/evidence render", "engineer의 보고 서술은 넣지 않는다"):
         assert marker in s, marker
     assert "bin/judge" not in s and "L2_REQUIRED: task-done" in s

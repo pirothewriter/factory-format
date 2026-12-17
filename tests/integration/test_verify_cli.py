@@ -131,6 +131,23 @@ def test_expect_red(factory):
     assert r.returncode == 1 and attempts(root)[-1]["red"] == "unexpected-pass"
 
 
+def test_timeout_is_not_red_and_exits_6(factory, monkeypatch):
+    # 목적: red 기대 실행의 시간 초과는 red: ok가 아니다(check-first 근거가 아님, lol 실측 5건) — 종료 코드 6(판정 불가)
+    root, repo, base, cfg = factory
+    monkeypatch.setattr(vr, "TIMEOUTS", {"fast": 1, "gate": 1})
+    unit = dict(cfg["units"][0], verify={"fast": {"test": "sleep 5"}, "gate": {}})
+    a = vr.verify_tier(root, cfg, unit, "cart", "fast", task="1.1", expect="red", workdir=repo, base_sha=base)
+    assert a["red"] == "timeout" and vr.exit_code(a) == vr.EXIT_TIMEOUT
+    assert "시간 초과는 red가 아닙니다" in vr.render_table("api", a)
+    # green: 시간 초과만 있으면 6, 실패가 함께 있으면 실패(1)
+    unit["verify"]["fast"] = {"lint": "true", "test": "sleep 5"}
+    a = vr.verify_tier(root, cfg, unit, "cart", "fast", task="1.1", workdir=repo, base_sha=base)
+    assert vr.exit_code(a) == vr.EXIT_TIMEOUT and "판정 불가" in vr.render_table("api", a)
+    unit["verify"]["fast"] = {"lint": "exit 1", "test": "sleep 5"}
+    a = vr.verify_tier(root, cfg, unit, "cart", "fast", task="1.1", workdir=repo, base_sha=base)
+    assert vr.exit_code(a) == 1
+
+
 def test_budget_consecutive_alert_and_reset(factory):
     # 목적: fast 예산 초과가 2회 연속이면 런 로그에만 기록(사람 escalation 아님, 개편 3.2), 예산 안으로 들어오면 카운터 0
     root, repo, base, cfg = factory
@@ -197,13 +214,13 @@ def test_glob_matching(path, globs, ok):
 
 
 def test_timeout_kills_and_marks(tmp_path, monkeypatch):
-    # 목적: 타임아웃은 단독 재실행 1회 뒤에도 넘으면 timeout 상태로 기록(개편 3.1 — flaky로 격리하지 않음)
-    r = vr.run_command("test", "sleep 5", tmp_path, vr.build_env("s", [], []), timeout=1, reruns=1,
-                       out_cfg={}, junit=None, quarantined=set())
-    assert r["status"] == "timeout" and len(r["reruns"]) == 1 and r["reruns"][0]["alone"] is True
-    r = vr.run_command("test", "sleep 5", tmp_path, vr.build_env("s", [], []), timeout=1, reruns=0,
+    # 목적: 타임아웃은 재실행 없이 timeout 상태로 기록하고, 끊기기 전까지 끝난 항목의 소요 시간을 남긴다
+    cmd = "echo ' ✓ tests/fast.test.ts (2 tests) 120ms'; echo ' ✓ tests/slow.test.ts (9 tests) 4500ms'; sleep 5"
+    r = vr.run_command("test", cmd, tmp_path, vr.build_env("s", [], []), timeout=1, reruns=1,
                        out_cfg={}, junit=None, quarantined=set())
     assert r["status"] == "timeout" and "reruns" not in r
+    assert [s["item"] for s in r["slowest"]] == ["tests/slow.test.ts (9 tests)", "tests/fast.test.ts (2 tests)"]
+    assert r["slowest"][0]["seconds"] == 4.5
 
 
 def test_by_recorded(factory):

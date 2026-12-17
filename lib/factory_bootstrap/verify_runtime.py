@@ -34,6 +34,10 @@ SECRET_PATTERNS = [
     re.compile(r"(Bearer\s+)([A-Za-z0-9._~+/=-]{8,})"),
 ]
 BUDGET_FILE = "_budget.json"
+EXIT_TIMEOUT = 6  # 시간 초과 — 판정 불가(실패 카운트·시도 예산에 넣지 않는다)
+# 러너가 남긴 항목별 소요 시간(시간 초과 때 느린 곳을 가리키는 용도)
+DURATION_LINE = re.compile(r"^\s*(?:[✓✔√×✗❯↓·-]\s+)?(\S.*?)\s+\(?(\d+(?:\.\d+)?)\s*(ms|s)\)?\s*$")  # vitest/jest
+PYTEST_DURATION = re.compile(r"^\s*(\d+(?:\.\d+)?)s\s+(?:call|setup|teardown)\s+(\S+)")           # pytest --durations
 
 
 # ------------------------------------------------------------------ 출력 처리
@@ -55,6 +59,25 @@ def failure_names(output: str) -> list[str]:
                     names.append(name)
                 break
     return names
+
+
+def slowest(output: str, n: int = 5) -> list[dict]:
+    """출력에 남은 항목별 소요 시간 상위 n개 — [{"item", "seconds"}]. 시간 초과로 끊긴 실행에서도 끝난 항목까지는 남는다."""
+    best: dict[str, float] = {}
+    for ln in mask(output).splitlines():
+        m = PYTEST_DURATION.match(ln)
+        if m:
+            item, secs = m.group(2), float(m.group(1))
+        else:
+            m = DURATION_LINE.match(ln)
+            if not m or m.group(1).startswith(("Duration", "Start", "타임아웃")):
+                continue
+            item, secs = m.group(1).strip(), float(m.group(2)) / (1000 if m.group(3) == "ms" else 1)
+        if len(item) > 200:
+            item = item[:200] + "…"
+        best[item] = max(secs, best.get(item, 0.0))
+    top = sorted(best.items(), key=lambda kv: -kv[1])[:n]
+    return [{"item": k, "seconds": round(v, 1)} for k, v in top if v > 0]
 
 
 def summarize(output: str, max_lines: int = 40, max_bytes: int = 4096) -> str:
@@ -300,7 +323,11 @@ class _NoLock:
 
 def run_command(name: str, cmd: str, cwd: pathlib.Path, env: dict, *, timeout: int, reruns: int,
                 out_cfg: dict, junit: pathlib.Path | None, quarantined: set[str], rerun_lock=None) -> dict:
-    """rerun_lock: 재실행 전에 잡을 lock(이미 무거운 lock 안이면 None). flaky·시간 초과 판정은 단독 재실행으로만 한다."""
+    """rerun_lock: 재실행 전에 잡을 lock(이미 무거운 lock 안이면 None). flaky 판정은 단독 재실행으로만 한다.
+
+    시간 초과는 재실행하지 않는다 — 같은 범위를 다시 돌려도 대개 또 넘고(실측 39건 중 28건), 판정 정보도 늘지 않는다.
+    대신 끊기기 전까지 끝난 항목 중 느린 것을 남긴다(`slowest`).
+    """
     r = _run(cmd, cwd, env, timeout)
     rec = {"name": name, "cmd": cmd, "code": r["code"], "duration_s": r["seconds"]}
     if r["code"] == 0:
@@ -313,15 +340,7 @@ def run_command(name: str, cmd: str, cwd: pathlib.Path, env: dict, *, timeout: i
     rec["failures"] = fails[:50]
     rec["excerpt"] = summarize(out, out_cfg.get("max_lines_per_failure", 40), out_cfg.get("max_bytes_per_command", 4096))
     if r["code"] == 124:
-        # 부하 중 시간 초과일 수 있다 — 단독(lock 안) 재실행이 통과하면 pass(flaky로 격리하지 않는다)
-        if reruns:
-            with (rerun_lock or _NoLock()):
-                rr = _run(cmd, cwd, env, timeout)
-            rec.setdefault("reruns", []).append({"code": rr["code"], "duration_s": rr["seconds"], "alone": True})
-            if rr["code"] == 0:
-                rec.update(status="pass", note="부하 중 시간 초과 → 단독 재실행 통과")
-                return rec
-        rec["status"] = "timeout"
+        rec.update(status="timeout", timeout_s=timeout, slowest=slowest(out))
         return rec
     names = {f["test"] for f in fails}
     if names and quarantined and names <= quarantined:
@@ -424,7 +443,9 @@ def verify_tier(root: pathlib.Path, cfg: dict, unit: dict, slug: str, tier: str,
                         or [r["name"] for r in results if r["status"] == "flaky" and not r.get("failures")],
                "quarantined": [f["test"] for r in results if r["status"] == "quarantined" for f in r.get("failures", [])]}
     if expect == "red":
-        attempt["red"] = "ok" if any(r["status"] != "pass" for r in results) else "unexpected-pass"
+        # 시간 초과는 red가 아니다 — check가 구현을 요구해서 실패했는지 알 수 없다
+        attempt["red"] = ("ok" if any(r["status"] not in ("pass", "timeout") for r in results)
+                          else "timeout" if any(r["status"] == "timeout" for r in results) else "unexpected-pass")
     in_git = (workdir / ".git").exists() or _in_git(workdir)
     if in_git:
         attempt["diff_sha"] = diff_sha(workdir, base_sha, changed)
@@ -464,15 +485,19 @@ def _head(p: pathlib.Path) -> str | None:
 
 
 def exit_code(attempt: dict) -> int:
-    """0 통과 · 1 실패(fail/timeout, red unexpected-pass, red-check 실패) · 5 flaky만."""
+    """0 통과 · 1 실패(fail, red unexpected-pass, red-check 실패) · 6 시간 초과(판정 불가) · 5 flaky만.
+
+    실패와 시간 초과가 함께 있으면 실패(1)다 — 실패에는 고칠 정보가 있다."""
     if attempt.get("expect") == "red":
-        return 0 if attempt.get("red") == "ok" else 1
+        return {"ok": 0, "timeout": EXIT_TIMEOUT}.get(attempt.get("red"), 1)
     st = [c["status"] for c in attempt["commands"]]
-    if any(s in ("fail", "timeout") for s in st):
+    if "fail" in st:
         return 1
     rc = (attempt.get("red_check") or {}).get("result")
     if rc in ("non-discriminating", "no-tests", "error"):
         return 1
+    if "timeout" in st or rc == "timeout":
+        return EXIT_TIMEOUT
     if "flaky" in st:
         return 5
     return 0
@@ -506,11 +531,13 @@ def render_table(unit_id: str, attempt: dict) -> str:
         lines.append(f"  {STATUS_MARK.get(c['status'], '?')} {c['name']:<10} {c['status']:<11} {c['duration_s']}s  `{c['cmd']}`")
         for f in c.get("failures", [])[:10]:
             lines.append(f"      - {f['test']}" + (f": {f['msg']}" if f.get("msg") else ""))
+        if c["status"] == "timeout" and c.get("slowest"):
+            lines.append("      끊기기 전까지 느렸던 항목:")
+            lines += [f"        {s['seconds']}s  {s['item']}" for s in c["slowest"]]
         if c["status"] in ("fail", "timeout") and c.get("excerpt"):
             lines += ["      " + x for x in c["excerpt"].splitlines()]
     if attempt.get("expect") == "red":
-        lines.append(f"  red: {attempt['red']}" + ("  ← check가 구현 없이도 통과합니다(아직 아무것도 검사하지 않음)"
-                                                   if attempt["red"] == "unexpected-pass" else ""))
+        lines.append(f"  red: {attempt['red']}" + RED_NOTE.get(attempt["red"], ""))
     rc = attempt.get("red_check")
     if rc:
         lines.append(f"  red-check: {rc['result']}" + (f" ({rc.get('failure_kind')})" if rc.get("failure_kind") else "")
@@ -525,7 +552,24 @@ def render_table(unit_id: str, attempt: dict) -> str:
         lines.append(f"  flaky:{', '.join(attempt['flaky'])} — 통과로 치지 않습니다(doc/quarantine.md 등록 대상)")
     if attempt.get("budget_exceeded"):
         lines.append("  ⚠ fast tier 예산 초과")
+    if exit_code(attempt) == EXIT_TIMEOUT:
+        lines += timeout_advice(attempt)
     return "\n".join(lines)
+
+
+RED_NOTE = {"unexpected-pass": "  ← check가 구현 없이도 통과합니다(아직 아무것도 검사하지 않음)",
+            "timeout": "  ← 시간 초과는 red가 아닙니다(check가 구현을 요구하는지 알 수 없음)"}
+
+
+def timeout_advice(attempt: dict) -> list[str]:
+    """시간 초과(종료 코드 6) 안내 — 실패로 세지 않고, 같은 범위를 그대로 다시 돌리지 않게."""
+    n = len(attempt.get("changed_files") or [])
+    lim = next((c.get("timeout_s") for c in attempt["commands"] if c["status"] == "timeout"), None)
+    rc = (attempt.get("red_check") or {}).get("result") == "timeout"
+    return [f"  ⏱ 시간 초과{f'({lim}초)' if lim else ''}{' — red-check 사본' if rc else ''} — 판정 불가입니다. "
+            "실패 카운트·시도 예산에 넣지 않습니다",
+            f"    같은 범위를 그대로 다시 돌리지 마세요. 위 느린 항목과 선택 범위(변경 파일 {n}개 → `$CHANGED_FILES`)를 보고, "
+            "다른 검증이 동시에 돌고 있지 않았는지 확인하세요"]
 
 
 # ------------------------------------------------------------------ fast lane 전달 전 확인 (개편 Phase 1.1)
