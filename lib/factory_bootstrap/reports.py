@@ -15,37 +15,37 @@ LOOP_ORDER = ["intake", "plan", "execute", "verify", "pr", "feedback", "docs-syn
 
 def loop_svg(loops: dict) -> str:
     """loop 그래프 SVG. lit 노드는 사람 표시·강조색, 비활성은 점선, verify→execute 실패 edge."""
-    w, h, nw, nh, gap, y = 980, 200, 112, 46, 22, 40
+    w, h, nw, nh, gap, y = 980, 156, 112, 46, 22, 24
     xs = {name: 16 + i * (nw + gap) for i, name in enumerate(LOOP_ORDER)}
     parts = [f'<svg viewBox="0 0 {w} {h}" width="100%" role="img" aria-label="loop 그래프" '
              'style="max-width:980px;font-family:inherit">',
              '<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">'
-             '<path d="M0,0 L10,5 L0,10 z" fill="#8a94a3"/></marker></defs>']
+             '<path class="lg-arrow" d="M0,0 L10,5 L0,10 z" fill="#6e7681"/></marker></defs>']
     main = LOOP_ORDER[:5]
     for a, b in zip(main, main[1:]):
-        parts.append(f'<line x1="{xs[a] + nw}" y1="{y + nh / 2}" x2="{xs[b] - 3}" y2="{y + nh / 2}" '
-                     'stroke="#8a94a3" stroke-width="1.6" marker-end="url(#arr)"/>')
+        parts.append(f'<line class="lg-edge" x1="{xs[a] + nw}" y1="{y + nh / 2}" x2="{xs[b] - 3}" y2="{y + nh / 2}" '
+                     'stroke="#6e7681" stroke-width="1.6" marker-end="url(#arr)"/>')
     for tail in ("feedback", "docs-sync"):
-        parts.append(f'<line x1="{xs["pr"] + nw}" y1="{y + nh / 2}" x2="{xs[tail] - 3}" y2="{y + nh / 2}" '
-                     'stroke="#8a94a3" stroke-width="1.2" stroke-dasharray="3 3" marker-end="url(#arr)"/>')
+        parts.append(f'<line class="lg-edge" x1="{xs["pr"] + nw}" y1="{y + nh / 2}" x2="{xs[tail] - 3}" y2="{y + nh / 2}" '
+                     'stroke="#6e7681" stroke-width="1.2" stroke-dasharray="3 3" marker-end="url(#arr)"/>')
     vx, ex = xs["verify"] + nw / 2, xs["execute"] + nw / 2
-    parts.append(f'<path d="M{vx},{y + nh} C{vx},{y + nh + 60} {ex},{y + nh + 60} {ex},{y + nh + 4}" fill="none" '
-                 'stroke="#c92a2a" stroke-width="1.4" stroke-dasharray="5 3" marker-end="url(#arr)"/>')
-    parts.append(f'<text x="{(vx + ex) / 2}" y="{y + nh + 56}" text-anchor="middle" font-size="12" fill="#c92a2a">'
+    parts.append(f'<path class="lg-fail" d="M{vx},{y + nh} C{vx},{y + nh + 44} {ex},{y + nh + 44} {ex},{y + nh + 4}" fill="none" '
+                 'stroke="#f85149" stroke-width="1.4" stroke-dasharray="5 3" marker-end="url(#arr)"/>')
+    parts.append(f'<text x="{(vx + ex) / 2}" y="{y + nh + 58}" text-anchor="middle" font-size="12" class="lg-fail" fill="#f85149">'
                  '실패 → 수정 (2회 L3 · 3회 사람)</text>')
     for name in LOOP_ORDER:
         lp = loops.get(name, {"enabled": False, "mode": "dark"})
         lit = lp["mode"] == "lit"
-        fill = "#fff3e0" if lit else "#e7ecff"
-        stroke = "#c26a00" if lit else "#3b5bdb"
+        fill = "#2a2414" if lit else "#16263a"  # 기본은 다크 팔레트 — 콘솔 CSS(.lg-*)가 테마에 맞게 덮어쓴다
+        stroke = "#d29922" if lit else "#58a6ff"
         dash = "" if lp["enabled"] else ' stroke-dasharray="4 3"'
         x = xs[name]
-        parts.append(f'<rect x="{x}" y="{y}" width="{nw}" height="{nh}" rx="9" fill="{fill}" stroke="{stroke}" '
+        parts.append(f'<rect class="lg-node{" lit" if lit else ""}" x="{x}" y="{y}" width="{nw}" height="{nh}" rx="9" fill="{fill}" stroke="{stroke}" '
                      f'stroke-width="1.6"{dash}/>')
         parts.append(f'<text x="{x + nw / 2}" y="{y + 20}" text-anchor="middle" font-size="13" font-weight="700" '
-                     f'fill="#1b1f24">{html.escape(name)}</text>')
+                     f'class="lg-name" fill="#f0f6fc">{html.escape(name)}</text>')
         label = ("🔆 lit · 사람" if lit else "🌑 dark · 자동") + ("" if lp["enabled"] else " (비활성)")
-        parts.append(f'<text x="{x + nw / 2}" y="{y + 37}" text-anchor="middle" font-size="11" fill="#5d6672">'
+        parts.append(f'<text x="{x + nw / 2}" y="{y + 37}" text-anchor="middle" font-size="11" class="lg-sub" fill="#8b949e">'
                      f'{html.escape(label)}</text>')
     parts.append("</svg>")
     return "".join(parts)

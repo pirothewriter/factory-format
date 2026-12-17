@@ -1,10 +1,12 @@
 """console: 결정 콘솔/문서 HTML 빌더의 무결성 검증과 출력."""
 import json
 import re
+import shutil
+import subprocess
 
 import pytest
 
-from conftest import sample_console
+from conftest import ROOT, sample_console
 from factory_bootstrap import console
 from factory_bootstrap.common import BootstrapError
 
@@ -104,3 +106,27 @@ def test_actions_hide_buttons(tmp_path):
     d["actions"] = ["bogus"]
     with pytest.raises(BootstrapError):
         console.build(mode="decide", out=tmp_path / "y.html", title="t", data=d)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
+def test_mini_markdown_meta_tiles_table_recovery_and_br(tmp_path):
+    # 목적: 가독성 개편(skill-atlas 스타일) — 연속 `**키:** 값` 줄은 한 문단으로 붙지 않고 메타 타일,
+    #       셀 안 백틱 짝이 안 맞아도 표 칸이 뭉치지 않음, 표 셀의 <br> 은 줄바꿈(그 밖의 태그는 이스케이프)
+    tpl = (ROOT / "console/console-template.html").read_text(encoding="utf-8")
+    start, end = tpl.index("  const esc = "), tpl.index("  window.miniMarkdown = miniMarkdown;")
+    js = tpl[start:end] + r"""
+const out = {
+  meta: miniMarkdown("**Status:** ⏳ pending\n**Unit:** api\n**Priority:** high"),
+  single: miniMarkdown("**Status:** pending"),
+  table: miniMarkdown("| a | b | c |\n|---|---|---|\n| `x | y | z |"),
+  br: miniMarkdown("| a |\n|---|\n| p<br>q<script>x</script> |"),
+};
+console.log(JSON.stringify(out));"""
+    (tmp_path / "t.js").write_text(js, encoding="utf-8")
+    r = subprocess.run(["node", str(tmp_path / "t.js")], capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert out["meta"].count('class="kv') == 3 and 'data-k="Status"' in out["meta"] and "<p>" not in out["meta"]
+    assert out["single"].startswith("<p>")
+    assert out["table"].count("<td>") == 3
+    assert "p<br>q" in out["br"] and "<script>" not in out["br"]
